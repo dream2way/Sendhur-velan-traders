@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import { PolicyPage } from "@/components/policy-page";
+
+export const metadata: Metadata = {
+  title: "2 to 10-Year Craft Warranty",
+  description:
+    "Non-prorated structural warranty coverage across Sendhur Velan Traders natural latex, orthopedic, memory foam, and hybrid mattresses.",
+  alternates: { canonical: "/warranty" },
+};
 
 export default function WarrantyPage() {
   return (

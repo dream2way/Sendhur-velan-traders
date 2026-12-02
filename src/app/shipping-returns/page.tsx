@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import { PolicyPage } from "@/components/policy-page";
+
+export const metadata: Metadata = {
+  title: "Delivery & 100-Night Sleep Trial",
+  description:
+    "White-glove delivery timelines across Tamil Nadu and pan-India plus details on our 100-night comfort adjustment trial.",
+  alternates: { canonical: "/shipping-returns" },
+};
 
 export default function ShippingReturnsPage() {
   return (

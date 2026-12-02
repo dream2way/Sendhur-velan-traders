@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import { PolicyPage } from "@/components/policy-page";
+
+export const metadata: Metadata = {
+  title: "Privacy Policy",
+  description:
+    "How Sendhur Velan Traders collects, protects, and uses order, bespoke dimension, and contact details.",
+  alternates: { canonical: "/privacy-policy" },
+};
 
 export default function PrivacyPolicyPage() {
   return (

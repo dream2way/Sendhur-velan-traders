@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import { PolicyPage } from "@/components/policy-page";
+
+export const metadata: Metadata = {
+  title: "Terms of Service",
+  description:
+    "Terms governing mattress customization, GST-inclusive INR pricing, coupons, delivery scheduling, and cancellations.",
+  alternates: { canonical: "/terms" },
+};
 
 export default function TermsPage() {
   return (
