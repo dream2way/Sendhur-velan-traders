@@ -339,7 +339,9 @@ export default function HomePage() {
             <div className="section-heading center">
               <span className="eyebrow">The Sendhur Velan standard</span>
               <h2>Why Discerning Sleepers Choose Us</h2>
-              <p>We combine ancestral textile mastery with orthopedically proven sleep engineering.</p>
+              <p>
+                We combine ancestral textile mastery with orthopedically proven sleep engineering.
+              </p>
             </div>
             <div className="why-grid">
               {[

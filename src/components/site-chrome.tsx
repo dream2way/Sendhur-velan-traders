@@ -1,16 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  Heart,
-  Menu,
-  PackageCheck,
-  Scale,
-  Search,
-  ShoppingBag,
-  UserRound,
-  X,
-} from "lucide-react";
+import { Heart, Menu, PackageCheck, Scale, Search, ShoppingBag, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
@@ -28,7 +19,11 @@ import { useCommerceStore } from "@/store/commerce-store";
 const navItems = [
   { label: "Home", href: "/", categoryMatch: null },
   { label: "Shop Mattresses", href: "/catalog", categoryMatch: "" },
-  { label: "Latex Beds", href: "/catalog?category=Natural%20Latex", categoryMatch: "Natural Latex" },
+  {
+    label: "Latex Beds",
+    href: "/catalog?category=Natural%20Latex",
+    categoryMatch: "Natural Latex",
+  },
   { label: "Orthopedic Beds", href: "/catalog?category=Orthopedic", categoryMatch: "Orthopedic" },
   { label: "Compare", href: "/compare", categoryMatch: null },
   { label: "Track Order", href: "/orders/track", categoryMatch: null },
@@ -341,7 +336,9 @@ export function Footer() {
           <Link href="/catalog?category=Orthopedic">Orthopedic Support</Link>
           <Link href="/catalog?category=Memory%20Foam">Memory Foam</Link>
           <Link href="/catalog?category=Luxury%20Hybrid">Luxury Hybrid</Link>
-          <Link href="/catalog?category=Pillows%20%26%20Accessories">Pillows &amp; Accessories</Link>
+          <Link href="/catalog?category=Pillows%20%26%20Accessories">
+            Pillows &amp; Accessories
+          </Link>
         </div>
         <div>
           <h3>Atelier &amp; Legal</h3>

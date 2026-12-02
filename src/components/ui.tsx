@@ -58,15 +58,7 @@ export function QuantitySelector({
   );
 }
 
-export function IconTile({
-  icon,
-  title,
-  text,
-}: {
-  icon: ReactNode;
-  title: string;
-  text: string;
-}) {
+export function IconTile({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {
   return (
     <div className="icon-tile">
       <div className="icon-tile-mark">{icon}</div>

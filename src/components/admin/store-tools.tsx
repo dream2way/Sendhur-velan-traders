@@ -148,7 +148,11 @@ export function MarketingManager() {
                     {coupon.uses} / {coupon.limit}
                   </td>
                   <td>
-                    <span className={coupon.active ? "status status-delivered" : "status status-cancelled"}>
+                    <span
+                      className={
+                        coupon.active ? "status status-delivered" : "status status-cancelled"
+                      }
+                    >
                       {coupon.active ? "Active" : "Paused"}
                     </span>
                   </td>
@@ -158,7 +162,9 @@ export function MarketingManager() {
                       className="admin-inline-button"
                       onClick={() => {
                         toggleCoupon(coupon.id);
-                        setToast(coupon.active ? `${coupon.code} paused.` : `${coupon.code} activated.`);
+                        setToast(
+                          coupon.active ? `${coupon.code} paused.` : `${coupon.code} activated.`,
+                        );
                       }}
                     >
                       {coupon.active ? "Pause" : "Activate"}
@@ -388,9 +394,7 @@ function SettingsForm({
           </Button>
         </article>
         <aside className="admin-side-note">
-          <span>
-            {isFirebaseConfigured ? "Firebase Connected" : "Local Fallback Mode"}
-          </span>
+          <span>{isFirebaseConfigured ? "Firebase Connected" : "Local Fallback Mode"}</span>
           <h2>
             {isFirebaseConfigured
               ? `Project: ${firebaseConfig.projectId}`
@@ -477,7 +481,8 @@ function FirebaseStatusPanel() {
         disabled={!isFirebaseConfigured || seeding}
         onClick={handleSeedFirestore}
       >
-        <Database size={14} /> {seeding ? "Syncing to Firestore..." : "Seed / Sync Data to Firestore"}
+        <Database size={14} />{" "}
+        {seeding ? "Syncing to Firestore..." : "Seed / Sync Data to Firestore"}
       </Button>
       {syncMessage && (
         <p

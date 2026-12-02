@@ -19,12 +19,7 @@ import {
 } from "@/lib/firebase/firestore";
 
 export type OrderStatus =
-  | "New"
-  | "Confirmed"
-  | "In production"
-  | "Out for delivery"
-  | "Delivered"
-  | "Cancelled";
+  "New" | "Confirmed" | "In production" | "Out for delivery" | "Delivered" | "Cancelled";
 
 export type OrderLineSnapshot = {
   productId: string;
@@ -394,7 +389,14 @@ export const useAdminStore = create<AdminState>()(
         },
       ],
       coupons: [
-        { id: "coupon-royalrest", code: "ROYALREST", discount: 5, active: true, uses: 18, limit: 100 },
+        {
+          id: "coupon-royalrest",
+          code: "ROYALREST",
+          discount: 5,
+          active: true,
+          uses: 18,
+          limit: 100,
+        },
         {
           id: "coupon-firstsleep",
           code: "FIRSTSLEEP",
@@ -423,7 +425,8 @@ export const useAdminStore = create<AdminState>()(
       settings: {
         storeName: "Sendhur Velan Traders",
         supportEmail: "concierge@sendhurvelantraders.com",
-        orderNotice: "White-glove delivery scheduling is confirmed within 2 hours of order placement.",
+        orderNotice:
+          "White-glove delivery scheduling is confirmed within 2 hours of order placement.",
         freeDeliveryThreshold: 10000,
         ordersEnabled: true,
       },
@@ -481,7 +484,10 @@ export const useAdminStore = create<AdminState>()(
               };
             })()
           : {
-              id: `customer-${payload.email.trim().toLowerCase().replace(/[^a-z0-9]/g, "_")}`,
+              id: `customer-${payload.email
+                .trim()
+                .toLowerCase()
+                .replace(/[^a-z0-9]/g, "_")}`,
               name: payload.customer,
               email: payload.email.trim().toLowerCase(),
               orders: 1,
@@ -509,14 +515,18 @@ export const useAdminStore = create<AdminState>()(
         }));
 
         if (isFirebaseConfigured) {
-          void persistOrderToFirestore(newOrder, customerRecord, updatedCoupon).catch(console.error);
+          void persistOrderToFirestore(newOrder, customerRecord, updatedCoupon).catch(
+            console.error,
+          );
         }
 
         return newOrder;
       },
       updateOrderStatus: (orderId, status) => {
         set((state) => ({
-          orders: state.orders.map((order) => (order.id === orderId ? { ...order, status } : order)),
+          orders: state.orders.map((order) =>
+            order.id === orderId ? { ...order, status } : order,
+          ),
         }));
         if (isFirebaseConfigured) {
           void updateFirestoreOrderStatus(orderId, status).catch(console.error);
@@ -549,9 +559,7 @@ export const useAdminStore = create<AdminState>()(
       },
       updateReturnStatus: (returnId, status) => {
         set((state) => ({
-          returns: state.returns.map((item) =>
-            item.id === returnId ? { ...item, status } : item,
-          ),
+          returns: state.returns.map((item) => (item.id === returnId ? { ...item, status } : item)),
         }));
         if (isFirebaseConfigured) {
           void updateFirestoreReturnStatus(returnId, status).catch(console.error);
@@ -678,9 +686,7 @@ export const useAdminStore = create<AdminState>()(
           enquiries: Array.isArray(persisted.enquiries)
             ? persisted.enquiries
             : currentState.enquiries,
-          returns: Array.isArray(persisted.returns)
-            ? persisted.returns
-            : currentState.returns,
+          returns: Array.isArray(persisted.returns) ? persisted.returns : currentState.returns,
           subscribers: Array.isArray(persisted.subscribers)
             ? persisted.subscribers
             : currentState.subscribers,

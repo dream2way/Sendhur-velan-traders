@@ -51,11 +51,20 @@ function getThicknessFactor(thickness: string): number {
 }
 
 function buildDefaultSku(id: string, size: string, thickness: string): string {
-  const idPart = id.replace(/[^a-z0-9]/gi, "").slice(0, 4).toUpperCase();
+  const idPart = id
+    .replace(/[^a-z0-9]/gi, "")
+    .slice(0, 4)
+    .toUpperCase();
   const sizePart = size.startsWith("Custom")
     ? "CUST"
-    : size.replace(/[^a-z0-9]/gi, "").slice(0, 3).toUpperCase();
-  const thickPart = thickness.replace(/[^a-z0-9]/gi, "").slice(0, 3).toUpperCase();
+    : size
+        .replace(/[^a-z0-9]/gi, "")
+        .slice(0, 3)
+        .toUpperCase();
+  const thickPart = thickness
+    .replace(/[^a-z0-9]/gi, "")
+    .slice(0, 3)
+    .toUpperCase();
   return `SVT-${idPart}-${sizePart}-${thickPart}`;
 }
 
@@ -64,7 +73,10 @@ function buildDefaultSku(id: string, size: string, thickness: string): string {
  * Checks explicit per-variant overrides first before falling back to dimension multipliers.
  */
 export function calculateVariantPricing(
-  product: Pick<Product, "id" | "price" | "originalPrice" | "sizes" | "thicknesses" | "variantPrices">,
+  product: Pick<
+    Product,
+    "id" | "price" | "originalPrice" | "sizes" | "thicknesses" | "variantPrices"
+  >,
   size: string,
   thickness: string,
   customDimensions?: string,
@@ -74,10 +86,7 @@ export function calculateVariantPricing(
   if (override && override.price > 0) {
     const ratio = product.price > 0 ? product.originalPrice / product.price : 1.25;
     const price = Math.round(override.price);
-    const originalPrice = Math.max(
-      price,
-      Math.round(override.originalPrice ?? price * ratio),
-    );
+    const originalPrice = Math.max(price, Math.round(override.originalPrice ?? price * ratio));
     const savings = Math.max(0, originalPrice - price);
     const discountPercentage =
       originalPrice > 0 ? Math.round((1 - price / originalPrice) * 100) : 0;
@@ -96,8 +105,7 @@ export function calculateVariantPricing(
   const price = Math.round(product.price * multiplier);
   const originalPrice = Math.max(price, Math.round(product.originalPrice * multiplier));
   const savings = Math.max(0, originalPrice - price);
-  const discountPercentage =
-    originalPrice > 0 ? Math.round((1 - price / originalPrice) * 100) : 0;
+  const discountPercentage = originalPrice > 0 ? Math.round((1 - price / originalPrice) * 100) : 0;
   const sku = buildDefaultSku(product.id, cleanSize, thickness);
 
   return { price, originalPrice, savings, discountPercentage, sku, isOverride: false };

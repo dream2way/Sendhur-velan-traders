@@ -78,9 +78,7 @@ export default function AccountPage() {
 
   const myReturns = useMemo(() => {
     if (!activeUser) return [];
-    return returns.filter(
-      (r) => r.email.toLowerCase() === activeUser.email.toLowerCase(),
-    );
+    return returns.filter((r) => r.email.toLowerCase() === activeUser.email.toLowerCase());
   }, [activeUser, returns]);
 
   const form = useForm<AddressInput>({
@@ -242,11 +240,7 @@ export default function AccountPage() {
                             variant="ghost"
                             className="button-small"
                             onClick={() =>
-                              downloadOrderInvoice(
-                                order,
-                                settings.storeName,
-                                settings.supportEmail,
-                              )
+                              downloadOrderInvoice(order, settings.storeName, settings.supportEmail)
                             }
                           >
                             <Download size={13} /> Invoice
@@ -318,13 +312,18 @@ export default function AccountPage() {
                 </div>
 
                 {showAddressForm && (
-                  <form className="account-address-form" onSubmit={form.handleSubmit(onSaveAddress)}>
+                  <form
+                    className="account-address-form"
+                    onSubmit={form.handleSubmit(onSaveAddress)}
+                  >
                     <div className="admin-form-grid" style={{ padding: 0 }}>
                       <label>
                         Label
                         <input {...form.register("label")} placeholder="Home / Studio" />
                         {form.formState.errors.label && (
-                          <small className="form-error">{form.formState.errors.label.message}</small>
+                          <small className="form-error">
+                            {form.formState.errors.label.message}
+                          </small>
                         )}
                       </label>
                       <label>
@@ -340,7 +339,9 @@ export default function AccountPage() {
                         Mobile
                         <input {...form.register("mobile")} />
                         {form.formState.errors.mobile && (
-                          <small className="form-error">{form.formState.errors.mobile.message}</small>
+                          <small className="form-error">
+                            {form.formState.errors.mobile.message}
+                          </small>
                         )}
                       </label>
                       <label>
@@ -354,14 +355,18 @@ export default function AccountPage() {
                         House / Flat
                         <input {...form.register("house")} />
                         {form.formState.errors.house && (
-                          <small className="form-error">{form.formState.errors.house.message}</small>
+                          <small className="form-error">
+                            {form.formState.errors.house.message}
+                          </small>
                         )}
                       </label>
                       <label>
                         Street
                         <input {...form.register("street")} />
                         {form.formState.errors.street && (
-                          <small className="form-error">{form.formState.errors.street.message}</small>
+                          <small className="form-error">
+                            {form.formState.errors.street.message}
+                          </small>
                         )}
                       </label>
                       <label>
@@ -375,7 +380,9 @@ export default function AccountPage() {
                         State
                         <input {...form.register("state")} />
                         {form.formState.errors.state && (
-                          <small className="form-error">{form.formState.errors.state.message}</small>
+                          <small className="form-error">
+                            {form.formState.errors.state.message}
+                          </small>
                         )}
                       </label>
                     </div>
@@ -465,11 +472,7 @@ export default function AccountPage() {
                   <span>100-Night Sleep Trial · Order #{returnOrder.id}</span>
                   <h2>Request Return or Size Exchange</h2>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setReturnOrder(null)}
-                  aria-label="Close modal"
-                >
+                <button type="button" onClick={() => setReturnOrder(null)} aria-label="Close modal">
                   <X />
                 </button>
               </header>
@@ -478,9 +481,7 @@ export default function AccountPage() {
                   Request type
                   <select
                     value={returnType}
-                    onChange={(event) =>
-                      setReturnType(event.target.value as ReturnRequest["type"])
-                    }
+                    onChange={(event) => setReturnType(event.target.value as ReturnRequest["type"])}
                   >
                     <option value="100-Night Trial Return">100-Night Trial Return</option>
                     <option value="Size Exchange">Size Exchange</option>

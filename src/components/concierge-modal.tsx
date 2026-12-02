@@ -36,13 +36,7 @@ export function ConciergeModal() {
   return <ConciergeModalContent key={topic} topic={topic} onClose={closeConcierge} />;
 }
 
-function ConciergeModalContent({
-  topic,
-  onClose,
-}: {
-  topic: string;
-  onClose: () => void;
-}) {
+function ConciergeModalContent({ topic, onClose }: { topic: string; onClose: () => void }) {
   const setToast = useCommerceStore((state) => state.setToast);
   const addEnquiry = useAdminStore((state) => state.addEnquiry);
   const [submittedNote, setSubmittedNote] = useState<string | null>(null);

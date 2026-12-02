@@ -571,7 +571,9 @@ const productSeeds: ProductSeed[] = [
   },
 ];
 
-export function buildProductSpecifications(product: Omit<Product, "discountPercentage" | "specifications">) {
+export function buildProductSpecifications(
+  product: Omit<Product, "discountPercentage" | "specifications">,
+) {
   return {
     architecture: product.architecture,
     warranty: product.warranty,

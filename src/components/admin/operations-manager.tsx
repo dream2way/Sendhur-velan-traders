@@ -387,14 +387,14 @@ export function OrderManager() {
                 </div>
               ) : (
                 <p className="admin-note">
-                  Summary record ({inspectedOrder.items} items · {formatPrice(inspectedOrder.total)})
+                  Summary record ({inspectedOrder.items} items · {formatPrice(inspectedOrder.total)}
+                  )
                 </p>
               )}
 
               <div className="admin-order-totals">
                 <span>
-                  Subtotal:{" "}
-                  <b>{formatPrice(inspectedOrder.subtotal ?? inspectedOrder.total)}</b>
+                  Subtotal: <b>{formatPrice(inspectedOrder.subtotal ?? inspectedOrder.total)}</b>
                 </span>
                 {inspectedOrder.discountAmount ? (
                   <span>
@@ -416,11 +416,7 @@ export function OrderManager() {
                 type="button"
                 variant="ghost"
                 onClick={() =>
-                  downloadOrderInvoice(
-                    inspectedOrder,
-                    settings.storeName,
-                    settings.supportEmail,
-                  )
+                  downloadOrderInvoice(inspectedOrder, settings.storeName, settings.supportEmail)
                 }
               >
                 <Download size={15} /> Download Invoice
@@ -599,7 +595,10 @@ export function CustomerManager() {
             ))}
           </section>
         ) : (
-          <AdminEmpty title="No matching customers" copy="Try a different customer name or email." />
+          <AdminEmpty
+            title="No matching customers"
+            copy="Try a different customer name or email."
+          />
         ))}
 
       {tab === "enquiries" &&

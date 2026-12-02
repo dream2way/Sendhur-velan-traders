@@ -6,7 +6,8 @@ import { CustomerManager, OrderManager } from "@/components/admin/operations-man
 import { ProductManager } from "@/components/admin/product-manager";
 import { MarketingManager, ReviewManager, SettingsManager } from "@/components/admin/store-tools";
 
-type AdminSection = "overview" | "products" | "orders" | "customers" | "marketing" | "reviews" | "settings";
+type AdminSection =
+  "overview" | "products" | "orders" | "customers" | "marketing" | "reviews" | "settings";
 
 const configuration: Record<AdminSection, { title: string; eyebrow: string }> = {
   overview: { title: "Good morning, administrator.", eyebrow: "Sendhur Velan operations" },
@@ -20,6 +21,25 @@ const configuration: Record<AdminSection, { title: string; eyebrow: string }> = 
 
 export function AdminConsole({ section }: { section: AdminSection }) {
   const current = configuration[section];
-  const content = section === "overview" ? <AdminDashboard /> : section === "products" ? <ProductManager /> : section === "orders" ? <OrderManager /> : section === "customers" ? <CustomerManager /> : section === "marketing" ? <MarketingManager /> : section === "reviews" ? <ReviewManager /> : <SettingsManager />;
-  return <AdminShell title={current.title} eyebrow={current.eyebrow}>{content}</AdminShell>;
+  const content =
+    section === "overview" ? (
+      <AdminDashboard />
+    ) : section === "products" ? (
+      <ProductManager />
+    ) : section === "orders" ? (
+      <OrderManager />
+    ) : section === "customers" ? (
+      <CustomerManager />
+    ) : section === "marketing" ? (
+      <MarketingManager />
+    ) : section === "reviews" ? (
+      <ReviewManager />
+    ) : (
+      <SettingsManager />
+    );
+  return (
+    <AdminShell title={current.title} eyebrow={current.eyebrow}>
+      {content}
+    </AdminShell>
+  );
 }

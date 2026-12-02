@@ -189,10 +189,7 @@ export function ProductManager() {
     setEditor({ ...editor, [field]: next });
   }
 
-  function updateVariantOverride(
-    key: string,
-    patch: Partial<VariantOverride>,
-  ) {
+  function updateVariantOverride(key: string, patch: Partial<VariantOverride>) {
     if (!editor) return;
     const prev = editor.variantPrices[key] ?? { price: 0, originalPrice: undefined, sku: "" };
     const nextEntry: VariantOverride = { ...prev, ...patch };
@@ -247,7 +244,12 @@ export function ProductManager() {
       setError("Product name is required.");
       return;
     }
-    if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(originalPrice) || originalPrice <= 0) {
+    if (
+      !Number.isFinite(price) ||
+      price <= 0 ||
+      !Number.isFinite(originalPrice) ||
+      originalPrice <= 0
+    ) {
       setError("Both sale price and MRP must be valid positive amounts.");
       return;
     }
@@ -630,10 +632,7 @@ export function ProductManager() {
                       onClick={() =>
                         setEditor({
                           ...editor,
-                          images: [
-                            imgPath,
-                            ...editor.images.filter((item) => item !== imgPath),
-                          ],
+                          images: [imgPath, ...editor.images.filter((item) => item !== imgPath)],
                         })
                       }
                       title={imgPath}

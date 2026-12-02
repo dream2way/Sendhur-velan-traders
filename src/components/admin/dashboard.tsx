@@ -1,6 +1,13 @@
 "use client";
 
-import { ArrowUpRight, BadgeIndianRupee, Box, PackageCheck, ShoppingBag, Users } from "lucide-react";
+import {
+  ArrowUpRight,
+  BadgeIndianRupee,
+  Box,
+  PackageCheck,
+  ShoppingBag,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { formatPrice, products as seedProducts } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -132,7 +139,10 @@ export function AdminDashboard() {
             </li>
             <li>
               <span>Open trial returns / exchanges</span>
-              <b>{returns.filter((r) => r.status !== "Refunded" && r.status !== "Rejected").length} active</b>
+              <b>
+                {returns.filter((r) => r.status !== "Refunded" && r.status !== "Rejected").length}{" "}
+                active
+              </b>
             </li>
             <li>
               <span>Newsletter subscribers</span>

@@ -39,7 +39,11 @@ async function toSessionUser(firebaseUser: User, extraPhone = ""): Promise<Sessi
 
 function mapFirebaseAuthError(error: unknown): string {
   const code = (error as { code?: string })?.code ?? "";
-  if (code.includes("invalid-credential") || code.includes("wrong-password") || code.includes("user-not-found")) {
+  if (
+    code.includes("invalid-credential") ||
+    code.includes("wrong-password") ||
+    code.includes("user-not-found")
+  ) {
     return "Invalid email address or password.";
   }
   if (code.includes("email-already-in-use")) {

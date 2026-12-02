@@ -43,7 +43,10 @@ export function stripUndefined<T>(value: T): T {
 }
 
 function docKeyFromEmail(email: string): string {
-  return email.trim().toLowerCase().replace(/[^a-z0-9]/g, "_");
+  return email
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "_");
 }
 
 // ---------- Subscriptions ----------
@@ -181,9 +184,7 @@ export function subscribeSubscribers(onData: (emails: string[]) => void): Unsubs
   if (!services) return () => {};
   return onSnapshot(collection(services.db, "subscribers"), (snap) => {
     onData(
-      snap.docs
-        .map((d) => String((d.data() as { email?: string }).email ?? ""))
-        .filter(Boolean),
+      snap.docs.map((d) => String((d.data() as { email?: string }).email ?? "")).filter(Boolean),
     );
   });
 }

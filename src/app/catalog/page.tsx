@@ -221,9 +221,7 @@ function CatalogContent() {
               ? product.warranty.startsWith("7") || product.warranty.startsWith("8")
               : product.warranty.startsWith(filter),
           ),
-        availability:
-          !filters.availability.length ||
-          filters.availability.includes(product.stock),
+        availability: !filters.availability.length || filters.availability.includes(product.stock),
       };
 
       const matchesWishlist = !showWishlist || activeWishlist.includes(product.id);
@@ -360,11 +358,7 @@ function CatalogContent() {
               <aside className="filter-drawer" onClick={(event) => event.stopPropagation()}>
                 <div className="drawer-title">
                   <b>Refine Suite</b>
-                  <button
-                    type="button"
-                    onClick={() => setDrawer(false)}
-                    aria-label="Close filters"
-                  >
+                  <button type="button" onClick={() => setDrawer(false)} aria-label="Close filters">
                     <X />
                   </button>
                 </div>
@@ -389,9 +383,12 @@ function CatalogContent() {
             <div className="catalog-toolbar">
               <div>
                 <span>
-                  Showing <b>{filtered.length ? (safePage - 1) * perPage + 1 : 0}–
-                  {Math.min(safePage * perPage, filtered.length)}</b> of <b>{filtered.length}</b>{" "}
-                  Mastercrafted Sleep Systems
+                  Showing{" "}
+                  <b>
+                    {filtered.length ? (safePage - 1) * perPage + 1 : 0}–
+                    {Math.min(safePage * perPage, filtered.length)}
+                  </b>{" "}
+                  of <b>{filtered.length}</b> Mastercrafted Sleep Systems
                 </span>
                 {(totalFilters > 0 || searchParam || showWishlist) && (
                   <div className="filter-tags">

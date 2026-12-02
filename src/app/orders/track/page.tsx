@@ -11,7 +11,12 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { fetchFirestoreOrderById } from "@/lib/firebase/firestore";
 import { downloadOrderInvoice } from "@/lib/invoice";
-import { type AdminOrder, type OrderStatus, type ReturnRequest, useAdminStore } from "@/store/admin-store";
+import {
+  type AdminOrder,
+  type OrderStatus,
+  type ReturnRequest,
+  useAdminStore,
+} from "@/store/admin-store";
 import { useAuthStore } from "@/store/auth-store";
 import { useCommerceStore } from "@/store/commerce-store";
 import { useProductStore } from "@/store/product-store";
@@ -90,8 +95,8 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
   const existingReturn = useMemo(
     () =>
       matchedOrder
-        ? activeReturns.find((r) => r.orderId.toLowerCase() === matchedOrder.id.toLowerCase()) ??
-          null
+        ? (activeReturns.find((r) => r.orderId.toLowerCase() === matchedOrder.id.toLowerCase()) ??
+          null)
         : null,
     [activeReturns, matchedOrder],
   );
@@ -107,16 +112,18 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
     !isFirebaseConfigured ||
     Boolean(
       hydrated &&
-        user &&
-        matchedOrder &&
-        (user.role === "admin" ||
-          (matchedOrder.email && user.email.toLowerCase() === matchedOrder.email.toLowerCase())),
+      user &&
+      matchedOrder &&
+      (user.role === "admin" ||
+        (matchedOrder.email && user.email.toLowerCase() === matchedOrder.email.toLowerCase())),
     );
 
   function handleCancel() {
     if (!matchedOrder) return;
     if (!canCancelOnline) {
-      setToast("Sign in with the order email address to cancel online, or message Sleep Concierge.");
+      setToast(
+        "Sign in with the order email address to cancel online, or message Sleep Concierge.",
+      );
       return;
     }
     cancelOrder(matchedOrder.id);
@@ -183,9 +190,7 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
                   type="button"
                   key={order.id}
                   className={
-                    order.id.toLowerCase() === selectedOrderId.trim().toLowerCase()
-                      ? "active"
-                      : ""
+                    order.id.toLowerCase() === selectedOrderId.trim().toLowerCase() ? "active" : ""
                   }
                   onClick={() => {
                     setQuery(order.id);
@@ -225,11 +230,7 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
                   variant="ghost"
                   className="button-small"
                   onClick={() =>
-                    downloadOrderInvoice(
-                      matchedOrder,
-                      settings.storeName,
-                      settings.supportEmail,
-                    )
+                    downloadOrderInvoice(matchedOrder, settings.storeName, settings.supportEmail)
                   }
                 >
                   <Download size={14} /> Invoice
@@ -344,7 +345,9 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
                       <X size={15} /> Cancel order
                     </Button>
                   ) : (
-                    <Link href={`/login?next=${encodeURIComponent(`/orders/track?orderId=${matchedOrder.id}`)}`}>
+                    <Link
+                      href={`/login?next=${encodeURIComponent(`/orders/track?orderId=${matchedOrder.id}`)}`}
+                    >
                       <Button type="button" variant="ghost" className="danger-text">
                         Sign in to cancel
                       </Button>
@@ -411,9 +414,7 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
                   Request type
                   <select
                     value={returnType}
-                    onChange={(event) =>
-                      setReturnType(event.target.value as ReturnRequest["type"])
-                    }
+                    onChange={(event) => setReturnType(event.target.value as ReturnRequest["type"])}
                   >
                     <option value="100-Night Trial Return">100-Night Trial Return</option>
                     <option value="Size Exchange">Size Exchange</option>

@@ -56,11 +56,7 @@ const defaultValues: Omit<AddressForm, "terms"> = {
   state: "",
 };
 
-const deliverySlots = [
-  "Morning (09:00–13:00)",
-  "Afternoon (13:00–17:00)",
-  "Evening (17:00–20:00)",
-];
+const deliverySlots = ["Morning (09:00–13:00)", "Afternoon (13:00–17:00)", "Evening (17:00–20:00)"];
 
 function getUpcomingDeliveryDates(): string[] {
   const dates: string[] = [];
@@ -68,9 +64,7 @@ function getUpcomingDeliveryDates(): string[] {
   for (let offset = 3; offset <= 7; offset += 1) {
     const d = new Date(base);
     d.setDate(base.getDate() + offset);
-    dates.push(
-      d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }),
-    );
+    dates.push(d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }));
   }
   return dates;
 }
@@ -246,9 +240,7 @@ export default function CartPage() {
     }
 
     const fulfillmentLabel =
-      delivery === "white-glove"
-        ? "White-Glove Scheduled Delivery"
-        : "Express Doorstep Freight";
+      delivery === "white-glove" ? "White-Glove Scheduled Delivery" : "Express Doorstep Freight";
     const paymentLabels: Record<string, string> = {
       upi: upiHandle.trim() ? `Instant UPI (${upiHandle.trim()})` : "Instant UPI & Dynamic QR",
       card:
@@ -779,11 +771,7 @@ function AddressSection({
           ],
         ].map(([value, title, copy, tag]) => (
           <label className={delivery === value ? "selected" : ""} key={value}>
-            <input
-              type="radio"
-              checked={delivery === value}
-              onChange={() => setDelivery(value)}
-            />
+            <input type="radio" checked={delivery === value} onChange={() => setDelivery(value)} />
             <span>
               <b>{title}</b>
               <small>{copy}</small>
@@ -875,15 +863,13 @@ function PaymentSection({
   return (
     <section className="checkout-card payment-card" id="payment">
       <h1>▣ Payment Architecture</h1>
-      <p>Select your preferred settlement mode and options. Gateway capture integrates in Stage B.</p>
+      <p>
+        Select your preferred settlement mode and options. Gateway capture integrates in Stage B.
+      </p>
       <div className="method-options">
         {methods.map(([value, title, copy, tag]) => (
           <label className={payment === value ? "selected" : ""} key={value}>
-            <input
-              type="radio"
-              checked={payment === value}
-              onChange={() => setPayment(value)}
-            />
+            <input type="radio" checked={payment === value} onChange={() => setPayment(value)} />
             <span>
               <b>{title}</b>
               <small>{copy}</small>
@@ -989,7 +975,9 @@ function BookingConfirmation({
               <span>
                 {item.quantity} × {item.name} ({item.size} · {item.thickness} · {item.firmness})
               </span>
-              <b>{item.unitPrice === 0 ? "Free gift" : formatPrice(item.unitPrice * item.quantity)}</b>
+              <b>
+                {item.unitPrice === 0 ? "Free gift" : formatPrice(item.unitPrice * item.quantity)}
+              </b>
             </li>
           ))}
         </ul>

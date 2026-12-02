@@ -52,11 +52,7 @@ export async function generateMetadata({
   };
 }
 
-export default async function ProductDetailPage({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
+export default async function ProductDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const product = products.find((item) => item.slug === slug);
 
@@ -74,9 +70,7 @@ export default async function ProductDetailPage({
         "@type": "Product",
         name: product.name,
         description: product.description,
-        image: product.images.map((img) =>
-          img.startsWith("http") ? img : absoluteUrl(img),
-        ),
+        image: product.images.map((img) => (img.startsWith("http") ? img : absoluteUrl(img))),
         sku: basePricing?.sku ?? product.id.toUpperCase(),
         category: product.category,
         brand: {

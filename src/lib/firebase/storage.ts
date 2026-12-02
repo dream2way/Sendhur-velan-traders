@@ -1,8 +1,7 @@
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { getFirebaseServices } from "@/lib/firebase/config";
 
-let storageUnavailableForSession =
-  process.env.NEXT_PUBLIC_FIREBASE_STORAGE_ENABLED === "false";
+let storageUnavailableForSession = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_ENABLED === "false";
 
 export async function uploadProductImageToStorage(
   file: File,

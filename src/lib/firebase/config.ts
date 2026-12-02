@@ -15,9 +15,9 @@ export const firebaseConfig = {
 
 export const isFirebaseConfigured = Boolean(
   firebaseConfig.apiKey &&
-    firebaseConfig.authDomain &&
-    firebaseConfig.projectId &&
-    firebaseConfig.appId,
+  firebaseConfig.authDomain &&
+  firebaseConfig.projectId &&
+  firebaseConfig.appId,
 );
 
 export type FirebaseEnvItem = {
@@ -28,12 +28,36 @@ export type FirebaseEnvItem = {
 
 export function getFirebaseEnvChecklist(): FirebaseEnvItem[] {
   return [
-    { key: "NEXT_PUBLIC_FIREBASE_API_KEY", label: "Web API Key", configured: Boolean(firebaseConfig.apiKey) },
-    { key: "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN", label: "Auth Domain", configured: Boolean(firebaseConfig.authDomain) },
-    { key: "NEXT_PUBLIC_FIREBASE_PROJECT_ID", label: "Project ID", configured: Boolean(firebaseConfig.projectId) },
-    { key: "NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET", label: "Storage Bucket", configured: Boolean(firebaseConfig.storageBucket) },
-    { key: "NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID", label: "Messaging Sender ID", configured: Boolean(firebaseConfig.messagingSenderId) },
-    { key: "NEXT_PUBLIC_FIREBASE_APP_ID", label: "Web App ID", configured: Boolean(firebaseConfig.appId) },
+    {
+      key: "NEXT_PUBLIC_FIREBASE_API_KEY",
+      label: "Web API Key",
+      configured: Boolean(firebaseConfig.apiKey),
+    },
+    {
+      key: "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN",
+      label: "Auth Domain",
+      configured: Boolean(firebaseConfig.authDomain),
+    },
+    {
+      key: "NEXT_PUBLIC_FIREBASE_PROJECT_ID",
+      label: "Project ID",
+      configured: Boolean(firebaseConfig.projectId),
+    },
+    {
+      key: "NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET",
+      label: "Storage Bucket",
+      configured: Boolean(firebaseConfig.storageBucket),
+    },
+    {
+      key: "NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID",
+      label: "Messaging Sender ID",
+      configured: Boolean(firebaseConfig.messagingSenderId),
+    },
+    {
+      key: "NEXT_PUBLIC_FIREBASE_APP_ID",
+      label: "Web App ID",
+      configured: Boolean(firebaseConfig.appId),
+    },
   ];
 }
 

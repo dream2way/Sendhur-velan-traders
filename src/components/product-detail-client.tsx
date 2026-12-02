@@ -208,8 +208,7 @@ function ProductDetailContent({ product, products }: { product: Product; product
     ],
   ];
 
-  const galleryImages =
-    product.images.length > 0 ? product.images : ["/images/mattress-1.jpg"];
+  const galleryImages = product.images.length > 0 ? product.images : ["/images/mattress-1.jpg"];
   const activeImgSrc = galleryImages[activeImage % galleryImages.length];
 
   function addAndGo(checkout = false) {
@@ -230,8 +229,7 @@ function ProductDetailContent({ product, products }: { product: Product; product
       }
     }
     setCustomError("");
-    const resolvedSize =
-      size === "Custom Bespoke" ? `Custom (${customSize.trim()})` : size;
+    const resolvedSize = size === "Custom Bespoke" ? `Custom (${customSize.trim()})` : size;
     addToCart({
       productId: product.id,
       size: resolvedSize,
@@ -354,8 +352,8 @@ function ProductDetailContent({ product, products }: { product: Product; product
               </div>
             </div>
             <div className="rating big">
-              <Star fill="currentColor" /> <b>{effectiveRating}</b> ({effectiveReviewCount}{" "}
-              verified owner reviews) <a href="#reviews">• Reviews</a>
+              <Star fill="currentColor" /> <b>{effectiveRating}</b> ({effectiveReviewCount} verified
+              owner reviews) <a href="#reviews">• Reviews</a>
               {inCompare && (
                 <Link href="/compare" className="pdp-compare-link">
                   • View comparison ({compareIds.length})
@@ -374,8 +372,8 @@ function ProductDetailContent({ product, products }: { product: Product; product
               </p>
             </div>
             <p className="detail-description">
-              {product.description} Engineered to cradle sensitive pressure points while keeping your
-              spine in gentle alignment throughout the night.
+              {product.description} Engineered to cradle sensitive pressure points while keeping
+              your spine in gentle alignment throughout the night.
             </p>
             <div className="detail-benefits">
               {product.features.slice(0, 4).map((feature, index) => {
@@ -436,12 +434,7 @@ function ProductDetailContent({ product, products }: { product: Product; product
             <div className="quantity-pin">
               <div>
                 <b>Quantity</b>
-                <QuantitySelector
-                  quantity={quantity}
-                  min={1}
-                  max={maxQty}
-                  onChange={setQuantity}
-                />
+                <QuantitySelector quantity={quantity} min={1} max={maxQty} onChange={setQuantity} />
               </div>
               <div>
                 <b>Pincode serviceability</b>
@@ -844,7 +837,9 @@ function ProductDetailContent({ product, products }: { product: Product; product
                     placeholder="e.g. Remarkable spine alignment and cool sleep surface"
                   />
                   {reviewForm.formState.errors.title && (
-                    <small className="form-error">{reviewForm.formState.errors.title.message}</small>
+                    <small className="form-error">
+                      {reviewForm.formState.errors.title.message}
+                    </small>
                   )}
                 </label>
                 <label className="full">
