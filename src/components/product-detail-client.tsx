@@ -1,0 +1,930 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  Check,
+  ChevronDown,
+  Heart,
+  Ruler,
+  Scale,
+  ShieldCheck,
+  Star,
+  Truck,
+  X,
+  Zap,
+} from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import { useParams, usePathname, useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { NotFoundView } from "@/components/not-found-view";
+import { ProductCard } from "@/components/product-card";
+import { SiteChrome } from "@/components/site-chrome";
+import { Button, QuantitySelector } from "@/components/ui";
+import {
+  formatPrice,
+  getCategoryProfile,
+  products as seedProducts,
+  type Product,
+} from "@/data/products";
+import { useHydrated } from "@/hooks/use-hydrated";
+import { isFirebaseConfigured } from "@/lib/firebase/config";
+import {
+  calculateVariantPricing,
+  checkPincodeServiceability,
+  SIZE_DIMENSION_LABELS,
+} from "@/lib/pricing";
+import { useAdminStore } from "@/store/admin-store";
+import { useCommerceStore } from "@/store/commerce-store";
+import { useProductStore } from "@/store/product-store";
+
+const reviewSchema = z.object({
+  customer: z.string().min(2, "Enter your name."),
+  title: z.string().min(3, "Enter a brief review headline."),
+  comment: z.string().min(10, "Share a short note on comfort and support."),
+});
+
+type ReviewForm = z.infer<typeof reviewSchema>;
+
+export function ProductDetailClient() {
+  const params = useParams<{ slug?: string }>();
+  const pathname = usePathname();
+  const hydrated = useHydrated();
+  const storeProducts = useProductStore((state) => state.products);
+  const cloudLoaded = useProductStore((state) => state.cloudLoaded);
+
+  const rawPath = hydrated && typeof window !== "undefined" ? window.location.pathname : pathname;
+  const pathSlug =
+    hydrated && rawPath?.startsWith("/products/")
+      ? decodeURIComponent(rawPath.replace(/^\/products\//, "").split("/")[0] ?? "")
+      : "";
+  const activeSlug = pathSlug || params?.slug || "";
+
+  const activeProducts = hydrated ? storeProducts : seedProducts;
+  const product = activeProducts.find((item) => item.slug === activeSlug);
+
+  if (!product && (!hydrated || (isFirebaseConfigured && !cloudLoaded))) {
+    return (
+      <SiteChrome>
+        <main className="catalog-loading shell" aria-busy="true" />
+      </SiteChrome>
+    );
+  }
+
+  if (!product) {
+    return <NotFoundView />;
+  }
+
+  return <ProductDetailContent key={product.id} product={product} products={activeProducts} />;
+}
+
+function ProductDetailContent({ product, products }: { product: Product; products: Product[] }) {
+  const router = useRouter();
+  const hydrated = useHydrated();
+  const profile = getCategoryProfile(product.category);
+  const layers = product.layers ?? profile.layers;
+  const coreMaterial = product.coreMaterial ?? profile.coreMaterial;
+  const coreDensity = product.coreDensity ?? profile.coreDensity;
+  const upholstery = product.upholstery ?? profile.upholstery;
+  const origin = product.origin ?? profile.origin;
+  const certifications = product.certifications ?? profile.certifications;
+  const hospitalityTag = product.hospitalityTag ?? profile.hospitalityTag;
+  const hospitalityNote = product.hospitalityNote ?? profile.hospitalityNote;
+
+  const [activeImage, setActiveImage] = useState(0);
+  const [size, setSize] = useState(product.sizes[Math.min(2, product.sizes.length - 1)] ?? "Queen");
+  const [customSize, setCustomSize] = useState("");
+  const [customError, setCustomError] = useState("");
+  const [thickness, setThickness] = useState(
+    product.thicknesses[Math.min(1, product.thicknesses.length - 1)] ?? '6" Standard',
+  );
+  const [firmness, setFirmness] = useState(
+    product.firmness[Math.min(1, product.firmness.length - 1)] ?? "Medium Firm 7/10",
+  );
+  const [quantity, setQuantity] = useState(1);
+  const [pincode, setPincode] = useState("600001");
+  const [pinResult, setPinResult] = useState<ReturnType<typeof checkPincodeServiceability> | null>(
+    null,
+  );
+  const [openAccordion, setOpenAccordion] = useState<number | null>(0);
+  const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
+  const [reviewRating, setReviewRating] = useState(5);
+
+  const addToCart = useCommerceStore((state) => state.addToCart);
+  const setToast = useCommerceStore((state) => state.setToast);
+  const openConcierge = useCommerceStore((state) => state.openConcierge);
+  const toggleWishlist = useCommerceStore((state) => state.toggleWishlist);
+  const toggleCompare = useCommerceStore((state) => state.toggleCompare);
+  const cart = useCommerceStore((state) => state.cart);
+  const wishlist = useCommerceStore((state) => state.wishlist);
+  const compareIds = useCommerceStore((state) => state.compareIds);
+  const allReviews = useAdminStore((state) => state.reviews);
+  const addReview = useAdminStore((state) => state.addReview);
+
+  const savedInWishlist = hydrated && wishlist.includes(product.id);
+  const inCompare = hydrated && compareIds.includes(product.id);
+  const isOutOfStock = product.stock === "Out of stock";
+  const maxQty =
+    product.stock === "In stock" && product.stockCount !== undefined
+      ? Math.max(1, product.stockCount)
+      : 20;
+
+  const pricing = useMemo(
+    () => calculateVariantPricing(product, size, thickness, customSize),
+    [product, size, thickness, customSize],
+  );
+
+  const productReviews = useMemo(
+    () =>
+      (hydrated ? allReviews : []).filter(
+        (review) =>
+          review.approved && (review.productId === product.id || review.product === product.name),
+      ),
+    [allReviews, hydrated, product.id, product.name],
+  );
+
+  const effectiveRating = useMemo(() => {
+    if (!productReviews.length) return product.rating;
+    const sum = productReviews.reduce((acc, r) => acc + r.rating, 0);
+    return Number(((product.rating * 3 + sum) / (3 + productReviews.length)).toFixed(1));
+  }, [product.rating, productReviews]);
+
+  const effectiveReviewCount = product.reviewCount + productReviews.length;
+
+  const starDistribution = useMemo(() => {
+    if (!productReviews.length) {
+      return [84, 12, 4, 0, 0];
+    }
+    return [5, 4, 3, 2, 1].map((star) => {
+      const count = productReviews.filter((r) => r.rating === star).length;
+      return Math.round((count / productReviews.length) * 100);
+    });
+  }, [productReviews]);
+
+  const reviewForm = useForm<ReviewForm>({
+    resolver: zodResolver(reviewSchema),
+    defaultValues: { customer: "", title: "", comment: "" },
+  });
+
+  useEffect(() => {
+    if (!reviewModalOpen && !sizeGuideOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setReviewModalOpen(false);
+        setSizeGuideOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [reviewModalOpen, sizeGuideOpen]);
+
+  const detailAccordions: Array<[string, string]> = [
+    [
+      "Product Description & The Science of Restorative Sleep",
+      `${product.description} Constructed with ${coreMaterial} (${coreDensity}) and upholstered in ${upholstery} to support neutral spinal posture and steady airflow overnight.`,
+    ],
+    [
+      "Materials & Construction Details",
+      `Core: ${coreMaterial}. Upholstery: ${upholstery}. Key capabilities: ${product.features.join(", ")}. Handcrafted in ${origin}.`,
+    ],
+    [
+      "Comfort, Density & Spinal Alignment",
+      `Selected profile: ${firmness} at ${thickness} depth. Available comfort profiles for ${product.name}: ${product.firmness.join(", ")}.`,
+    ],
+    [
+      "Comprehensive Size & Measuring Guide",
+      `Standard options: ${product.sizes.map((s) => (SIZE_DIMENSION_LABELS[s] ? `${s} (${SIZE_DIMENSION_LABELS[s]})` : s)).join(", ")}. Measure inner bed frame width and length before finalizing.`,
+    ],
+    [
+      "Warranty & Claim Procedure",
+      `Covered by ${product.warranty} against structural sagging (>1.5 inches) and manufacturing defects. Keep your Order ID for doorstep inspection and repair/replacement support.`,
+    ],
+    [
+      "White Glove Delivery, Setup & Returns",
+      "Complimentary white-glove delivery and room placement on qualifying orders. Includes a 100-night comfort adjustment trial with concierge guidance.",
+    ],
+  ];
+
+  const galleryImages =
+    product.images.length > 0 ? product.images : ["/images/mattress-1.jpg"];
+  const activeImgSrc = galleryImages[activeImage % galleryImages.length];
+
+  function addAndGo(checkout = false) {
+    if (isOutOfStock) return;
+    if (size === "Custom Bespoke" && !customSize.trim()) {
+      setCustomError("Please enter your bed frame measurements (e.g. 78 × 72 in).");
+      return;
+    }
+    if (product.stock === "In stock" && product.stockCount !== undefined) {
+      const inBagQty = cart
+        .filter((line) => line.productId === product.id)
+        .reduce((sum, line) => sum + line.quantity, 0);
+      if (inBagQty + quantity > product.stockCount) {
+        setToast(
+          `Only ${product.stockCount} unit${product.stockCount === 1 ? "" : "s"} in stock (${inBagQty} already in your bag).`,
+        );
+        return;
+      }
+    }
+    setCustomError("");
+    const resolvedSize =
+      size === "Custom Bespoke" ? `Custom (${customSize.trim()})` : size;
+    addToCart({
+      productId: product.id,
+      size: resolvedSize,
+      thickness,
+      firmness,
+      quantity,
+    });
+    if (checkout) {
+      router.push("/cart");
+    }
+  }
+
+  function handlePinVerify() {
+    setPinResult(checkPincodeServiceability(pincode));
+  }
+
+  function submitReview(values: ReviewForm) {
+    addReview({
+      productId: product.id,
+      product: product.name,
+      customer: values.customer.trim(),
+      rating: reviewRating,
+      title: values.title.trim(),
+      comment: values.comment.trim(),
+    });
+    reviewForm.reset();
+    setReviewRating(5);
+    setReviewModalOpen(false);
+    setToast("Review submitted! Approve it in Admin → Reviews to publish.");
+  }
+
+  const stockDisplay =
+    product.stock === "Out of stock"
+      ? "Out of stock"
+      : product.stock === "In stock" && product.stockCount !== undefined
+        ? `${product.stock} · ${product.stockCount} units`
+        : product.stock;
+
+  return (
+    <SiteChrome>
+      <main>
+        <div className="breadcrumb shell">
+          <Link href="/">Home</Link>
+          <span>/</span>
+          <Link href="/catalog">Shop Mattresses</Link>
+          <span>/</span>
+          <Link href={`/catalog?category=${encodeURIComponent(product.category)}`}>
+            {product.category}
+          </Link>
+          <span>/</span>
+          <span>{product.name}</span>
+        </div>
+
+        <section className="product-detail shell">
+          <div className="gallery-column">
+            <div className="main-gallery">
+              <Image
+                src={activeImgSrc}
+                alt={product.name}
+                fill
+                priority
+                unoptimized={activeImgSrc.startsWith("data:image/")}
+                sizes="(max-width: 950px) 96vw, 52vw"
+              />
+              <span className="gallery-warranty">♥ {product.warranty} non-prorated</span>
+              <span className="micro-view">⌕ {stockDisplay}</span>
+            </div>
+            <div className="thumbnails">
+              {galleryImages.map((image, index) => (
+                <button
+                  type="button"
+                  className={index === activeImage ? "selected" : ""}
+                  key={`${image.slice(0, 40)}-${index}`}
+                  onClick={() => setActiveImage(index)}
+                >
+                  <Image
+                    src={image}
+                    alt={`${product.name} view ${index + 1}`}
+                    fill
+                    unoptimized={image.startsWith("data:image/")}
+                    sizes="130px"
+                  />
+                </button>
+              ))}
+            </div>
+            <div className="hospitality-note">
+              <span>✺</span>
+              <div>
+                <b>Atelier material specification</b>
+                <p>{hospitalityNote}</p>
+              </div>
+              <em>{hospitalityTag}</em>
+            </div>
+          </div>
+
+          <div className="product-config">
+            <span className="product-category">
+              {product.category} · SKU {pricing.sku}
+            </span>
+            <div className="product-title-row">
+              <h1>{product.name}</h1>
+              <div className="pdp-title-actions">
+                <button
+                  type="button"
+                  className={`round-heart ${inCompare ? "saved" : ""}`}
+                  onClick={() => toggleCompare(product.id)}
+                  aria-label={inCompare ? "Remove from compare" : "Compare mattress"}
+                  title="Compare"
+                >
+                  <Scale size={17} />
+                </button>
+                <button
+                  type="button"
+                  className={`round-heart ${savedInWishlist ? "saved" : ""}`}
+                  onClick={() => toggleWishlist(product.id)}
+                  aria-label={savedInWishlist ? "Remove from wishlist" : "Save product"}
+                >
+                  <Heart fill={savedInWishlist ? "currentColor" : "none"} />
+                </button>
+              </div>
+            </div>
+            <div className="rating big">
+              <Star fill="currentColor" /> <b>{effectiveRating}</b> ({effectiveReviewCount}{" "}
+              verified owner reviews) <a href="#reviews">• Reviews</a>
+              {inCompare && (
+                <Link href="/compare" className="pdp-compare-link">
+                  • View comparison ({compareIds.length})
+                </Link>
+              )}
+            </div>
+            <div className="price-panel">
+              <strong>{formatPrice(pricing.price)}</strong>{" "}
+              <s>{formatPrice(pricing.originalPrice)}</s>{" "}
+              <mark>
+                Save {formatPrice(pricing.savings)} ({pricing.discountPercentage}% off)
+              </mark>
+              <p>
+                Price shown for <b>{size}</b> · <b>{thickness}</b>. Inclusive of all GST &amp;
+                white-glove delivery across eligible zones.
+              </p>
+            </div>
+            <p className="detail-description">
+              {product.description} Engineered to cradle sensitive pressure points while keeping your
+              spine in gentle alignment throughout the night.
+            </p>
+            <div className="detail-benefits">
+              {product.features.slice(0, 4).map((feature, index) => {
+                const Icons = [Zap, Heart, ShieldCheck, Check];
+                const FeatureIcon = Icons[index % Icons.length];
+                return (
+                  <span key={feature}>
+                    <FeatureIcon />
+                    <b>{feature}</b>
+                    <small>{product.architecture}</small>
+                  </span>
+                );
+              })}
+            </div>
+
+            <OptionGroup
+              number="1"
+              title="Select dimensions"
+              options={product.sizes}
+              selected={size}
+              onSelect={(value) => {
+                setSize(value);
+                setCustomError("");
+              }}
+              meta="Sizing guide"
+              onMetaClick={() => setSizeGuideOpen(true)}
+              sublabelResolver={(opt) => SIZE_DIMENSION_LABELS[opt] || "Standard dimension"}
+            />
+            {size === "Custom Bespoke" && (
+              <label className="custom-dimension">
+                Custom bed-frame measurements (Length × Width in inches)
+                <input
+                  value={customSize}
+                  onChange={(event) => {
+                    setCustomSize(event.target.value);
+                    if (event.target.value.trim()) setCustomError("");
+                  }}
+                  placeholder="e.g. 78 × 72 in"
+                />
+                {customError && <small className="form-error">{customError}</small>}
+              </label>
+            )}
+            <OptionGroup
+              number="2"
+              title="Select core thickness"
+              options={product.thicknesses}
+              selected={thickness}
+              onSelect={setThickness}
+            />
+            <OptionGroup
+              number="3"
+              title="Select firmness profile"
+              options={product.firmness}
+              selected={firmness}
+              onSelect={setFirmness}
+            />
+
+            <div className="quantity-pin">
+              <div>
+                <b>Quantity</b>
+                <QuantitySelector
+                  quantity={quantity}
+                  min={1}
+                  max={maxQty}
+                  onChange={setQuantity}
+                />
+              </div>
+              <div>
+                <b>Pincode serviceability</b>
+                <div className="pin-control">
+                  <input
+                    value={pincode}
+                    maxLength={6}
+                    onChange={(event) => {
+                      setPincode(event.target.value.replace(/\D/g, ""));
+                      setPinResult(null);
+                    }}
+                    aria-label="Pincode"
+                    placeholder="600001"
+                  />
+                  <button type="button" onClick={handlePinVerify}>
+                    Verify
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div
+              className={`delivery-status ${
+                pinResult ? (pinResult.serviceable ? "is-verified" : "is-error") : ""
+              }`}
+            >
+              <Truck />
+              {pinResult
+                ? pinResult.message
+                : "Enter a six digit PIN code to check delivery ETA and white-glove availability."}
+            </div>
+
+            <div className="purchase-actions">
+              <Button type="button" disabled={isOutOfStock} onClick={() => addAndGo(false)}>
+                <span>♧</span>{" "}
+                {isOutOfStock
+                  ? "Out of stock"
+                  : `Add to bag · ${formatPrice(pricing.price * quantity)}`}
+              </Button>
+              <Button
+                type="button"
+                variant="gold"
+                disabled={isOutOfStock}
+                onClick={() => addAndGo(true)}
+              >
+                <Zap size={17} fill="currentColor" /> Instant checkout
+              </Button>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="consult"
+              onClick={() => openConcierge(`Guidance for ${product.name} (${size}, ${thickness})`)}
+            >
+              ▢ Consult sleep concierge (+91 98400 12345)
+            </Button>
+
+            <div className="trust-cards">
+              <span>
+                ☾<b>100 nights</b>
+                <small>Sleep trial</small>
+              </span>
+              <span>
+                ♢<b>{product.warranty}</b>
+                <small>Coverage</small>
+              </span>
+              <span>
+                ♧<b>{hospitalityTag}</b>
+                <small>Verified build</small>
+              </span>
+              <span>
+                ⌂<b>White glove</b>
+                <small>In-room setup</small>
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <section className="anatomy-section">
+          <div className="shell">
+            <span className="eyebrow">Uncompromising quality</span>
+            <h2>Anatomy of {product.name}</h2>
+            <p>
+              Crafted with {coreMaterial} and {upholstery}. Every layer is tuned for durability,
+              breathability, and balanced sleep support.
+            </p>
+            <div className="anatomy-grid">
+              {layers.map((layer, index) => (
+                <article className={index === 1 ? "focus" : ""} key={layer.title}>
+                  <span>{layer.tag}</span>
+                  <h3>{layer.title}</h3>
+                  <p>{layer.text}</p>
+                  <small>{layer.highlight}</small>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="specs-section shell">
+          <div>
+            <span className="eyebrow">Deep dive</span>
+            <h2>Specifications &amp; Care Details</h2>
+            {detailAccordions.map(([label, copy], index) => (
+              <div className="spec-accordion" key={label}>
+                <button
+                  type="button"
+                  aria-expanded={openAccordion === index}
+                  onClick={() => setOpenAccordion(openAccordion === index ? null : index)}
+                >
+                  {index + 1}. {label}
+                  <ChevronDown className={openAccordion === index ? "rotated" : ""} />
+                </button>
+                {openAccordion === index && <p>{copy}</p>}
+              </div>
+            ))}
+          </div>
+          <aside className="dossier">
+            <h3>
+              Technical Dossier <span>✺</span>
+            </h3>
+            {[
+              ["Brand atelier", "Sendhur Velan Traders"],
+              ["Variant SKU", pricing.sku],
+              ["Architecture", product.architecture],
+              ["Core substance", coreMaterial],
+              ["Core density", coreDensity],
+              ["Upholstery", upholstery],
+              [
+                "Selected size",
+                size === "Custom Bespoke" && customSize ? `Custom (${customSize})` : size,
+              ],
+              ["Selected depth", thickness],
+              ["Firmness index", firmness],
+              ["Craft origin", origin],
+              ["Certifications", certifications],
+              ["Warranty coverage", product.warranty],
+            ].map(([key, value]) => (
+              <div key={key}>
+                <span>{key}</span>
+                <b>{value}</b>
+              </div>
+            ))}
+            <p>◉ Specifications reflect your currently selected configuration above.</p>
+            <div className="quote-strip">
+              Need custom circular or antique frame dimensions?
+              <Button
+                type="button"
+                variant="gold"
+                className="button-small"
+                onClick={() => openConcierge(`Custom quote for ${product.name}`)}
+              >
+                Custom quote
+              </Button>
+            </div>
+          </aside>
+        </section>
+
+        <section className="reviews-section" id="reviews">
+          <div className="shell">
+            <div className="reviews-summary">
+              <div>
+                <span className="eyebrow">Verified owner feedback</span>
+                <h2>Restored Mornings, Recorded</h2>
+                <p>Approved customer reviews for {product.name}.</p>
+              </div>
+              <b>
+                {effectiveRating}
+                <small>Overall · {effectiveReviewCount} ratings</small>
+              </b>
+              <div className="rating-bars">
+                {starDistribution.map((width, index) => (
+                  <span key={index}>
+                    {5 - index} stars
+                    <i>
+                      <em style={{ width: `${width}%` }} />
+                    </i>
+                    {width}%
+                  </span>
+                ))}
+                <Button
+                  type="button"
+                  className="button-small"
+                  onClick={() => setReviewModalOpen(true)}
+                >
+                  Write a review
+                </Button>
+              </div>
+            </div>
+
+            {productReviews.length > 0 ? (
+              <div className="review-cards">
+                {productReviews.map((review) => (
+                  <article key={review.id}>
+                    <div className="stars">
+                      {"★".repeat(review.rating)}
+                      {"☆".repeat(5 - review.rating)}
+                    </div>
+                    <h3>“{review.title}”</h3>
+                    <p>{review.comment}</p>
+                    <b>{review.customer}</b>
+                    <small className="review-date">{review.createdAt}</small>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <div className="review-empty">
+                <p>
+                  Be the first verified sleeper to share a review for <b>{product.name}</b>.
+                </p>
+                <Button
+                  type="button"
+                  className="button-small"
+                  onClick={() => setReviewModalOpen(true)}
+                >
+                  Submit your review
+                </Button>
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section className="section shell">
+          <div className="section-heading split">
+            <div>
+              <span className="eyebrow">Complete your suite</span>
+              <h2>Related Sleep Architecture</h2>
+            </div>
+            <Link href="/catalog">Explore all sleep accessories →</Link>
+          </div>
+          <div className="signature-grid">
+            {products
+              .filter((candidate) => candidate.id !== product.id)
+              .slice(0, 4)
+              .map((candidate) => (
+                <ProductCard key={candidate.id} product={candidate} />
+              ))}
+          </div>
+        </section>
+
+        {sizeGuideOpen && (
+          <div
+            className="admin-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mattress sizing guide"
+            onClick={() => setSizeGuideOpen(false)}
+          >
+            <div className="admin-modal" onClick={(event) => event.stopPropagation()}>
+              <header>
+                <div>
+                  <span>Measuring Guide</span>
+                  <h2>Indian Standard &amp; Bespoke Dimensions</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSizeGuideOpen(false)}
+                  aria-label="Close sizing guide"
+                >
+                  <X />
+                </button>
+              </header>
+              <div className="size-guide-body">
+                <p>
+                  Measure the <b>inner width and inner length</b> of your bedframe ledge from inside
+                  wall to inside wall. Leave 0.5 inches clearance for thick cotton fitted sheets.
+                </p>
+                <div className="admin-table-wrap">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>Size</th>
+                        <th>Inches (L × W)</th>
+                        <th>Centimeters</th>
+                        <th>Recommended Room / Sleepers</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>
+                          <b>Single</b>
+                        </td>
+                        <td>72 × 36 in</td>
+                        <td>183 × 91 cm</td>
+                        <td>1 sleeper · Guest or study room</td>
+                      </tr>
+                      <tr>
+                        <td>
+                          <b>Double</b>
+                        </td>
+                        <td>72 × 48 in</td>
+                        <td>183 × 122 cm</td>
+                        <td>1–2 sleepers · Compact bedroom</td>
+                      </tr>
+                      <tr>
+                        <td>
+                          <b>Queen</b>
+                        </td>
+                        <td>78 × 60 in</td>
+                        <td>198 × 152 cm</td>
+                        <td>Couple · Standard master suite</td>
+                      </tr>
+                      <tr>
+                        <td>
+                          <b>King</b>
+                        </td>
+                        <td>78 × 72 in</td>
+                        <td>198 × 183 cm</td>
+                        <td>Couple + child · Spacious master suite</td>
+                      </tr>
+                      <tr>
+                        <td>
+                          <b>Custom Bespoke</b>
+                        </td>
+                        <td>Tailored</td>
+                        <td>Exact fit</td>
+                        <td>Antique Chettinad / Rosewood frames</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <footer>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setSizeGuideOpen(false);
+                    openConcierge(`Sizing assistance for ${product.name}`);
+                  }}
+                >
+                  <Ruler size={15} /> Ask Craftsman
+                </Button>
+                <Button type="button" onClick={() => setSizeGuideOpen(false)}>
+                  Got it
+                </Button>
+              </footer>
+            </div>
+          </div>
+        )}
+
+        {reviewModalOpen && (
+          <div
+            className="admin-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Write a product review"
+            onClick={() => setReviewModalOpen(false)}
+          >
+            <form
+              className="admin-modal"
+              onClick={(event) => event.stopPropagation()}
+              onSubmit={reviewForm.handleSubmit(submitReview)}
+            >
+              <header>
+                <div>
+                  <span>Customer feedback</span>
+                  <h2>Review {product.name}</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReviewModalOpen(false)}
+                  aria-label="Close review modal"
+                >
+                  <X />
+                </button>
+              </header>
+              <div className="admin-form-grid">
+                <label>
+                  Your name
+                  <input
+                    {...reviewForm.register("customer")}
+                    placeholder="e.g. Karthik Subramanian"
+                  />
+                  {reviewForm.formState.errors.customer && (
+                    <small className="form-error">
+                      {reviewForm.formState.errors.customer.message}
+                    </small>
+                  )}
+                </label>
+                <div>
+                  <span className="rating-picker-label">Star rating</span>
+                  <div className="rating-picker">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        type="button"
+                        key={star}
+                        className={star <= reviewRating ? "active" : ""}
+                        onClick={() => setReviewRating(star)}
+                        aria-label={`Rate ${star} out of 5 stars`}
+                      >
+                        ★
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <label className="full">
+                  Review headline
+                  <input
+                    {...reviewForm.register("title")}
+                    placeholder="e.g. Remarkable spine alignment and cool sleep surface"
+                  />
+                  {reviewForm.formState.errors.title && (
+                    <small className="form-error">{reviewForm.formState.errors.title.message}</small>
+                  )}
+                </label>
+                <label className="full">
+                  Your experience
+                  <textarea
+                    {...reviewForm.register("comment")}
+                    placeholder="Share how this mattress feels after sleeping on it..."
+                  />
+                  {reviewForm.formState.errors.comment && (
+                    <small className="form-error">
+                      {reviewForm.formState.errors.comment.message}
+                    </small>
+                  )}
+                </label>
+              </div>
+              <footer>
+                <Button type="button" variant="ghost" onClick={() => setReviewModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit">Submit for moderation</Button>
+              </footer>
+            </form>
+          </div>
+        )}
+      </main>
+    </SiteChrome>
+  );
+}
+
+function OptionGroup({
+  number,
+  title,
+  options,
+  selected,
+  onSelect,
+  meta,
+  onMetaClick,
+  sublabelResolver,
+}: {
+  number: string;
+  title: string;
+  options: string[];
+  selected: string;
+  onSelect: (value: string) => void;
+  meta?: string;
+  onMetaClick?: () => void;
+  sublabelResolver?: (option: string) => string;
+}) {
+  return (
+    <div className="option-group">
+      <div className="option-heading">
+        <b>
+          {number}. {title}
+        </b>
+        {meta &&
+          (onMetaClick ? (
+            <button type="button" className="option-meta-btn" onClick={onMetaClick}>
+              {meta}
+            </button>
+          ) : (
+            <span>{meta}</span>
+          ))}
+      </div>
+      <div className="option-buttons">
+        {options.map((option) => (
+          <button
+            type="button"
+            onClick={() => onSelect(option)}
+            className={selected === option ? "selected" : ""}
+            key={option}
+          >
+            <b>{option.split(" ").slice(0, 2).join(" ")}</b>
+            <small>
+              {sublabelResolver
+                ? sublabelResolver(option)
+                : option.split(" ").slice(2).join(" ") || "Selected option"}
+            </small>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

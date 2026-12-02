@@ -1,0 +1,256 @@
+"use client";
+
+import { Check, Scale, ShoppingBag, Star, Trash2, X } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import { SiteChrome } from "@/components/site-chrome";
+import { Button } from "@/components/ui";
+import { formatPrice, getCategoryProfile, products as seedProducts } from "@/data/products";
+import { useHydrated } from "@/hooks/use-hydrated";
+import { useCommerceStore } from "@/store/commerce-store";
+import { useProductStore } from "@/store/product-store";
+
+export default function ComparePage() {
+  const hydrated = useHydrated();
+  const storeProducts = useProductStore((state) => state.products);
+  const compareIds = useCommerceStore((state) => state.compareIds);
+  const toggleCompare = useCommerceStore((state) => state.toggleCompare);
+  const clearCompare = useCommerceStore((state) => state.clearCompare);
+  const addToCart = useCommerceStore((state) => state.addToCart);
+
+  const products = hydrated ? storeProducts : seedProducts;
+  const activeCompareIds = hydrated ? compareIds : [];
+
+  const compared = activeCompareIds
+    .map((id) => products.find((p) => p.id === id))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p));
+
+  const availableToAdd = products.filter((p) => !activeCompareIds.includes(p.id));
+
+  return (
+    <SiteChrome>
+      <main className="compare-page shell">
+        <div className="compare-head">
+          <div>
+            <span className="eyebrow">Side-by-Side Architecture</span>
+            <h1>Compare Sleep Systems</h1>
+            <p>
+              Evaluate core materials, firmness profiles, warranties, and pricing across up to 3
+              mattresses.
+            </p>
+          </div>
+          {compared.length > 0 && (
+            <Button type="button" variant="ghost" onClick={clearCompare}>
+              <Trash2 size={15} /> Clear comparison
+            </Button>
+          )}
+        </div>
+
+        {compared.length === 0 ? (
+          <section className="empty-cart">
+            <span>
+              <Scale size={24} />
+            </span>
+            <h1>No sleep systems selected to compare.</h1>
+            <p>Pick up to 3 mattresses below or from our catalog to compare specifications.</p>
+            <div className="compare-quick-adds">
+              {products.slice(0, 4).map((item) => (
+                <Button
+                  type="button"
+                  key={item.id}
+                  variant="gold"
+                  className="button-small"
+                  onClick={() => toggleCompare(item.id)}
+                >
+                  + {item.name}
+                </Button>
+              ))}
+            </div>
+            <div className="empty-cart-actions">
+              <Link href="/catalog">
+                <Button>Browse catalog</Button>
+              </Link>
+            </div>
+          </section>
+        ) : (
+          <>
+            {compared.length < 3 && availableToAdd.length > 0 && (
+              <div className="compare-add-bar">
+                <label>
+                  Add another mattress ({compared.length}/3):
+                  <select
+                    value=""
+                    onChange={(event) => {
+                      if (event.target.value) toggleCompare(event.target.value);
+                    }}
+                  >
+                    <option value="">Select a mattress to compare...</option>
+                    {availableToAdd.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name} ({formatPrice(item.price)})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
+
+            <div className="compare-table-wrap">
+              <table className="compare-table">
+                <thead>
+                  <tr>
+                    <th>Specification</th>
+                    {compared.map((item) => (
+                      <th key={item.id}>
+                        <div className="compare-product-head">
+                          <button
+                            type="button"
+                            className="compare-remove"
+                            aria-label={`Remove ${item.name}`}
+                            onClick={() => toggleCompare(item.id)}
+                          >
+                            <X size={14} />
+                          </button>
+                          <div className="compare-thumb">
+                            <Image
+                              src={item.images[0] || "/images/mattress-1.jpg"}
+                              alt={item.name}
+                              fill
+                              sizes="200px"
+                            />
+                          </div>
+                          <span>{item.category}</span>
+                          <Link href={`/products/${item.slug}`}>{item.name}</Link>
+                          <strong>
+                            {formatPrice(item.price)} <s>{formatPrice(item.originalPrice)}</s>
+                          </strong>
+                        </div>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Rating</td>
+                    {compared.map((item) => (
+                      <td key={item.id}>
+                        <span className="compare-rating">
+                          <Star size={13} fill="currentColor" /> {item.rating} ({item.reviewCount})
+                        </span>
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td>Core Material</td>
+                    {compared.map((item) => (
+                      <td key={item.id}>
+                        {item.coreMaterial ?? getCategoryProfile(item.category).coreMaterial}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td>Core Density</td>
+                    {compared.map((item) => (
+                      <td key={item.id}>
+                        {item.coreDensity ?? getCategoryProfile(item.category).coreDensity}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td>Upholstery</td>
+                    {compared.map((item) => (
+                      <td key={item.id}>
+                        {item.upholstery ?? getCategoryProfile(item.category).upholstery}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td>Firmness Options</td>
+                    {compared.map((item) => (
+                      <td key={item.id}>{item.firmness.join(", ")}</td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td>Thicknesses</td>
+                    {compared.map((item) => (
+                      <td key={item.id}>{item.thicknesses.join(", ")}</td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td>Sizes</td>
+                    {compared.map((item) => (
+                      <td key={item.id}>{item.sizes.join(", ")}</td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td>Warranty</td>
+                    {compared.map((item) => (
+                      <td key={item.id}>
+                        <b>{item.warranty}</b>
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td>Availability</td>
+                    {compared.map((item) => (
+                      <td key={item.id}>
+                        {item.stock}
+                        {item.stock === "In stock" && item.stockCount !== undefined
+                          ? ` (${item.stockCount} units)`
+                          : ""}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td>Key Features</td>
+                    {compared.map((item) => (
+                      <td key={item.id}>
+                        <ul className="compare-features">
+                          {item.features.map((f) => (
+                            <li key={f}>
+                              <Check size={12} /> {f}
+                            </li>
+                          ))}
+                        </ul>
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td>Actions</td>
+                    {compared.map((item) => (
+                      <td key={item.id}>
+                        <div className="compare-actions">
+                          <Button
+                            type="button"
+                            className="button-small"
+                            disabled={item.stock === "Out of stock"}
+                            onClick={() =>
+                              addToCart({
+                                productId: item.id,
+                                size: item.sizes[0] ?? "Standard",
+                                thickness: item.thicknesses[0] ?? "Standard",
+                                firmness: item.firmness[0] ?? "Medium Firm 7/10",
+                                quantity: 1,
+                              })
+                            }
+                          >
+                            <ShoppingBag size={13} /> Add {item.sizes[0]}
+                          </Button>
+                          <Link href={`/products/${item.slug}`}>
+                            <Button type="button" variant="gold" className="button-small">
+                              Configure
+                            </Button>
+                          </Link>
+                        </div>
+                      </td>
+                    ))}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </main>
+    </SiteChrome>
+  );
+}

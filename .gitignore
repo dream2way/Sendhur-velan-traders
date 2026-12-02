@@ -1,0 +1,36 @@
+# Dependencies & caches
+node_modules
+.pnp
+.pnp.*
+.npm-cache
+.yarn/*
+
+# Next.js build output
+.next/
+out/
+build
+dist
+
+# Local environment secrets
+.env
+.env*.local
+
+# Debug logs & TypeScript build info
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+*.tsbuildinfo
+next-env.d.ts
+
+# Firebase Hosting cache
+.firebase/
+
+# Large design reference screenshots
+Homepage - Sendhur Velan Traders.png
+Product Catalog - Sendhur Velan Traders.png
+Product Detail Page - Sendhur Velan Traders.png
+Shopping Cart and Checkout - Sendhur Velan Traders.png
+
+# OS artifacts
+.DS_Store
+Thumbs.db

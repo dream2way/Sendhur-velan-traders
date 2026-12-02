@@ -1,0 +1,105 @@
+"use client";
+
+import { Heart, Scale, ShoppingBag, Star } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import type { Product } from "@/data/products";
+import { formatPrice } from "@/data/products";
+import { useHydrated } from "@/hooks/use-hydrated";
+import { useCommerceStore } from "@/store/commerce-store";
+
+export function ProductCard({ product }: { product: Product }) {
+  const hydrated = useHydrated();
+  const wishlist = useCommerceStore((state) => state.wishlist);
+  const compareIds = useCommerceStore((state) => state.compareIds);
+  const toggleWishlist = useCommerceStore((state) => state.toggleWishlist);
+  const toggleCompare = useCommerceStore((state) => state.toggleCompare);
+  const addToCart = useCommerceStore((state) => state.addToCart);
+
+  const saved = hydrated && wishlist.includes(product.id);
+  const inCompare = hydrated && compareIds.includes(product.id);
+  const discount = product.discountPercentage;
+  const defaultSize = product.sizes[0] ?? "Standard";
+  const defaultThickness = product.thicknesses[0] ?? "Standard";
+  const defaultFirmness = product.firmness[0] ?? "Medium Firm 7/10";
+  const isOutOfStock = product.stock === "Out of stock";
+  const stockCount = product.stockCount;
+  const primaryImage = product.images[0] || "/images/mattress-1.jpg";
+  const isDataUrl = primaryImage.startsWith("data:image/");
+
+  const stockCue =
+    product.stock === "Out of stock"
+      ? "Out of stock"
+      : product.stock === "In stock" && stockCount !== undefined && stockCount <= 5
+        ? `Only ${stockCount} left`
+        : product.stock;
+
+  return (
+    <article className="product-card">
+      <div className="product-media">
+        <Link href={`/products/${product.slug}`} aria-label={`View ${product.name}`}>
+          <Image
+            src={primaryImage}
+            alt={product.name}
+            fill
+            unoptimized={isDataUrl}
+            sizes="(max-width: 680px) 48vw, (max-width: 1100px) 30vw, 260px"
+          />
+        </Link>
+        <span className="product-badge">{product.badge}</span>
+        <div className="product-media-actions">
+          <button
+            type="button"
+            className={`wishlist-button ${saved ? "saved" : ""}`}
+            onClick={() => toggleWishlist(product.id)}
+            aria-label={saved ? "Remove from wishlist" : "Save to wishlist"}
+          >
+            <Heart size={16} fill={saved ? "currentColor" : "none"} />
+          </button>
+          <button
+            type="button"
+            className={`compare-icon-button ${inCompare ? "saved" : ""}`}
+            onClick={() => toggleCompare(product.id)}
+            aria-label={inCompare ? "Remove from comparison" : "Add to comparison"}
+            title={inCompare ? "In comparison" : "Compare"}
+          >
+            <Scale size={15} />
+          </button>
+        </div>
+      </div>
+      <div className="product-body">
+        <span className="product-category">{product.category}</span>
+        <Link href={`/products/${product.slug}`}>
+          <h3>{product.name}</h3>
+        </Link>
+        <div className="rating">
+          <Star size={13} fill="currentColor" /> <b>{product.rating}</b> ({product.reviewCount})
+        </div>
+        <div className="product-price">
+          <strong>{formatPrice(product.price)}</strong>
+          <s>{formatPrice(product.originalPrice)}</s>
+          <em>{discount}% off</em>
+        </div>
+        <div className="warranty">
+          {product.warranty} <span>{stockCue}</span>
+        </div>
+        <button
+          type="button"
+          className="add-bag"
+          disabled={isOutOfStock}
+          onClick={() =>
+            addToCart({
+              productId: product.id,
+              size: defaultSize,
+              thickness: defaultThickness,
+              firmness: defaultFirmness,
+              quantity: 1,
+            })
+          }
+        >
+          <ShoppingBag size={15} /> {isOutOfStock ? "Out of stock" : `Add ${defaultSize}`}
+        </button>
+      </div>
+    </article>
+  );
+}

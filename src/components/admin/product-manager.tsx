@@ -1,0 +1,783 @@
+"use client";
+
+import { Edit3, PackagePlus, RotateCcw, Search, Trash2, Upload, X } from "lucide-react";
+import Image from "next/image";
+import { useEffect, useMemo, useState } from "react";
+import { Button } from "@/components/ui";
+import {
+  buildProductSpecifications,
+  formatPrice,
+  getCategoryProfile,
+  localProductImages,
+  type Product,
+  products as seedProducts,
+  type VariantOverride,
+} from "@/data/products";
+import { useHydrated } from "@/hooks/use-hydrated";
+import { isFirebaseConfigured } from "@/lib/firebase/config";
+import { uploadProductImageToStorage } from "@/lib/firebase/storage";
+import { variantKey } from "@/lib/pricing";
+import { useCommerceStore } from "@/store/commerce-store";
+import { useProductStore } from "@/store/product-store";
+
+type EditorState = {
+  id: string;
+  name: string;
+  slug: string;
+  category: string;
+  badge: string;
+  description: string;
+  price: number;
+  originalPrice: number;
+  stock: Product["stock"];
+  stockCount: number;
+  warranty: string;
+  architecture: string;
+  images: string[];
+  sizes: string[];
+  thicknesses: string[];
+  firmness: string[];
+  featuresText: string;
+  variantPrices: Record<string, VariantOverride>;
+};
+
+const categories = [
+  "Natural Latex",
+  "Orthopedic",
+  "Memory Foam",
+  "Premium Foam",
+  "Luxury Hybrid",
+  "Pillows & Accessories",
+];
+
+const allSizes = ["Single", "Double", "Queen", "King", "Custom Bespoke", "Standard"];
+const allThicknesses = ['4" Guest', '6" Standard', '8" Royal', '10" Emperor', "Standard"];
+const allFirmness = [
+  "Medium Soft 5/10",
+  "Medium Firm 7/10",
+  "Orthopedic 9/10",
+  "Orthopedic Firm 9/10",
+];
+
+function isValidImageSource(src: string): boolean {
+  const clean = src.trim();
+  if (clean.startsWith("/images/") || clean.startsWith("data:image/")) return true;
+  try {
+    const parsed = new URL(clean);
+    return (
+      parsed.protocol === "https:" &&
+      ["images.unsplash.com", "firebasestorage.googleapis.com", "storage.googleapis.com"].includes(
+        parsed.hostname,
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
+function resizeImageToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new window.Image();
+      img.onload = () => {
+        const maxWidth = 720;
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(String(reader.result));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.72));
+      };
+      img.onerror = reject;
+      img.src = String(reader.result);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function makeEditor(product?: Product): EditorState {
+  if (product) {
+    return {
+      id: product.id,
+      name: product.name,
+      slug: product.slug,
+      category: product.category,
+      badge: product.badge,
+      description: product.description,
+      price: product.price,
+      originalPrice: product.originalPrice,
+      stock: product.stock,
+      stockCount: product.stockCount ?? 10,
+      warranty: product.warranty,
+      architecture: product.architecture,
+      images: product.images.length ? product.images : ["/images/mattress-1.jpg"],
+      sizes: product.sizes,
+      thicknesses: product.thicknesses,
+      firmness: product.firmness,
+      featuresText: product.features.join(", "),
+      variantPrices: { ...(product.variantPrices ?? {}) },
+    };
+  }
+  return {
+    id: "",
+    name: "",
+    slug: "",
+    category: "Natural Latex",
+    badge: "NEW ARRIVAL",
+    description: "",
+    price: 15999,
+    originalPrice: 20999,
+    stock: "In stock",
+    stockCount: 12,
+    warranty: "10-Year Warranty",
+    architecture: "Natural Latex",
+    images: ["/images/mattress-12.jpg"],
+    sizes: ["Single", "Double", "Queen", "King"],
+    thicknesses: ['6" Standard', '8" Royal'],
+    firmness: ["Medium Firm 7/10"],
+    featuresText: "100% organic comfort, Breathable weave, Zero motion transfer",
+    variantPrices: {},
+  };
+}
+
+export function ProductManager() {
+  const hydrated = useHydrated();
+  const storeProducts = useProductStore((state) => state.products);
+  const saveProduct = useProductStore((state) => state.saveProduct);
+  const removeProduct = useProductStore((state) => state.removeProduct);
+  const resetProducts = useProductStore((state) => state.resetProducts);
+  const setToast = useCommerceStore((state) => state.setToast);
+
+  const products = hydrated ? storeProducts : seedProducts;
+
+  const [search, setSearch] = useState("");
+  const [editor, setEditor] = useState<EditorState | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!editor) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setEditor(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editor]);
+
+  const filtered = useMemo(
+    () =>
+      products.filter((product) =>
+        `${product.name} ${product.category} ${product.architecture}`
+          .toLowerCase()
+          .includes(search.toLowerCase()),
+      ),
+    [products, search],
+  );
+
+  function toggleArrayOption(field: "sizes" | "thicknesses" | "firmness", value: string) {
+    if (!editor) return;
+    const current = editor[field];
+    const next = current.includes(value)
+      ? current.filter((item) => item !== value)
+      : [...current, value];
+    setEditor({ ...editor, [field]: next });
+  }
+
+  function updateVariantOverride(
+    key: string,
+    patch: Partial<VariantOverride>,
+  ) {
+    if (!editor) return;
+    const prev = editor.variantPrices[key] ?? { price: 0, originalPrice: undefined, sku: "" };
+    const nextEntry: VariantOverride = { ...prev, ...patch };
+    const nextMap = { ...editor.variantPrices };
+    if ((!nextEntry.price || nextEntry.price <= 0) && !nextEntry.sku?.trim()) {
+      delete nextMap[key];
+    } else {
+      nextMap[key] = nextEntry;
+    }
+    setEditor({ ...editor, variantPrices: nextMap });
+  }
+
+  async function handleImageUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    if (!editor || !event.target.files?.length) return;
+    try {
+      const files = Array.from(event.target.files).slice(0, 4);
+      const productKey = editor.id || `draft-${Date.now()}`;
+      const uploaded = await Promise.all(
+        files.map(async (file) => {
+          if (isFirebaseConfigured) {
+            try {
+              const cloudUrl = await uploadProductImageToStorage(file, productKey);
+              if (cloudUrl) return cloudUrl;
+            } catch {
+              // Fall back to compressed local data URL if Firebase Storage bucket rules reject or aren't provisioned.
+            }
+          }
+          return resizeImageToDataUrl(file);
+        }),
+      );
+      setEditor({
+        ...editor,
+        images: [...uploaded, ...editor.images].slice(0, 6),
+      });
+      setToast(
+        `Uploaded ${uploaded.length} image${uploaded.length > 1 ? "s" : ""}${isFirebaseConfigured ? " (Firebase Storage / fallback)" : ""}.`,
+      );
+    } catch {
+      setError("Failed to read uploaded image file.");
+    }
+    event.target.value = "";
+  }
+
+  function save() {
+    if (!editor) return;
+    const name = editor.name.trim();
+    const price = Math.round(Number(editor.price));
+    const originalPrice = Math.round(Number(editor.originalPrice));
+    const stockCount = Math.max(0, Math.round(Number(editor.stockCount)));
+
+    if (!name) {
+      setError("Product name is required.");
+      return;
+    }
+    if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(originalPrice) || originalPrice <= 0) {
+      setError("Both sale price and MRP must be valid positive amounts.");
+      return;
+    }
+    if (originalPrice < price) {
+      setError("MRP must be greater than or equal to the sale price.");
+      return;
+    }
+    if (!editor.sizes.length || !editor.thicknesses.length || !editor.firmness.length) {
+      setError("Select at least one size, thickness, and firmness option.");
+      return;
+    }
+    const primaryImage = editor.images[0]?.trim() || "/images/mattress-1.jpg";
+    if (!isValidImageSource(primaryImage)) {
+      setError(
+        "Image path must be a local /images/... path, an uploaded image, or https://images.unsplash.com.",
+      );
+      return;
+    }
+
+    const slug =
+      editor.slug.trim() ||
+      name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/(^-|-$)/g, "");
+
+    const slugCollision = products.some(
+      (item) => item.slug.toLowerCase() === slug.toLowerCase() && item.id !== editor.id,
+    );
+    if (slugCollision) {
+      setError(`Slug "${slug}" is already used by another product.`);
+      return;
+    }
+
+    const resolvedStock: Product["stock"] =
+      editor.stock === "In stock" && stockCount === 0 ? "Out of stock" : editor.stock;
+
+    const existing = products.find((product) => product.id === editor.id);
+    const profile = getCategoryProfile(editor.category);
+    const parsedFeatures = editor.featuresText
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const features = parsedFeatures.length ? parsedFeatures : ["Handcrafted atelier comfort"];
+
+    const basePayload = {
+      id: existing ? existing.id : `product-${Date.now()}`,
+      slug,
+      name,
+      category: editor.category,
+      badge: editor.badge.trim() || "NEW ARRIVAL",
+      description: editor.description.trim() || "Handcrafted luxury sleep system.",
+      price,
+      originalPrice,
+      rating: existing?.rating ?? 4.8,
+      reviewCount: existing?.reviewCount ?? 0,
+      warranty: editor.warranty.trim() || "10-Year Warranty",
+      architecture: editor.architecture.trim() || editor.category,
+      firmness: editor.firmness,
+      thicknesses: editor.thicknesses,
+      sizes: editor.sizes,
+      images: [primaryImage, ...editor.images.slice(1).filter(isValidImageSource)],
+      features,
+      stock: resolvedStock,
+      stockCount,
+      variantPrices: editor.variantPrices,
+      coreMaterial: profile.coreMaterial,
+      coreDensity: profile.coreDensity,
+      upholstery: profile.upholstery,
+      origin: profile.origin,
+      certifications: profile.certifications,
+      hospitalityTag: profile.hospitalityTag,
+      hospitalityNote: profile.hospitalityNote,
+      layers: profile.layers,
+    };
+
+    const item: Product = {
+      ...basePayload,
+      discountPercentage: Math.round((1 - price / originalPrice) * 100),
+      specifications: buildProductSpecifications(basePayload),
+    };
+
+    saveProduct(item);
+    setToast(existing ? "Product changes saved to the storefront." : "Product added to catalog.");
+    setEditor(null);
+  }
+
+  const variantPairs = editor
+    ? editor.sizes.flatMap((s) =>
+        editor.thicknesses.map((t) => ({ size: s, thickness: t, key: variantKey(s, t) })),
+      )
+    : [];
+
+  return (
+    <div className="admin-content">
+      <section className="admin-toolbar">
+        <div className="admin-search">
+          <Search size={17} />
+          <input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search catalog"
+            aria-label="Search product catalog"
+          />
+        </div>
+        <div>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              resetProducts();
+              setToast("Catalog reset to the original 12-product collection.");
+            }}
+          >
+            <RotateCcw size={15} />
+            Reset catalog
+          </Button>
+          <Button
+            type="button"
+            onClick={() => {
+              setError("");
+              setEditor(makeEditor());
+            }}
+          >
+            <PackagePlus size={16} />
+            Add product
+          </Button>
+        </div>
+      </section>
+
+      <section className="admin-product-grid">
+        {filtered.map((product) => {
+          const img = product.images[0] || "/images/mattress-1.jpg";
+          return (
+            <article className="admin-product-card" key={product.id}>
+              <div>
+                <Image
+                  src={img}
+                  alt={product.name}
+                  fill
+                  unoptimized={img.startsWith("data:image/")}
+                  sizes="150px"
+                />
+              </div>
+              <section>
+                <span>{product.category}</span>
+                <h2>{product.name}</h2>
+                <p>
+                  {formatPrice(product.price)} <s>{formatPrice(product.originalPrice)}</s>
+                </p>
+                <small
+                  className={
+                    product.stock === "In stock"
+                      ? "in-stock"
+                      : product.stock === "Out of stock"
+                        ? "status-cancelled"
+                        : "made-order"
+                  }
+                >
+                  {product.stock}
+                  {product.stockCount !== undefined ? ` · ${product.stockCount} qty` : ""}
+                </small>
+              </section>
+              <footer>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError("");
+                    setEditor(makeEditor(product));
+                  }}
+                  aria-label={`Edit ${product.name}`}
+                >
+                  <Edit3 size={15} />
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    removeProduct(product.id);
+                    setToast("Product removed from catalog.");
+                  }}
+                  aria-label={`Remove ${product.name}`}
+                >
+                  <Trash2 size={15} />
+                  Remove
+                </button>
+              </footer>
+            </article>
+          );
+        })}
+      </section>
+
+      {!filtered.length && (
+        <section className="admin-empty">
+          <Search />
+          <h2>No products found</h2>
+          <p>Try a broader collection search or create a new product.</p>
+        </section>
+      )}
+
+      {editor && (
+        <div
+          className="admin-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Product editor"
+          onClick={() => setEditor(null)}
+        >
+          <form
+            className="admin-modal admin-modal-wide"
+            onClick={(event) => event.stopPropagation()}
+            onSubmit={(event) => {
+              event.preventDefault();
+              save();
+            }}
+          >
+            <header>
+              <div>
+                <span>Catalog &amp; Variant SKU Editor</span>
+                <h2>{editor.id ? "Edit product" : "Add product"}</h2>
+              </div>
+              <button type="button" onClick={() => setEditor(null)} aria-label="Close editor">
+                <X />
+              </button>
+            </header>
+            <div className="admin-form-grid">
+              <label>
+                Product name
+                <input
+                  autoFocus
+                  value={editor.name}
+                  onChange={(event) => setEditor({ ...editor, name: event.target.value })}
+                />
+              </label>
+              <label>
+                URL slug
+                <input
+                  value={editor.slug}
+                  onChange={(event) => setEditor({ ...editor, slug: event.target.value })}
+                  placeholder="Generated from name if empty"
+                />
+              </label>
+              <label>
+                Collection
+                <select
+                  value={editor.category}
+                  onChange={(event) =>
+                    setEditor({
+                      ...editor,
+                      category: event.target.value,
+                      architecture: event.target.value,
+                    })
+                  }
+                >
+                  {categories.map((category) => (
+                    <option key={category}>{category}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Badge
+                <input
+                  value={editor.badge}
+                  onChange={(event) => setEditor({ ...editor, badge: event.target.value })}
+                />
+              </label>
+              <label>
+                Starting sale price (INR)
+                <input
+                  type="number"
+                  min="1"
+                  value={editor.price || ""}
+                  onChange={(event) => setEditor({ ...editor, price: Number(event.target.value) })}
+                />
+              </label>
+              <label>
+                Starting MRP (INR)
+                <input
+                  type="number"
+                  min="1"
+                  value={editor.originalPrice || ""}
+                  onChange={(event) =>
+                    setEditor({ ...editor, originalPrice: Number(event.target.value) })
+                  }
+                />
+              </label>
+              <label>
+                Availability
+                <select
+                  value={editor.stock}
+                  onChange={(event) =>
+                    setEditor({ ...editor, stock: event.target.value as Product["stock"] })
+                  }
+                >
+                  <option>In stock</option>
+                  <option>Made to order</option>
+                  <option>Out of stock</option>
+                </select>
+              </label>
+              <label>
+                Inventory units
+                <input
+                  type="number"
+                  min="0"
+                  value={editor.stockCount}
+                  onChange={(event) =>
+                    setEditor({ ...editor, stockCount: Number(event.target.value) })
+                  }
+                />
+              </label>
+              <label className="full">
+                Warranty
+                <input
+                  value={editor.warranty}
+                  onChange={(event) => setEditor({ ...editor, warranty: event.target.value })}
+                  placeholder="e.g. 10-Year Warranty"
+                />
+              </label>
+
+              <div className="full admin-media-editor">
+                <span>Product gallery (upload files, pick presets, or paste URL)</span>
+                <div className="admin-upload-row">
+                  <input
+                    value={editor.images[0] || ""}
+                    onChange={(event) =>
+                      setEditor({
+                        ...editor,
+                        images: [event.target.value, ...editor.images.slice(1)],
+                      })
+                    }
+                    placeholder="/images/mattress-1.jpg"
+                  />
+                  <label className="admin-upload-btn">
+                    <Upload size={14} /> Upload images
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      hidden
+                      onChange={handleImageUpload}
+                    />
+                  </label>
+                </div>
+                {editor.images.length > 0 && (
+                  <div className="admin-active-gallery">
+                    {editor.images.map((img, index) => (
+                      <div key={`${img.slice(0, 30)}-${index}`}>
+                        <Image
+                          src={img}
+                          alt={`Gallery ${index + 1}`}
+                          fill
+                          unoptimized={img.startsWith("data:image/")}
+                          sizes="64px"
+                        />
+                        {index === 0 ? <em>Main</em> : null}
+                        {editor.images.length > 1 && (
+                          <button
+                            type="button"
+                            aria-label="Remove image"
+                            onClick={() =>
+                              setEditor({
+                                ...editor,
+                                images: editor.images.filter((_, idx) => idx !== index),
+                              })
+                            }
+                          >
+                            <X size={11} />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="admin-image-picker">
+                  {localProductImages.map((imgPath) => (
+                    <button
+                      type="button"
+                      key={imgPath}
+                      className={editor.images[0] === imgPath ? "selected" : ""}
+                      onClick={() =>
+                        setEditor({
+                          ...editor,
+                          images: [
+                            imgPath,
+                            ...editor.images.filter((item) => item !== imgPath),
+                          ],
+                        })
+                      }
+                      title={imgPath}
+                    >
+                      <Image src={imgPath} alt={imgPath} fill sizes="48px" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="full admin-check-section">
+                <span>Available sizes</span>
+                <div>
+                  {allSizes.map((s) => (
+                    <label key={s}>
+                      <input
+                        type="checkbox"
+                        checked={editor.sizes.includes(s)}
+                        onChange={() => toggleArrayOption("sizes", s)}
+                      />
+                      {s}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div className="full admin-check-section">
+                <span>Core thicknesses</span>
+                <div>
+                  {allThicknesses.map((t) => (
+                    <label key={t}>
+                      <input
+                        type="checkbox"
+                        checked={editor.thicknesses.includes(t)}
+                        onChange={() => toggleArrayOption("thicknesses", t)}
+                      />
+                      {t}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div className="full admin-check-section">
+                <span>Firmness profiles</span>
+                <div>
+                  {allFirmness.map((f) => (
+                    <label key={f}>
+                      <input
+                        type="checkbox"
+                        checked={editor.firmness.includes(f)}
+                        onChange={() => toggleArrayOption("firmness", f)}
+                      />
+                      {f}
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              {variantPairs.length > 0 && (
+                <div className="full admin-variant-table-wrap">
+                  <span>Optional per-variant SKU &amp; exact INR price overrides</span>
+                  <table className="admin-variant-table">
+                    <thead>
+                      <tr>
+                        <th>Variant</th>
+                        <th>Custom SKU</th>
+                        <th>Sale Price</th>
+                        <th>MRP</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {variantPairs.slice(0, 12).map(({ size, thickness, key }) => {
+                        const val = editor.variantPrices[key];
+                        return (
+                          <tr key={key}>
+                            <td>
+                              {size} · {thickness}
+                            </td>
+                            <td>
+                              <input
+                                value={val?.sku ?? ""}
+                                placeholder="Auto SKU"
+                                onChange={(e) =>
+                                  updateVariantOverride(key, { sku: e.target.value })
+                                }
+                              />
+                            </td>
+                            <td>
+                              <input
+                                type="number"
+                                min="0"
+                                value={val?.price || ""}
+                                placeholder="Auto price"
+                                onChange={(e) =>
+                                  updateVariantOverride(key, {
+                                    price: Number(e.target.value),
+                                  })
+                                }
+                              />
+                            </td>
+                            <td>
+                              <input
+                                type="number"
+                                min="0"
+                                value={val?.originalPrice || ""}
+                                placeholder="Auto MRP"
+                                onChange={(e) =>
+                                  updateVariantOverride(key, {
+                                    originalPrice: Number(e.target.value) || undefined,
+                                  })
+                                }
+                              />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <label className="full">
+                Key features (comma separated)
+                <input
+                  value={editor.featuresText}
+                  onChange={(event) => setEditor({ ...editor, featuresText: event.target.value })}
+                />
+              </label>
+              <label className="full">
+                Product description
+                <textarea
+                  value={editor.description}
+                  onChange={(event) => setEditor({ ...editor, description: event.target.value })}
+                />
+              </label>
+            </div>
+            {error && <p className="admin-form-error">{error}</p>}
+            <footer>
+              <Button type="button" variant="ghost" onClick={() => setEditor(null)}>
+                Cancel
+              </Button>
+              <Button type="submit">Save product</Button>
+            </footer>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

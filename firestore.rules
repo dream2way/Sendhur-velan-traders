@@ -1,0 +1,98 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdminEmail() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == "dream2waydigitalinnovation@gmail.com";
+    }
+
+    function isAdmin() {
+      return isAdminEmail() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin"
+      );
+    }
+
+    match /products/{productId} {
+      allow read: if true;
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(["stockCount", "stock", "specifications"]) &&
+        request.resource.data.stockCount >= 0
+      );
+    }
+
+    match /settings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /coupons/{couponId} {
+      allow read: if true;
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(["uses"]) &&
+        request.resource.data.uses == resource.data.uses + 1 &&
+        request.resource.data.uses <= resource.data.limit
+      );
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if resource.data.approved == true || isAdmin();
+      allow create: if isAdmin() || request.resource.data.approved == false;
+      allow update, delete: if isAdmin();
+    }
+
+    match /orders/{orderId} {
+      allow get: if true;
+      allow list: if isAdmin() || (isSignedIn() && resource.data.email == request.auth.token.email);
+      allow create: if isAdmin() || (request.resource.data.status == "Confirmed" && request.resource.data.total >= 0);
+      allow update: if isAdmin() || (
+        isSignedIn() &&
+        resource.data.email == request.auth.token.email &&
+        resource.data.status in ["New", "Confirmed"] &&
+        request.resource.data.status == "Cancelled" &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status"])
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /customers/{customerId} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin() || request.resource.data.keys().hasAll(["name", "email", "orders", "spent", "segment"]);
+    }
+
+    match /enquiries/{enquiryId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if isAdmin() || request.resource.data.status == "Pending";
+    }
+
+    match /returns/{returnId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.email == request.auth.token.email);
+      allow create: if isAdmin() || request.resource.data.status == "Requested";
+      allow update, delete: if isAdmin();
+    }
+
+    match /subscribers/{subscriberId} {
+      allow read, delete: if isAdmin();
+      allow create, update: if request.resource.data.keys().hasAll(["email"]);
+    }
+
+    match /users/{userId} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == userId);
+      allow create: if isSignedIn() && request.auth.uid == userId && (request.resource.data.role == "customer" || isAdminEmail());
+      allow update: if isAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == userId &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(["role"])
+      );
+    }
+  }
+}

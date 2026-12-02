@@ -1,0 +1,136 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { subscribeFirebaseAuth } from "@/lib/firebase/auth";
+import { initFirebaseAnalytics, isFirebaseConfigured } from "@/lib/firebase/config";
+import {
+  getUserCommerceFromFirestore,
+  subscribeAllOrders,
+  subscribeAllReturns,
+  subscribeCoupons,
+  subscribeCustomers,
+  subscribeEnquiries,
+  subscribeProducts,
+  subscribeReviews,
+  subscribeStoreSettings,
+  subscribeSubscribers,
+  subscribeUserOrders,
+  subscribeUserReturns,
+  updateUserCommerceInFirestore,
+} from "@/lib/firebase/firestore";
+import { useAdminStore } from "@/store/admin-store";
+import { useAuthStore } from "@/store/auth-store";
+import { useCommerceStore } from "@/store/commerce-store";
+import { useProductStore } from "@/store/product-store";
+
+export function FirebaseProvider() {
+  const user = useAuthStore((state) => state.user);
+  const setSessionUser = useAuthStore((state) => state.setSessionUser);
+  const setProducts = useProductStore((state) => state.setProducts);
+  const markCloudLoaded = useProductStore((state) => state.markCloudLoaded);
+
+  const setOrders = useAdminStore((state) => state.setOrders);
+  const setCustomers = useAdminStore((state) => state.setCustomers);
+  const setCoupons = useAdminStore((state) => state.setCoupons);
+  const setReviews = useAdminStore((state) => state.setReviews);
+  const setEnquiries = useAdminStore((state) => state.setEnquiries);
+  const setReturns = useAdminStore((state) => state.setReturns);
+  const setSubscribers = useAdminStore((state) => state.setSubscribers);
+  const setSettings = useAdminStore((state) => state.setSettings);
+
+  const cart = useCommerceStore((state) => state.cart);
+  const wishlist = useCommerceStore((state) => state.wishlist);
+  const mergeCloudCommerce = useCommerceStore((state) => state.mergeCloudCommerce);
+  const commerceReadyUidRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!isFirebaseConfigured) return;
+
+    void initFirebaseAnalytics();
+
+    const unsubAuth = subscribeFirebaseAuth((sessionUser) => {
+      setSessionUser(sessionUser);
+    });
+    const unsubProducts = subscribeProducts(setProducts, markCloudLoaded);
+    const unsubCoupons = subscribeCoupons(setCoupons);
+    const unsubSettings = subscribeStoreSettings(setSettings);
+
+    return () => {
+      unsubAuth();
+      unsubProducts();
+      unsubCoupons();
+      unsubSettings();
+    };
+  }, [setSessionUser, setProducts, markCloudLoaded, setCoupons, setSettings]);
+
+  // Subscribe to approved reviews publicly, or all reviews (including pending) for admins.
+  useEffect(() => {
+    if (!isFirebaseConfigured) return;
+    const isAdmin = user?.role === "admin";
+    return subscribeReviews(setReviews, isAdmin);
+  }, [user?.role, setReviews]);
+
+  // Subscribe to role-scoped collections (full admin feeds vs customer's own orders/returns).
+  useEffect(() => {
+    if (!isFirebaseConfigured || !user) return;
+
+    if (user.role === "admin") {
+      const unsubOrders = subscribeAllOrders(setOrders);
+      const unsubCustomers = subscribeCustomers(setCustomers);
+      const unsubEnquiries = subscribeEnquiries(setEnquiries);
+      const unsubReturns = subscribeAllReturns(setReturns);
+      const unsubSubs = subscribeSubscribers(setSubscribers);
+      return () => {
+        unsubOrders();
+        unsubCustomers();
+        unsubEnquiries();
+        unsubReturns();
+        unsubSubs();
+      };
+    }
+
+    const unsubUserOrders = subscribeUserOrders(user.email, setOrders);
+    const unsubUserReturns = subscribeUserReturns(user.email, setReturns);
+    return () => {
+      unsubUserOrders();
+      unsubUserReturns();
+    };
+  }, [user, setOrders, setCustomers, setEnquiries, setReturns, setSubscribers]);
+
+  // Hydrate/merge signed-in user's saved cloud cart & wishlist before enabling write-back sync.
+  useEffect(() => {
+    commerceReadyUidRef.current = null;
+    if (!isFirebaseConfigured || !user?.id) {
+      return;
+    }
+    const activeUid = user.id;
+    let cancelled = false;
+    void getUserCommerceFromFirestore(activeUid)
+      .then((cloud) => {
+        if (cancelled) return;
+        mergeCloudCommerce(cloud.cart, cloud.wishlist);
+        commerceReadyUidRef.current = activeUid;
+        const latest = useCommerceStore.getState();
+        void updateUserCommerceInFirestore(activeUid, latest.cart, latest.wishlist).catch(
+          console.error,
+        );
+      })
+      .catch((error) => {
+        console.error(error);
+        if (!cancelled) {
+          commerceReadyUidRef.current = activeUid;
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, mergeCloudCommerce]);
+
+  // Sync signed-in customer's cart & wishlist to Firestore users/{uid}.
+  useEffect(() => {
+    if (!isFirebaseConfigured || !user?.id || commerceReadyUidRef.current !== user.id) return;
+    void updateUserCommerceInFirestore(user.id, cart, wishlist).catch(console.error);
+  }, [user?.id, cart, wishlist]);
+
+  return null;
+}

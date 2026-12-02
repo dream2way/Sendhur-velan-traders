@@ -1,0 +1,165 @@
+"use client";
+
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+
+export type CartLine = {
+  lineId: string;
+  productId: string;
+  size: string;
+  thickness: string;
+  firmness: string;
+  quantity: number;
+};
+
+type Toast = { id: number; message: string } | null;
+
+type CommerceState = {
+  cart: CartLine[];
+  wishlist: string[];
+  compareIds: string[];
+  toast: Toast;
+  conciergeOpen: boolean;
+  conciergeTopic: string;
+  addToCart: (line: Omit<CartLine, "lineId">) => void;
+  updateQuantity: (lineId: string, quantity: number) => void;
+  removeFromCart: (lineId: string) => void;
+  clearCart: () => void;
+  mergeCloudCommerce: (cloudCart?: CartLine[], cloudWishlist?: string[]) => void;
+  clearSessionCommerce: () => void;
+  toggleWishlist: (productId: string) => void;
+  toggleCompare: (productId: string) => void;
+  clearCompare: () => void;
+  setToast: (message: string) => void;
+  dismissToast: () => void;
+  openConcierge: (topic?: string) => void;
+  closeConcierge: () => void;
+};
+
+export const useCommerceStore = create<CommerceState>()(
+  persist(
+    (set) => ({
+      cart: [],
+      wishlist: [],
+      compareIds: [],
+      toast: null,
+      conciergeOpen: false,
+      conciergeTopic: "Custom Bespoke Bed Dimensions",
+      addToCart: (line) =>
+        set((state) => {
+          const safeQuantity = Math.max(1, Math.floor(line.quantity || 1));
+          const found = state.cart.find(
+            (entry) =>
+              entry.productId === line.productId &&
+              entry.size === line.size &&
+              entry.thickness === line.thickness &&
+              entry.firmness === line.firmness,
+          );
+          const cart = found
+            ? state.cart.map((entry) =>
+                entry.lineId === found.lineId
+                  ? { ...entry, quantity: entry.quantity + safeQuantity }
+                  : entry,
+              )
+            : [
+                ...state.cart,
+                {
+                  ...line,
+                  quantity: safeQuantity,
+                  lineId: `${line.productId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                },
+              ];
+          return {
+            cart,
+            toast: { id: Date.now(), message: "Added to your royal shopping bag." },
+          };
+        }),
+      updateQuantity: (lineId, quantity) =>
+        set((state) => ({
+          cart:
+            quantity < 1
+              ? state.cart.filter((line) => line.lineId !== lineId)
+              : state.cart.map((line) => (line.lineId === lineId ? { ...line, quantity } : line)),
+        })),
+      removeFromCart: (lineId) =>
+        set((state) => ({
+          cart: state.cart.filter((line) => line.lineId !== lineId),
+          toast: { id: Date.now(), message: "Item removed from your bag." },
+        })),
+      clearCart: () => set({ cart: [] }),
+      mergeCloudCommerce: (cloudCart = [], cloudWishlist = []) =>
+        set((state) => {
+          const mergedCart = [...state.cart];
+          for (const remote of cloudCart) {
+            const matchIdx = mergedCart.findIndex(
+              (local) =>
+                local.productId === remote.productId &&
+                local.size === remote.size &&
+                local.thickness === remote.thickness &&
+                local.firmness === remote.firmness,
+            );
+            if (matchIdx >= 0) {
+              mergedCart[matchIdx] = {
+                ...mergedCart[matchIdx],
+                quantity: Math.max(mergedCart[matchIdx].quantity, remote.quantity),
+              };
+            } else {
+              mergedCart.push(remote);
+            }
+          }
+          const mergedWishlist = Array.from(new Set([...state.wishlist, ...cloudWishlist]));
+          return {
+            cart: mergedCart,
+            wishlist: mergedWishlist,
+          };
+        }),
+      clearSessionCommerce: () => set({ cart: [], wishlist: [] }),
+      toggleWishlist: (productId) =>
+        set((state) => {
+          const saved = state.wishlist.includes(productId);
+          return {
+            wishlist: saved
+              ? state.wishlist.filter((id) => id !== productId)
+              : [...state.wishlist, productId],
+            toast: {
+              id: Date.now(),
+              message: saved ? "Removed from your wishlist." : "Saved to your wishlist.",
+            },
+          };
+        }),
+      toggleCompare: (productId) =>
+        set((state) => {
+          const exists = state.compareIds.includes(productId);
+          if (exists) {
+            return {
+              compareIds: state.compareIds.filter((id) => id !== productId),
+              toast: { id: Date.now(), message: "Removed from mattress comparison." },
+            };
+          }
+          if (state.compareIds.length >= 3) {
+            return {
+              toast: { id: Date.now(), message: "You can compare up to 3 sleep systems at once." },
+            };
+          }
+          return {
+            compareIds: [...state.compareIds, productId],
+            toast: { id: Date.now(), message: "Added to mattress comparison." },
+          };
+        }),
+      clearCompare: () => set({ compareIds: [] }),
+      setToast: (message) => set({ toast: { id: Date.now(), message } }),
+      dismissToast: () => set({ toast: null }),
+      openConcierge: (topic = "Custom Bespoke Bed Dimensions") =>
+        set({ conciergeOpen: true, conciergeTopic: topic }),
+      closeConcierge: () => set({ conciergeOpen: false }),
+    }),
+    {
+      name: "svt-commerce",
+      partialize: (state) => ({
+        cart: Array.isArray(state.cart) ? state.cart : [],
+        wishlist: Array.isArray(state.wishlist) ? state.wishlist : [],
+        compareIds: Array.isArray(state.compareIds) ? state.compareIds : [],
+      }),
+    },
+  ),
+);
