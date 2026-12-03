@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Heart, Menu, PackageCheck, Scale, Search, ShoppingBag, UserRound, X } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
@@ -125,10 +126,14 @@ export function Navbar() {
     <>
       <header className="site-header">
         <Link href="/" className="brand" aria-label="Sendhur Velan Traders home">
-          <span className="brand-mark">SV</span>
-          <span>
-            Sendhur Velan <b>Traders</b>
-          </span>
+          <Image
+            src="/images/logo.png"
+            alt="Sendhur Velan Traders"
+            width={480}
+            height={346}
+            priority
+            className="brand-logo"
+          />
         </Link>
         <Suspense fallback={<DesktopNavFallback />}>
           <DesktopNavLinks />
@@ -215,7 +220,13 @@ export function Navbar() {
         >
           <div className="mobile-nav" onClick={(event) => event.stopPropagation()}>
             <div className="mobile-nav-head">
-              <span className="brand">SENDHUR VELAN</span>
+              <Image
+                src="/images/logo.png"
+                alt="Sendhur Velan Traders"
+                width={480}
+                height={346}
+                className="brand-logo-mobile"
+              />
               <button type="button" onClick={() => setMenuOpen(false)} aria-label="Close menu">
                 <X />
               </button>
@@ -321,8 +332,16 @@ export function Footer() {
     <footer className="footer" id="contact">
       <div className="footer-grid shell">
         <div>
-          <Link href="/" className="footer-brand">
-            <span className="brand-mark">SV</span> {displayName}
+          <Link href="/" className="footer-brand" aria-label={displayName}>
+            <span className="brand-crest">
+              <Image
+                src="/images/logo.png"
+                alt={displayName}
+                width={480}
+                height={346}
+                className="brand-logo-footer"
+              />
+            </span>
           </Link>
           <p>
             {displayName.toUpperCase()} — Where Comfort Meets Luxury. Handcrafted mattresses

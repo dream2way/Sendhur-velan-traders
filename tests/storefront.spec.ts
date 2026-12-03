@@ -1,0 +1,119 @@
+import { expect, test } from "@playwright/test";
+
+test.describe("Sendhur Velan Traders Storefront", () => {
+  test.beforeEach(async ({ page }) => {
+    // Keep E2E runs isolated from live Cloud Firestore so test orders do not pollute production data.
+    await page.route("**/firestore.googleapis.com/**", (route) => route.abort());
+  });
+
+  test("renders homepage with SVT logo, collections, and interactive WhatsApp enquiry bot", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(page).toHaveTitle(/Sendhur Velan Traders/i);
+
+    const logo = page.locator("header.site-header img.brand-logo");
+    await expect(logo).toBeVisible();
+    await expect(logo).toHaveJSProperty("complete", true);
+    const naturalWidth = await logo.evaluate((img: HTMLImageElement) => img.naturalWidth);
+    expect(naturalWidth).toBeGreaterThan(0);
+
+    // Open WhatsApp Enquiry Bot and switch quick topic
+    await page.getByRole("button", { name: /Chat on WhatsApp/i }).click();
+    await expect(page.getByRole("dialog", { name: /WhatsApp sleep enquiry bot/i })).toBeVisible();
+    await page.getByRole("button", { name: "Custom bed dimensions" }).click();
+    await expect(page.getByLabel("Enquiry message")).toHaveValue(/custom-sized mattress/i);
+  });
+
+  test("filters catalog by category URL and shows matching sleep systems", async ({ page }) => {
+    await page.goto("/catalog?category=Pillows%20%26%20Accessories");
+    await expect(page.getByRole("heading", { name: /Pillows & Accessories/i })).toBeVisible();
+    await expect(page.getByText("Contour Latex Cervical Pillow")).toBeVisible();
+
+    const pillowCheckbox = page.getByRole("checkbox", { name: /Pillows & Accessories/i });
+    await expect(pillowCheckbox).toBeChecked();
+
+    await page
+      .getByRole("navigation", { name: "Primary navigation" })
+      .getByRole("link", { name: "Orthopedic Beds" })
+      .click();
+    await expect(page).toHaveURL(/category=Orthopedic/);
+    await expect(page.getByRole("heading", { name: /Orthopedic Collection/i })).toBeVisible();
+  });
+
+  test("computes live variant pricing, validates PIN code, and renders 404 on unknown slug", async ({
+    page,
+  }) => {
+    await page.goto("/products/natural-latex-mattress");
+    await expect(
+      page.getByRole("heading", { name: "Natural Latex Mattress", exact: true }),
+    ).toBeVisible();
+
+    const priceTextBefore = await page.locator(".price-panel strong").innerText();
+    await page.getByRole("button", { name: /King/i }).click();
+    await page.getByRole("button", { name: /10" Emperor/i }).click();
+    const priceTextAfter = await page.locator(".price-panel strong").innerText();
+    expect(priceTextAfter).not.toEqual(priceTextBefore);
+
+    // Verify PIN serviceability
+    const pinInput = page.getByLabel("Pincode");
+    await pinInput.fill("600001");
+    await page.getByRole("button", { name: "Verify" }).click();
+    await expect(page.getByText(/Tamil Nadu priority hub \(600001\)/i)).toBeVisible();
+
+    await pinInput.fill("000000");
+    await page.getByRole("button", { name: "Verify" }).click();
+    await expect(page.getByText(/Enter a valid six-digit Indian PIN code/i)).toBeVisible();
+
+    // Verify invalid product slug renders NotFoundView instead of falling back
+    await page.goto("/products/non-existent-slug");
+    await expect(
+      page.getByRole("heading", { name: /could not locate that sleep system/i }),
+    ).toBeVisible();
+  });
+
+  test("adds mattress to bag, applies coupon, completes checkout, and tracks order", async ({
+    page,
+  }) => {
+    await page.goto("/products/natural-latex-mattress");
+    await page.getByRole("button", { name: /Add to bag/i }).click();
+    await page.locator("header.site-header a[aria-label='Shopping bag']").click();
+    await expect(page).toHaveURL(/\/cart/);
+
+    await expect(page.getByRole("heading", { name: "Natural Latex Mattress" })).toBeVisible();
+
+    // Apply coupon
+    await page.getByLabel("Coupon code").fill("FIRSTSLEEP");
+    await page.getByRole("button", { name: "Apply", exact: true }).click();
+    await expect(page.getByText(/FIRSTSLEEP: 10% off/i)).toBeVisible();
+
+    // Fill shipping details
+    await page.getByLabel("Full name").fill("Karthik Sundaram");
+    await page.getByLabel("Mobile number").fill("9840012345");
+    await page.getByLabel("Email address (for tax invoice & warranty)").fill("karthik.test@example.com");
+    await page.getByLabel("PIN code").fill("600001");
+    await page.getByLabel("House / flat no. & estate name").fill("12 Lotus Enclave");
+    await page.getByLabel("Street address & colony").fill("Adyar Main Road");
+    await page.getByLabel("City", { exact: true }).fill("Chennai");
+    await page.getByLabel("State", { exact: true }).fill("Tamil Nadu");
+    await page.getByRole("checkbox", { name: /I agree to the/i }).check();
+
+    await page.getByRole("button", { name: /Place order & schedule delivery/i }).click();
+    await expect(page.getByRole("heading", { name: /Thank You for Choosing/i })).toBeVisible();
+    await expect(page.getByText(/Order ID #SVT-2026-\d+/i)).toBeVisible();
+
+    await page.getByRole("link", { name: /Track shipment/i }).click();
+    await expect(page).toHaveURL(/\/orders\/track/);
+    await expect(page.getByRole("heading", { name: "Karthik Sundaram" })).toBeVisible();
+  });
+
+  test("mobile navigation exposes Saved Wishlist and WhatsApp bot", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await expect(page.getByRole("dialog", { name: "Mobile navigation" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Saved Wishlist/i })).toBeVisible();
+    await page.getByRole("button", { name: "Close menu" }).click();
+    await expect(page.getByRole("button", { name: /Chat on WhatsApp/i })).toBeVisible();
+  });
+});

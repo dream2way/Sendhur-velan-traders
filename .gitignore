@@ -25,6 +25,12 @@ next-env.d.ts
 # Firebase Hosting cache
 .firebase/
 
+# Playwright artifacts
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
 # Large design reference screenshots
 Homepage - Sendhur Velan Traders.png
 Product Catalog - Sendhur Velan Traders.png

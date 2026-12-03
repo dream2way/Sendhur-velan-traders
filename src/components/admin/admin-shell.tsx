@@ -18,6 +18,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
@@ -126,7 +127,13 @@ export function AdminShell({
       <div className="admin-gate">
         <form className="admin-gate-card" onSubmit={handleAdminSignIn}>
           <div className="admin-gate-head">
-            <span className="brand-mark">SV</span>
+            <Image
+              src="/images/logo.png"
+              alt="Sendhur Velan Traders"
+              width={480}
+              height={346}
+              className="brand-logo-gate"
+            />
             <div>
               <span className="admin-kicker">Restricted Workspace</span>
               <h1>Atelier Control Room</h1>
@@ -248,9 +255,17 @@ export function AdminShell({
   const links = (
     <nav className="admin-nav" aria-label="Admin navigation">
       <Link className="admin-brand" href="/">
-        <span>SV</span>
+        <span className="brand-crest admin">
+          <Image
+            src="/images/logo.png"
+            alt="Sendhur Velan Traders"
+            width={480}
+            height={346}
+            className="brand-logo-admin"
+          />
+        </span>
         <b>
-          Sendhur Velan<small>Control room</small>
+          <small>Control room</small>
         </b>
       </Link>
       <p>Operations</p>

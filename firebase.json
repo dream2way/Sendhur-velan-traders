@@ -64,7 +64,7 @@
         ]
       },
       {
-        "source": "/@(sitemap.xml|robots.txt|icon.svg)",
+        "source": "/@(sitemap.xml|robots.txt|icon.png)",
         "headers": [
           {
             "key": "Cache-Control",

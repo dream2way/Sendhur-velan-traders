@@ -65,7 +65,7 @@ const organizationJsonLd = {
   "@type": "Store",
   name: SITE_NAME,
   url: SITE_URL,
-  logo: absoluteUrl("/icon.svg"),
+  logo: absoluteUrl("/images/logo.png"),
   image: absoluteUrl("/images/bed-main.jpg"),
   description: SITE_DESCRIPTION,
   telephone: "+91-98400-12345",
