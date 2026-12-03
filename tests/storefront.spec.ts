@@ -96,6 +96,7 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     await page.getByLabel("Street address & colony").fill("Adyar Main Road");
     await page.getByLabel("City", { exact: true }).fill("Chennai");
     await page.getByLabel("State", { exact: true }).fill("Tamil Nadu");
+    await page.getByText("Payment on White-Glove Handover").click();
     await page.getByRole("checkbox", { name: /I agree to the/i }).check();
 
     await page.getByRole("button", { name: /Place order & schedule delivery/i }).click();
