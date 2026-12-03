@@ -25,6 +25,12 @@ import { formatPrice, products as seedProducts } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { downloadOrderInvoice } from "@/lib/invoice";
 import { calculateVariantPricing, checkPincodeServiceability } from "@/lib/pricing";
+import {
+  createRazorpayServerOrder,
+  isRazorpayConfigured,
+  loadRazorpayCheckoutScript,
+  verifyRazorpayServerOrder,
+} from "@/lib/razorpay";
 import { type AdminOrder, useAdminStore } from "@/store/admin-store";
 import { type SavedAddress, useAuthStore } from "@/store/auth-store";
 import { useCommerceStore } from "@/store/commerce-store";
@@ -90,6 +96,7 @@ export default function CartPage() {
   const coupons = useAdminStore((state) => state.coupons);
   const settings = useAdminStore((state) => state.settings);
   const placeOrder = useAdminStore((state) => state.placeOrder);
+  const recordConfirmedOrder = useAdminStore((state) => state.recordConfirmedOrder);
 
   const products = hydrated ? storeProducts : seedProducts;
   const activeCart = useMemo(() => (hydrated ? cart : []), [hydrated, cart]);
@@ -108,6 +115,7 @@ export default function CartPage() {
   const [emiPlan, setEmiPlan] = useState("full");
   const [netBank, setNetBank] = useState("HDFC Bank");
   const [pinPreview, setPinPreview] = useState("");
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState<AdminOrder | null>(null);
 
   const lines = useMemo(
@@ -222,12 +230,12 @@ export default function CartPage() {
     removeFromCart(lineId);
   }
 
-  function onPlaceOrder(values: AddressForm) {
+  async function onPlaceOrder(values: AddressForm) {
     if (!settings.ordersEnabled) {
       setToast("New orders are temporarily paused by store settings.");
       return;
     }
-    if (lines.length === 0) return;
+    if (lines.length === 0 || isProcessingPayment) return;
 
     if (payment === "handover") {
       const check = checkPincodeServiceability(values.pin);
@@ -250,6 +258,94 @@ export default function CartPage() {
       netbanking: `Net Banking (${netBank})`,
       handover: "Payment on White-Glove Handover",
     };
+    const paymentMethodLabel = paymentLabels[payment] ?? payment;
+
+    if (isRazorpayConfigured && payment !== "handover") {
+      setIsProcessingPayment(true);
+      try {
+        const scriptReady = await loadRazorpayCheckoutScript();
+        if (!scriptReady || !window.Razorpay) {
+          throw new Error("Could not load Razorpay Checkout. Check your connection and retry.");
+        }
+
+        const serverOrder = await createRazorpayServerOrder({
+          items: lines.map(({ line }) => ({
+            productId: line.productId,
+            size: line.size,
+            thickness: line.thickness,
+            firmness: line.firmness,
+            quantity: line.quantity,
+          })),
+          customer: values.fullName.trim(),
+          email: values.email.trim(),
+          mobile: values.mobile.trim(),
+          pin: values.pin.trim(),
+          house: values.house.trim(),
+          street: values.street.trim(),
+          landmark: values.landmark?.trim(),
+          city: values.city.trim(),
+          state: values.state.trim(),
+          delivery: delivery === "express" ? "express" : "white-glove",
+          deliverySlot: `${deliveryDate} · ${deliveryTimeSlot}`,
+          payment: payment === "card" || payment === "netbanking" ? payment : "upi",
+          paymentMethodLabel,
+          couponCode: appliedCoupon?.code,
+        });
+
+        const checkout = new window.Razorpay({
+          key: serverOrder.keyId,
+          amount: serverOrder.amount,
+          currency: serverOrder.currency,
+          name: settings.storeName,
+          description: `Order #${serverOrder.orderId}`,
+          order_id: serverOrder.razorpayOrderId,
+          prefill: {
+            name: values.fullName.trim(),
+            email: values.email.trim(),
+            contact: values.mobile.trim(),
+          },
+          notes: {
+            storeOrderId: serverOrder.orderId,
+          },
+          theme: { color: "#650a19" },
+          modal: {
+            ondismiss: () => {
+              setIsProcessingPayment(false);
+              setToast("Payment window closed. Your bag is preserved.");
+            },
+          },
+          handler: async (response) => {
+            try {
+              const verifiedOrder = await verifyRazorpayServerOrder(response);
+              recordConfirmedOrder(verifiedOrder);
+              adjustStock(
+                lines.map(({ line }) => ({ productId: line.productId, quantity: line.quantity })),
+                -1,
+              );
+              clearCart();
+              setConfirmedOrder(verifiedOrder);
+              setToast(`Payment verified! Order ${verifiedOrder.id} confirmed.`);
+            } catch (err) {
+              setToast(err instanceof Error ? err.message : "Payment verification failed.");
+            } finally {
+              setIsProcessingPayment(false);
+            }
+          },
+        });
+
+        checkout.on("payment.failed", (failure) => {
+          setIsProcessingPayment(false);
+          setToast(failure.error?.description || "Payment declined. Please try another method.");
+        });
+
+        checkout.open();
+        return;
+      } catch (err) {
+        setIsProcessingPayment(false);
+        setToast(err instanceof Error ? err.message : "Unable to start Razorpay checkout.");
+        return;
+      }
+    }
 
     const orderItems = lines.map(({ line, product, variantPricing }) => ({
       productId: product.id,
@@ -290,7 +386,7 @@ export default function CartPage() {
         .join(", "),
       fulfillmentMethod: fulfillmentLabel,
       deliverySlot: `${deliveryDate} · ${deliveryTimeSlot}`,
-      paymentMethod: paymentLabels[payment] ?? payment,
+      paymentMethod: paymentMethodLabel,
       couponCode: appliedCoupon?.code,
       subtotal,
       discountAmount: couponSaving,
@@ -467,13 +563,17 @@ export default function CartPage() {
                   <Button
                     type="button"
                     className="place-button"
-                    disabled={!settings.ordersEnabled}
+                    disabled={!settings.ordersEnabled || isProcessingPayment}
                     onClick={form.handleSubmit(onPlaceOrder)}
                   >
                     <ShieldCheck />{" "}
-                    {settings.ordersEnabled
-                      ? `Place order & schedule delivery (${formatPrice(payable)})`
-                      : "Ordering temporarily paused"}
+                    {!settings.ordersEnabled
+                      ? "Ordering temporarily paused"
+                      : isProcessingPayment
+                        ? "Processing payment..."
+                        : isRazorpayConfigured && payment !== "handover"
+                          ? `Pay securely & schedule delivery (${formatPrice(payable)})`
+                          : `Place order & schedule delivery (${formatPrice(payable)})`}
                   </Button>
                   <small>{settings.orderNotice}</small>
                 </section>
@@ -864,7 +964,9 @@ function PaymentSection({
     <section className="checkout-card payment-card" id="payment">
       <h1>▣ Payment Architecture</h1>
       <p>
-        Select your preferred settlement mode and options. Gateway capture integrates in Stage B.
+        {isRazorpayConfigured
+          ? "Razorpay checkout active for Instant UPI, Cards, No-Cost EMI & Net Banking."
+          : "Gateway ready — add Razorpay keys to enable live capture (Handover & demo fallback active)."}
       </p>
       <div className="method-options">
         {methods.map(([value, title, copy, tag]) => (
@@ -960,7 +1062,10 @@ function BookingConfirmation({
     <section className="booking-confirmation">
       <div>
         <span>◉ Order confirmed &amp; queued for crafting</span>
-        <small>Order ID #{order.id}</small>
+        <small>
+          Order ID #{order.id}
+          {order.razorpayPaymentId ? ` · Payment Ref ${order.razorpayPaymentId}` : ""}
+        </small>
       </div>
       <h2>Thank You for Choosing {storeName.toUpperCase()}.</h2>
       <p>

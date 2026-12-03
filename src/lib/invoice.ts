@@ -66,7 +66,7 @@ export function downloadOrderInvoice(order: AdminOrder, storeName: string, suppo
     <div><span>Included GST (18%)</span><span>${formatPrice(gst)}</span></div>
     <div class="grand"><span>Total Payable</span><span>${formatPrice(order.total)}</span></div>
   </div>
-  <p style="margin-top:32px">Payment Mode: ${order.paymentMethod || "Online"} · Fulfillment: ${order.fulfillmentMethod || "White-Glove Delivery"}${order.deliverySlot ? ` · Slot: ${order.deliverySlot}` : ""}</p>
+  <p style="margin-top:32px">Payment Mode: ${order.paymentMethod || "Online"}${order.paymentStatus ? ` (${order.paymentStatus})` : ""}${order.razorpayPaymentId ? ` · Ref: ${order.razorpayPaymentId}` : ""} · Fulfillment: ${order.fulfillmentMethod || "White-Glove Delivery"}${order.deliverySlot ? ` · Slot: ${order.deliverySlot}` : ""}</p>
 </body>
 </html>`;
 

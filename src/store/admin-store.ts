@@ -55,6 +55,9 @@ export type AdminOrder = {
   fulfillmentMethod?: string;
   deliverySlot?: string;
   paymentMethod?: string;
+  paymentStatus?: "Paid" | "Handover" | "Pending";
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
   couponCode?: string;
   subtotal?: number;
   discountAmount?: number;
@@ -155,6 +158,7 @@ type AdminState = {
   setSubscribers: (subscribers: string[]) => void;
   setSettings: (settings: StoreSettings) => void;
   placeOrder: (payload: PlaceOrderPayload) => AdminOrder;
+  recordConfirmedOrder: (order: AdminOrder) => void;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
   cancelOrder: (orderId: string) => void;
   requestReturn: (payload: Omit<ReturnRequest, "id" | "status" | "createdAt">) => ReturnRequest;
@@ -521,6 +525,16 @@ export const useAdminStore = create<AdminState>()(
         }
 
         return newOrder;
+      },
+      recordConfirmedOrder: (order) => {
+        set((state) => {
+          const exists = state.orders.some((item) => item.id === order.id);
+          return {
+            orders: exists
+              ? state.orders.map((item) => (item.id === order.id ? order : item))
+              : [order, ...state.orders],
+          };
+        });
       },
       updateOrderStatus: (orderId, status) => {
         set((state) => ({

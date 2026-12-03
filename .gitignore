@@ -22,8 +22,12 @@ pnpm-debug.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# Firebase Hosting cache
+# Firebase Hosting & Functions artifacts
 .firebase/
+functions/lib/
+functions/node_modules/
+functions/.env
+functions/.env.local
 
 # Playwright artifacts
 test-results/
