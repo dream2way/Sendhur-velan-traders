@@ -735,7 +735,7 @@ function OrderSummary({
       {deliverySetupEnabled && (
         <>
           <p>
-            <span>Delivery &amp; Room Setup</span>
+            <span>Delivery</span>
             {deliveryFee === 0 ? <mark>Complimentary</mark> : <b>{formatPrice(deliveryFee)}</b>}
           </p>
           {deliveryFee > 0 && freeDeliveryThreshold > subtotal && (
@@ -835,12 +835,9 @@ function AddressSection({
   return (
     <section className="checkout-card address-card">
       <h1>
-        <Truck /> Delivery &amp; Installation Address
+        <Truck /> Delivery Address
       </h1>
-      <p>
-        Our white-glove logistics team will unpack, assemble, and place your mattress in your
-        designated room at your chosen slot.
-      </p>
+      <p>Our logistics team will deliver your mattress to your address at your chosen time slot.</p>
 
       {savedAddresses.length > 0 && (
         <div className="saved-address-pills">
@@ -884,7 +881,7 @@ function AddressSection({
               [
                 "white-glove",
                 "White-Glove Scheduled Delivery",
-                "Includes bedroom setup, unboxing, placement on your bedframe, and debris removal by trained specialists.",
+                "Priority doorstep delivery at your chosen date and time slot by our logistics team.",
                 "Recommended",
               ],
               [
@@ -985,7 +982,7 @@ function PaymentSection({
     [
       "handover",
       "Payment on White-Glove Handover",
-      "Pay via UPI or card upon room installation (TN & South India PINs)",
+      "Pay via UPI or card upon delivery handover (TN & South India PINs)",
       "",
     ],
   ];

@@ -120,7 +120,7 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     await expect(page.getByRole("button", { name: /Chat on WhatsApp/i })).toBeVisible();
   });
 
-  test("hides Delivery & Room Setup line and fee on checkout when disabled in store settings", async ({
+  test("hides Delivery line and fee on checkout when disabled in store settings", async ({
     page,
   }) => {
     await page.goto("/products/contour-latex-cervical-pillow");
@@ -128,10 +128,12 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     await page.locator("header.site-header a[aria-label='Shopping bag']").click();
     await expect(page).toHaveURL(/\/cart/);
 
-    await expect(page.locator(".order-summary").getByText("Delivery & Room Setup")).toBeVisible();
+    await expect(
+      page.locator(".order-summary").getByText("Delivery", { exact: true }),
+    ).toBeVisible();
     await expect(page.locator(".order-summary").getByText("₹499")).toBeVisible();
 
-    // Turn Delivery & Room Setup OFF in persisted admin store settings and reload
+    // Turn Delivery OFF in persisted admin store settings and reload
     await page.evaluate(() => {
       const raw = window.localStorage.getItem("svt-admin");
       const parsed = raw ? JSON.parse(raw) : { state: {}, version: 0 };
@@ -152,7 +154,9 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     });
     await page.reload();
 
-    await expect(page.locator(".order-summary").getByText("Delivery & Room Setup")).toHaveCount(0);
+    await expect(page.locator(".order-summary").getByText("Delivery", { exact: true })).toHaveCount(
+      0,
+    );
     await expect(page.locator(".order-summary").getByText("₹499")).toHaveCount(0);
     await expect(page.getByText("Select fulfillment method")).toHaveCount(0);
   });

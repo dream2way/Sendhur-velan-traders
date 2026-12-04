@@ -203,8 +203,8 @@ function ProductDetailContent({ product, products }: { product: Product; product
       `Covered by ${product.warranty} against structural sagging (>1.5 inches) and manufacturing defects. Keep your Order ID for doorstep inspection and repair/replacement support.`,
     ],
     [
-      "White Glove Delivery, Setup & Returns",
-      "Complimentary white-glove delivery and room placement on qualifying orders. Includes a 100-night comfort adjustment trial with concierge guidance.",
+      "White Glove Delivery & Returns",
+      "Complimentary doorstep delivery on qualifying orders. Includes a 100-night comfort adjustment trial with concierge guidance.",
     ],
   ];
 
@@ -506,7 +506,7 @@ function ProductDetailContent({ product, products }: { product: Product; product
               </span>
               <span>
                 ⌂<b>White glove</b>
-                <small>In-room setup</small>
+                <small>Scheduled delivery</small>
               </span>
             </div>
           </div>

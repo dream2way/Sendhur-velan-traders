@@ -88,8 +88,8 @@ const faqs = [
     "Coverage ranges from 2 years on ergonomic accessories up to 10 years non-prorated structural warranty on flagship Natural Latex, Orthopedic, and Luxury Hybrid suites.",
   ],
   [
-    "How does White Glove delivery and room placement work?",
-    "Our trained specialists deliver directly to your residence, unpack the mattress, place it cleanly on your bed frame, and clear all packaging materials in 2–5 business days across priority corridors.",
+    "How does scheduled delivery work?",
+    "Our logistics specialists deliver directly to your residence in 2–5 business days across priority corridors within your chosen time slot.",
   ],
 ];
 

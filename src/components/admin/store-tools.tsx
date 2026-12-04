@@ -320,8 +320,8 @@ export function SettingsManager() {
         saveSettings(nextSettings);
         setToast(
           nextSettings.deliverySetupEnabled
-            ? "Delivery & Room Setup enabled on checkout."
-            : "Delivery & Room Setup hidden from checkout.",
+            ? "Delivery option enabled on checkout."
+            : "Delivery option hidden from checkout.",
         );
       }}
       onSave={(next) => {
@@ -395,17 +395,14 @@ function SettingsForm({
             </label>
             <div className="settings-toggle-row full">
               <div>
-                <strong>Delivery &amp; Room Setup option</strong>
-                <small>
-                  When OFF, the Delivery &amp; Room Setup option and its fee are not listed at
-                  checkout.
-                </small>
+                <strong>Delivery option</strong>
+                <small>When OFF, the Delivery option and its fee are not listed at checkout.</small>
               </div>
               <button
                 type="button"
                 role="switch"
                 aria-checked={settings.deliverySetupEnabled}
-                aria-label="Toggle Delivery & Room Setup option"
+                aria-label="Toggle Delivery option"
                 className={`settings-toggle-btn ${settings.deliverySetupEnabled ? "is-on" : "is-off"}`}
                 onClick={() => {
                   const next = {

@@ -13,7 +13,7 @@ export default function ShippingReturnsPage() {
     <PolicyPage
       eyebrow="White-Glove Care"
       title="Delivery & 100-Night Sleep Trial"
-      summary="Room-of-choice installation across India and a 100-night comfort adjustment trial for complete peace of mind."
+      summary="Scheduled doorstep delivery across India and a 100-night comfort adjustment trial for complete peace of mind."
       updated="December 2026"
       sections={[
         {
@@ -21,8 +21,8 @@ export default function ShippingReturnsPage() {
           body: "Tamil Nadu priority hubs receive White-Glove delivery in 2–3 business days; South India regional lanes in 3–5 business days; Pan-India express locations in 5–7 business days. Made-to-order and bespoke sizes add 2–3 crafting days.",
         },
         {
-          heading: "White-Glove Room Placement",
-          body: "Complimentary on orders meeting the store free-delivery threshold. Specialists carry the mattress to your bedroom, unpack it onto your frame, and remove all protective transit wrapping.",
+          heading: "Scheduled Doorstep Delivery",
+          body: "Complimentary on orders meeting the store free-delivery threshold. Specialists deliver directly to your address within your selected time window.",
         },
         {
           heading: "100-Night Sleep Trial",
