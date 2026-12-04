@@ -109,7 +109,18 @@ export function subscribeStoreSettings(onData: (settings: StoreSettings) => void
   if (!services) return () => {};
   return onSnapshot(doc(services.db, "settings", "store"), (snap) => {
     if (!snap.exists()) return;
-    onData(snap.data() as StoreSettings);
+    const data = snap.data() as Partial<StoreSettings>;
+    onData({
+      storeName: data.storeName ?? "Sendhur Velan Traders",
+      supportEmail: data.supportEmail ?? "concierge@sendhurvelantraders.com",
+      orderNotice:
+        data.orderNotice ??
+        "White-glove delivery scheduling is confirmed within 2 hours of order placement.",
+      freeDeliveryThreshold:
+        typeof data.freeDeliveryThreshold === "number" ? data.freeDeliveryThreshold : 10000,
+      ordersEnabled: data.ordersEnabled !== false,
+      deliverySetupEnabled: data.deliverySetupEnabled !== false,
+    });
   });
 }
 

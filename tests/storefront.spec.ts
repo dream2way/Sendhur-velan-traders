@@ -90,7 +90,9 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     // Fill shipping details
     await page.getByLabel("Full name").fill("Karthik Sundaram");
     await page.getByLabel("Mobile number").fill("9840012345");
-    await page.getByLabel("Email address (for tax invoice & warranty)").fill("karthik.test@example.com");
+    await page
+      .getByLabel("Email address (for tax invoice & warranty)")
+      .fill("karthik.test@example.com");
     await page.getByLabel("PIN code").fill("600001");
     await page.getByLabel("House / flat no. & estate name").fill("12 Lotus Enclave");
     await page.getByLabel("Street address & colony").fill("Adyar Main Road");
@@ -116,5 +118,42 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     await expect(page.getByRole("link", { name: /Saved Wishlist/i })).toBeVisible();
     await page.getByRole("button", { name: "Close menu" }).click();
     await expect(page.getByRole("button", { name: /Chat on WhatsApp/i })).toBeVisible();
+  });
+
+  test("hides Delivery & Room Setup line and fee on checkout when disabled in store settings", async ({
+    page,
+  }) => {
+    await page.goto("/products/contour-latex-cervical-pillow");
+    await page.getByRole("button", { name: /Add to bag/i }).click();
+    await page.locator("header.site-header a[aria-label='Shopping bag']").click();
+    await expect(page).toHaveURL(/\/cart/);
+
+    await expect(page.locator(".order-summary").getByText("Delivery & Room Setup")).toBeVisible();
+    await expect(page.locator(".order-summary").getByText("₹499")).toBeVisible();
+
+    // Turn Delivery & Room Setup OFF in persisted admin store settings and reload
+    await page.evaluate(() => {
+      const raw = window.localStorage.getItem("svt-admin");
+      const parsed = raw ? JSON.parse(raw) : { state: {}, version: 0 };
+      parsed.state = {
+        ...(parsed.state || {}),
+        settings: {
+          storeName: "Sendhur Velan Traders",
+          supportEmail: "concierge@sendhurvelantraders.com",
+          orderNotice:
+            "White-glove delivery scheduling is confirmed within 2 hours of order placement.",
+          freeDeliveryThreshold: 10000,
+          ordersEnabled: true,
+          ...(parsed.state?.settings || {}),
+          deliverySetupEnabled: false,
+        },
+      };
+      window.localStorage.setItem("svt-admin", JSON.stringify(parsed));
+    });
+    await page.reload();
+
+    await expect(page.locator(".order-summary").getByText("Delivery & Room Setup")).toHaveCount(0);
+    await expect(page.locator(".order-summary").getByText("₹499")).toHaveCount(0);
+    await expect(page.getByText("Select fulfillment method")).toHaveCount(0);
   });
 });

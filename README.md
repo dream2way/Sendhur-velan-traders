@@ -2,7 +2,7 @@
 
 E-commerce storefront and operations control room for **Sendhur Velan Traders** — handcrafted luxury mattresses, orthopedic sleep systems, and ergonomic pillows.
 
-- **Live Hosting:** https://website-74ae4.web.app
+- **Live Hosting:** https://senthurvelantraders.com (and https://www.senthurvelantraders.com)
 - **Tech Stack:** Next.js (App Router, static export), React, TypeScript, Zustand, React Hook Form + Zod, Firebase (Authentication, Cloud Firestore, Hosting)
 
 ## Features

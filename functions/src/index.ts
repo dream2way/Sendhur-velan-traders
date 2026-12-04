@@ -275,13 +275,18 @@ async function handleCreateOrder(reqBody: CreateOrderRequestBody) {
 
   const settingsSnap = await db.collection("settings").doc("store").get();
   const settingsData = settingsSnap.exists
-    ? (settingsSnap.data() as { ordersEnabled?: boolean; freeDeliveryThreshold?: number })
+    ? (settingsSnap.data() as {
+        ordersEnabled?: boolean;
+        freeDeliveryThreshold?: number;
+        deliverySetupEnabled?: boolean;
+      })
     : {};
 
   if (settingsData.ordersEnabled === false) {
     return { statusCode: 403, body: { error: "New orders are temporarily paused." } };
   }
 
+  const deliverySetupEnabled = settingsData.deliverySetupEnabled !== false;
   const freeDeliveryThreshold =
     typeof settingsData.freeDeliveryThreshold === "number"
       ? settingsData.freeDeliveryThreshold
@@ -384,7 +389,11 @@ async function handleCreateOrder(reqBody: CreateOrderRequestBody) {
   const paymentDiscount = reqBody.payment === "upi" ? Math.round(afterCoupon * 0.02) : 0;
   const qualifiesFreeDelivery = subtotal >= freeDeliveryThreshold;
   const deliveryFee =
-    subtotal === 0 || qualifiesFreeDelivery ? 0 : reqBody.delivery === "white-glove" ? 499 : 299;
+    !deliverySetupEnabled || subtotal === 0 || qualifiesFreeDelivery
+      ? 0
+      : reqBody.delivery === "white-glove"
+        ? 499
+        : 299;
   const payable = Math.max(1, afterCoupon - paymentDiscount + deliveryFee);
   const amountPaise = payable * 100;
 
@@ -428,8 +437,9 @@ async function handleCreateOrder(reqBody: CreateOrderRequestBody) {
       mobile,
       location: `${city}, ${state}`,
       addressSummary,
-      fulfillmentMethod:
-        reqBody.delivery === "express"
+      fulfillmentMethod: !deliverySetupEnabled
+        ? "Standard Scheduled Delivery"
+        : reqBody.delivery === "express"
           ? "Express Doorstep Freight"
           : "White-Glove Scheduled Delivery",
       deliverySlot: reqBody.deliverySlot?.trim() || "Morning (09:00–13:00)",

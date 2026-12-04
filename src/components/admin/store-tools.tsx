@@ -308,11 +308,22 @@ export function SettingsManager() {
   const savedSettings = useAdminStore((state) => state.settings);
   const saveSettings = useAdminStore((state) => state.saveSettings);
   const setToast = useCommerceStore((state) => state.setToast);
+  const settingsKey = hydrated
+    ? `hydrated-${savedSettings.storeName}-${savedSettings.supportEmail}-${savedSettings.freeDeliveryThreshold}-${savedSettings.ordersEnabled}-${savedSettings.deliverySetupEnabled}-${savedSettings.orderNotice}`
+    : "ssr";
 
   return (
     <SettingsForm
-      key={hydrated ? "hydrated" : "ssr"}
+      key={settingsKey}
       savedSettings={savedSettings}
+      onToggleDeliverySetup={(nextSettings) => {
+        saveSettings(nextSettings);
+        setToast(
+          nextSettings.deliverySetupEnabled
+            ? "Delivery & Room Setup enabled on checkout."
+            : "Delivery & Room Setup hidden from checkout.",
+        );
+      }}
       onSave={(next) => {
         saveSettings(next);
         setToast("Store settings saved and applied to storefront.");
@@ -323,9 +334,11 @@ export function SettingsManager() {
 
 function SettingsForm({
   savedSettings,
+  onToggleDeliverySetup,
   onSave,
 }: {
   savedSettings: StoreSettings;
+  onToggleDeliverySetup: (settings: StoreSettings) => void;
   onSave: (settings: StoreSettings) => void;
 }) {
   const [settings, setSettings] = useState<StoreSettings>(savedSettings);
@@ -380,6 +393,35 @@ function SettingsForm({
               />
               <span>Accept new checkout orders</span>
             </label>
+            <div className="settings-toggle-row full">
+              <div>
+                <strong>Delivery &amp; Room Setup option</strong>
+                <small>
+                  When OFF, the Delivery &amp; Room Setup option and its fee are not listed at
+                  checkout.
+                </small>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.deliverySetupEnabled}
+                aria-label="Toggle Delivery & Room Setup option"
+                className={`settings-toggle-btn ${settings.deliverySetupEnabled ? "is-on" : "is-off"}`}
+                onClick={() => {
+                  const next = {
+                    ...settings,
+                    deliverySetupEnabled: !settings.deliverySetupEnabled,
+                  };
+                  setSettings(next);
+                  onToggleDeliverySetup(next);
+                }}
+              >
+                <span className="toggle-track" aria-hidden="true">
+                  <span className="toggle-thumb" />
+                </span>
+                <span>{settings.deliverySetupEnabled ? "ON" : "OFF"}</span>
+              </button>
+            </div>
             <label className="full">
               Checkout & order tracking notice
               <textarea

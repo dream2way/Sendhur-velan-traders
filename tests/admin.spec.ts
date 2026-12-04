@@ -19,6 +19,13 @@ test.describe("Atelier Control Room", () => {
       await expect(page.getByRole("heading", { name: "Everything at a glance." })).toBeVisible();
       await page.getByRole("link", { name: /Products & inventory/i }).click();
       await expect(page.getByRole("button", { name: /Add product/i })).toBeVisible();
+      await page.getByRole("link", { name: /Settings/i }).click();
+      const toggle = page.getByRole("switch", { name: /Toggle Delivery & Room Setup option/i });
+      await expect(toggle).toHaveAttribute("aria-checked", "true");
+      await expect(toggle).toContainText("ON");
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-checked", "false");
+      await expect(toggle).toContainText("OFF");
     } else {
       await expect(page.getByRole("button", { name: /Continue with Google/i })).toBeVisible();
     }

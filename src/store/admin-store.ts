@@ -120,6 +120,7 @@ export type StoreSettings = {
   orderNotice: string;
   freeDeliveryThreshold: number;
   ordersEnabled: boolean;
+  deliverySetupEnabled: boolean;
 };
 
 type PlaceOrderPayload = {
@@ -433,6 +434,7 @@ export const useAdminStore = create<AdminState>()(
           "White-glove delivery scheduling is confirmed within 2 hours of order placement.",
         freeDeliveryThreshold: 10000,
         ordersEnabled: true,
+        deliverySetupEnabled: true,
       },
       setOrders: (orders) => set({ orders }),
       setCustomers: (customers) => set({ customers }),
@@ -441,7 +443,13 @@ export const useAdminStore = create<AdminState>()(
       setEnquiries: (enquiries) => set({ enquiries }),
       setReturns: (returns) => set({ returns }),
       setSubscribers: (subscribers) => set({ subscribers }),
-      setSettings: (settings) => set({ settings }),
+      setSettings: (settings) =>
+        set({
+          settings: {
+            ...settings,
+            deliverySetupEnabled: settings.deliverySetupEnabled !== false,
+          },
+        }),
       placeOrder: (payload) => {
         const orderId = `SVT-2026-${Math.floor(1000 + Math.random() * 9000)}`;
         const itemCount = payload.lineItems
@@ -705,7 +713,11 @@ export const useAdminStore = create<AdminState>()(
             ? persisted.subscribers
             : currentState.subscribers,
           settings: persisted.settings
-            ? { ...currentState.settings, ...persisted.settings }
+            ? {
+                ...currentState.settings,
+                ...persisted.settings,
+                deliverySetupEnabled: persisted.settings.deliverySetupEnabled !== false,
+              }
             : currentState.settings,
         };
       },

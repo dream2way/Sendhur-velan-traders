@@ -166,9 +166,14 @@ export default function CartPage() {
   const couponSaving = appliedCoupon ? Math.round(subtotal * (appliedCoupon.discount / 100)) : 0;
   const afterCoupon = Math.max(0, subtotal - couponSaving);
   const paymentDiscount = payment === "upi" ? Math.round(afterCoupon * 0.02) : 0;
+  const deliverySetupEnabled = settings.deliverySetupEnabled !== false;
   const qualifiesFreeDelivery = subtotal >= settings.freeDeliveryThreshold;
   const deliveryFee =
-    subtotal === 0 || qualifiesFreeDelivery ? 0 : delivery === "white-glove" ? 499 : 299;
+    !deliverySetupEnabled || subtotal === 0 || qualifiesFreeDelivery
+      ? 0
+      : delivery === "white-glove"
+        ? 499
+        : 299;
   const payable = Math.max(0, afterCoupon - paymentDiscount + deliveryFee);
 
   const form = useForm<AddressForm>({
@@ -247,8 +252,11 @@ export default function CartPage() {
       }
     }
 
-    const fulfillmentLabel =
-      delivery === "white-glove" ? "White-Glove Scheduled Delivery" : "Express Doorstep Freight";
+    const fulfillmentLabel = deliverySetupEnabled
+      ? delivery === "white-glove"
+        ? "White-Glove Scheduled Delivery"
+        : "Express Doorstep Freight"
+      : "Standard Scheduled Delivery";
     const paymentLabels: Record<string, string> = {
       upi: upiHandle.trim() ? `Instant UPI (${upiHandle.trim()})` : "Instant UPI & Dynamic QR",
       card:
@@ -527,6 +535,7 @@ export default function CartPage() {
                   savedAddresses={activeUser?.addresses ?? []}
                   onFillAddress={fillFromSavedAddress}
                   onPinChange={setPinPreview}
+                  deliverySetupEnabled={deliverySetupEnabled}
                   delivery={delivery}
                   setDelivery={setDelivery}
                   upcomingDates={upcomingDates}
@@ -586,6 +595,7 @@ export default function CartPage() {
                   mrp={mrp}
                   saving={saving}
                   paymentDiscount={paymentDiscount}
+                  deliverySetupEnabled={deliverySetupEnabled}
                   deliveryFee={deliveryFee}
                   freeDeliveryThreshold={settings.freeDeliveryThreshold}
                   coupon={couponInput}
@@ -670,6 +680,7 @@ function OrderSummary({
   mrp,
   saving,
   paymentDiscount,
+  deliverySetupEnabled,
   deliveryFee,
   freeDeliveryThreshold,
   coupon,
@@ -686,6 +697,7 @@ function OrderSummary({
   mrp: number;
   saving: number;
   paymentDiscount: number;
+  deliverySetupEnabled: boolean;
   deliveryFee: number;
   freeDeliveryThreshold: number;
   coupon: string;
@@ -720,14 +732,18 @@ function OrderSummary({
           <b>-{formatPrice(paymentDiscount)}</b>
         </p>
       )}
-      <p>
-        <span>Delivery &amp; Room Setup</span>
-        {deliveryFee === 0 ? <mark>Complimentary</mark> : <b>{formatPrice(deliveryFee)}</b>}
-      </p>
-      {deliveryFee > 0 && freeDeliveryThreshold > subtotal && (
-        <small className="delivery-threshold-note">
-          Add {formatPrice(freeDeliveryThreshold - subtotal)} more for complimentary delivery.
-        </small>
+      {deliverySetupEnabled && (
+        <>
+          <p>
+            <span>Delivery &amp; Room Setup</span>
+            {deliveryFee === 0 ? <mark>Complimentary</mark> : <b>{formatPrice(deliveryFee)}</b>}
+          </p>
+          {deliveryFee > 0 && freeDeliveryThreshold > subtotal && (
+            <small className="delivery-threshold-note">
+              Add {formatPrice(freeDeliveryThreshold - subtotal)} more for complimentary delivery.
+            </small>
+          )}
+        </>
       )}
       <p>
         <span>Integrated GST (18% included)</span>
@@ -761,7 +777,11 @@ function OrderSummary({
       <div className="payable">
         <span>
           Net payable amount
-          <small>Inclusive of taxes &amp; scheduled delivery</small>
+          <small>
+            {deliverySetupEnabled
+              ? "Inclusive of taxes & scheduled delivery"
+              : "Inclusive of taxes"}
+          </small>
         </span>
         <b>{formatPrice(payable)}</b>
       </div>
@@ -778,6 +798,7 @@ function AddressSection({
   savedAddresses,
   onFillAddress,
   onPinChange,
+  deliverySetupEnabled,
   delivery,
   setDelivery,
   upcomingDates,
@@ -790,6 +811,7 @@ function AddressSection({
   savedAddresses: SavedAddress[];
   onFillAddress: (address: SavedAddress) => void;
   onPinChange: (pin: string) => void;
+  deliverySetupEnabled: boolean;
   delivery: string;
   setDelivery: (value: string) => void;
   upcomingDates: string[];
@@ -854,32 +876,40 @@ function AddressSection({
         ))}
       </div>
 
-      <b className="subheading">Select fulfillment method</b>
-      <div className="method-options">
-        {[
-          [
-            "white-glove",
-            "White-Glove Scheduled Delivery",
-            "Includes bedroom setup, unboxing, placement on your bedframe, and debris removal by trained specialists.",
-            "Recommended",
-          ],
-          [
-            "express",
-            "Express Doorstep Freight",
-            "Dispatched via air cargo directly to your building foyer. Unpacking not included.",
-            "1–2 days faster",
-          ],
-        ].map(([value, title, copy, tag]) => (
-          <label className={delivery === value ? "selected" : ""} key={value}>
-            <input type="radio" checked={delivery === value} onChange={() => setDelivery(value)} />
-            <span>
-              <b>{title}</b>
-              <small>{copy}</small>
-            </span>
-            <em>{tag}</em>
-          </label>
-        ))}
-      </div>
+      {deliverySetupEnabled && (
+        <>
+          <b className="subheading">Select fulfillment method</b>
+          <div className="method-options">
+            {[
+              [
+                "white-glove",
+                "White-Glove Scheduled Delivery",
+                "Includes bedroom setup, unboxing, placement on your bedframe, and debris removal by trained specialists.",
+                "Recommended",
+              ],
+              [
+                "express",
+                "Express Doorstep Freight",
+                "Dispatched via air cargo directly to your building foyer. Unpacking not included.",
+                "1–2 days faster",
+              ],
+            ].map(([value, title, copy, tag]) => (
+              <label className={delivery === value ? "selected" : ""} key={value}>
+                <input
+                  type="radio"
+                  checked={delivery === value}
+                  onChange={() => setDelivery(value)}
+                />
+                <span>
+                  <b>{title}</b>
+                  <small>{copy}</small>
+                </span>
+                <em>{tag}</em>
+              </label>
+            ))}
+          </div>
+        </>
+      )}
 
       <b className="subheading">
         <Calendar size={13} style={{ display: "inline", marginRight: 5 }} />
