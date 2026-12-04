@@ -397,17 +397,31 @@ async function handleCreateOrder(reqBody: CreateOrderRequestBody) {
   const payable = Math.max(1, afterCoupon - paymentDiscount + deliveryFee);
   const amountPaise = payable * 100;
 
+  if (amountPaise < 100) {
+    return { statusCode: 400, body: { error: "Order amount must be at least 100 paise (₹1)." } };
+  }
+
   const orderId = generateOrderId();
   const razorpay = new Razorpay({ key_id: creds.keyId, key_secret: creds.keySecret });
-  const rzpOrder = await razorpay.orders.create({
-    amount: amountPaise,
-    currency: "INR",
-    receipt: orderId,
-    notes: {
-      storeOrderId: orderId,
-      customerEmail,
-    },
-  });
+  let rzpOrder: { id: string };
+  try {
+    rzpOrder = await razorpay.orders.create({
+      amount: amountPaise,
+      currency: "INR",
+      receipt: orderId,
+      notes: {
+        storeOrderId: orderId,
+        customerEmail,
+      },
+    });
+  } catch (err: unknown) {
+    const rzpErr = err as { statusCode?: number; error?: { description?: string } };
+    const status = rzpErr?.statusCode === 401 ? 401 : 500;
+    const message =
+      rzpErr?.error?.description ||
+      (err instanceof Error ? err.message : "Failed to create Razorpay order.");
+    return { statusCode: status, body: { error: message } };
+  }
 
   const itemCount = lineItems
     .filter((i) => i.unitPrice > 0)
