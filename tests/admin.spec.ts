@@ -37,28 +37,57 @@ test.describe("Atelier Control Room", () => {
       await expect(organicTab).toBeVisible();
 
       // Toggle Hide / Show catalog
-      await page.locator(".admin-toolbar").getByRole("button", { name: /Hide catalog/i }).click();
+      await page
+        .locator(".admin-toolbar")
+        .getByRole("button", { name: /Hide catalog/i })
+        .click();
       await expect(
         page.locator(".admin-toolbar").getByRole("button", { name: /Show catalog/i }),
       ).toBeVisible();
-      await page.locator(".admin-toolbar").getByRole("button", { name: /Show catalog/i }).click();
+      await page
+        .locator(".admin-toolbar")
+        .getByRole("button", { name: /Show catalog/i })
+        .click();
       await expect(
         page.locator(".admin-toolbar").getByRole("button", { name: /Hide catalog/i }),
       ).toBeVisible();
 
       // Remove empty custom catalog
-      await page.locator(".admin-toolbar").getByRole("button", { name: /Remove catalog/i }).click();
+      await page
+        .locator(".admin-toolbar")
+        .getByRole("button", { name: /Remove catalog/i })
+        .click();
       await expect(organicTab).toHaveCount(0);
 
       // Toggle Hide / Show product on All Catalogs
-      await page.locator(".admin-catalog-tabs").getByRole("button", { name: /All Catalogs/i }).click();
+      await page
+        .locator(".admin-catalog-tabs")
+        .getByRole("button", { name: /All Catalogs/i })
+        .click();
       const hideProductBtn = page.getByRole("button", { name: "Hide Natural Latex Mattress" });
       await hideProductBtn.click();
-      await expect(
-        page.getByRole("button", { name: "Show Natural Latex Mattress" }),
-      ).toBeVisible();
+      await expect(page.getByRole("button", { name: "Show Natural Latex Mattress" })).toBeVisible();
       await page.getByRole("button", { name: "Show Natural Latex Mattress" }).click();
       await expect(hideProductBtn).toBeVisible();
+
+      // Check Grid and Details views fit across mobile, tablet, and laptop widths
+      await page.getByRole("button", { name: "Grid view" }).click();
+      for (const viewport of [
+        { width: 390, height: 844 },
+        { width: 768, height: 1024 },
+        { width: 1280, height: 800 },
+      ]) {
+        await page.setViewportSize(viewport);
+        const overflow = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          clientWidth: document.documentElement.clientWidth,
+        }));
+        expect(
+          overflow.scrollWidth,
+          `/admin/products Grid at ${viewport.width}x${viewport.height}`,
+        ).toBeLessThanOrEqual(overflow.clientWidth);
+      }
+      await page.setViewportSize({ width: 1280, height: 720 });
 
       await page.getByRole("link", { name: /Settings/i }).click();
       const toggle = page.getByRole("switch", { name: /Toggle Delivery option/i });

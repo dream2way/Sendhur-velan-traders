@@ -23,6 +23,7 @@
 }
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 body {
   margin: 0;
@@ -31,7 +32,7 @@ body {
   font-family: var(--font-body);
   font-size: 15px;
   line-height: 1.55;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 button,
 input,
@@ -2706,6 +2707,9 @@ h3 {
 }
 
 @media (max-width: 1180px) {
+  .shell {
+    width: min(100% - 48px, 1140px);
+  }
   .desktop-nav a {
     padding: 12px 7px;
     font-size: 10px;
@@ -2723,7 +2727,7 @@ h3 {
 }
 @media (max-width: 1024px) {
   .shell {
-    width: min(100% - 42px, 900px);
+    width: min(100% - 42px, 940px);
   }
   .desktop-nav {
     display: none;
@@ -2752,7 +2756,7 @@ h3 {
     grid-template-columns: 205px 1fr;
   }
   .catalog-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .product-detail {
     grid-template-columns: 1fr;
@@ -2774,6 +2778,11 @@ h3 {
   }
   .footer-grid > div:last-child {
     grid-column: span 2;
+  }
+}
+@media (max-width: 920px) {
+  .checkout-layout {
+    grid-template-columns: 1fr;
   }
 }
 @media (max-width: 800px) {
@@ -2910,6 +2919,10 @@ h3 {
     align-items: stretch;
     flex-direction: column;
     padding: 27px;
+  }
+  .custom-banner-inner > div:last-child {
+    min-width: 0;
+    width: 100%;
   }
   .latex-feature {
     grid-template-columns: 1fr;
@@ -3094,7 +3107,7 @@ h3 {
     padding: 16px;
   }
   .cart-line {
-    grid-template-columns: 90px 1fr;
+    grid-template-columns: 82px minmax(0, 1fr);
     gap: 11px;
     padding: 0 0 14px;
   }
@@ -3138,6 +3151,38 @@ h3 {
     margin-top: 10px;
   }
   .booking-confirmation > div:last-child {
+    grid-template-columns: 1fr;
+  }
+  .pdp-title-actions,
+  .policy-actions {
+    flex-wrap: wrap;
+  }
+  .search-panel {
+    left: 15px;
+    right: 15px;
+    width: auto;
+  }
+  .compare-table td:first-child,
+  .compare-table th:first-child {
+    width: 120px;
+  }
+  .auth-card {
+    padding: 22px 18px;
+  }
+  .auth-demo-box,
+  .account-order-top,
+  .account-return-row {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 440px) {
+  .fk-pay-header {
+    flex-wrap: wrap;
+  }
+  .hero-actions .button {
+    width: 100%;
+  }
+  .option-buttons {
     grid-template-columns: 1fr;
   }
 }
@@ -4348,6 +4393,14 @@ h3 {
     align-items: stretch;
     flex-direction: column;
   }
+  .admin-search {
+    width: 100%;
+    min-width: 0;
+  }
+  .admin-toolbar-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
   .admin-banner {
     padding: 25px 20px;
   }
@@ -4363,6 +4416,11 @@ h3 {
   .admin-drive-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
+  }
+  .admin-drive-card footer.admin-drive-footer-3 button {
+    gap: 3px;
+    padding: 7px 3px;
+    font-size: 9px;
   }
   .admin-product-card section {
     padding: 10px;
@@ -4398,6 +4456,19 @@ h3 {
   .admin-inline-form {
     grid-template-columns: 1fr;
   }
+  .settings-toggle-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .admin-upload-row,
+  .admin-catalog-select-row {
+    flex-wrap: wrap;
+  }
+  .admin-upload-row .admin-inline-catalog-btn,
+  .admin-catalog-select-row .admin-inline-catalog-btn {
+    min-height: 36px;
+  }
   .admin-form-grid {
     grid-template-columns: 1fr;
     padding: 18px;
@@ -4405,12 +4476,22 @@ h3 {
   .admin-form-grid .full {
     grid-column: auto;
   }
+  .admin-modal-backdrop {
+    padding: 12px;
+  }
   .admin-modal > header,
   .admin-modal > footer {
+    flex-wrap: wrap;
     padding: 17px 18px;
   }
   .admin-form-error {
     margin-inline: 18px;
+  }
+}
+@media (max-width: 500px) {
+  .admin-product-grid,
+  .admin-drive-grid {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -6102,16 +6183,28 @@ h3 {
     padding: 0 14px;
     height: 50px;
   }
+  .wa-bot-panel {
+    width: min(365px, calc(100vw - 28px));
+    max-height: min(76vh, 540px);
+    overflow-y: auto;
+  }
   .compare-bar {
     left: 12px;
     right: 12px;
     bottom: 74px;
+    flex-wrap: wrap;
+    gap: 10px;
     transform: none;
     justify-content: space-between;
   }
   .toast {
     right: 14px;
     bottom: 74px;
+  }
+}
+@media (max-width: 440px) {
+  .wa-bot-row {
+    grid-template-columns: 1fr;
   }
 }
 

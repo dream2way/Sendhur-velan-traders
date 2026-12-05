@@ -243,20 +243,21 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     });
     await expect(pillowCard.getByRole("button", { name: /Buy now/i })).toBeVisible();
     await pillowCard.getByRole("button", { name: /Add to cart/i }).click();
-    await expect(
-      page.locator("header.site-header a[aria-label='Shopping bag'] i"),
-    ).toHaveText("1");
+    await expect(page.locator("header.site-header a[aria-label='Shopping bag'] i")).toHaveText("1");
 
     // Navigate to a mattress product page and use Buy now for single-product checkout
     await page.goto("/products/natural-latex-mattress");
-    await page.locator(".purchase-actions").getByRole("button", { name: /Buy now/i }).click();
+    await page
+      .locator(".purchase-actions")
+      .getByRole("button", { name: /Buy now/i })
+      .click();
     await expect(page).toHaveURL(/\/cart\?mode=buy-now/);
 
     // Only the Buy now product should appear in checkout, while removed callouts stay hidden
     await expect(page.getByRole("heading", { name: "Natural Latex Mattress" })).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Contour Latex Cervical Pillow" }),
-    ).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Contour Latex Cervical Pillow" })).toHaveCount(
+      0,
+    );
     await expect(page.getByText(/Direct single-product checkout/i)).toHaveCount(0);
     await expect(page.getByText(/Atelier concierge/i)).toHaveCount(0);
     await expect(page.getByText(/Manufacturer warranty registered with Order ID/i)).toHaveCount(0);
@@ -286,5 +287,37 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     await expect(
       page.getByRole("heading", { name: "Contour Latex Cervical Pillow" }),
     ).toBeVisible();
+  });
+
+  test("renders without horizontal overflow across mobile, tablet, and laptop viewports", async ({
+    page,
+  }) => {
+    const viewports = [
+      { width: 390, height: 844 },
+      { width: 768, height: 1024 },
+      { width: 1280, height: 800 },
+    ];
+    const routes = [
+      "/",
+      "/catalog",
+      "/products/natural-latex-mattress",
+      "/cart?mode=buy-now&product=natural-latex-mattress",
+    ];
+
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      for (const route of routes) {
+        await page.goto(route);
+        await page.waitForLoadState("networkidle");
+        const overflow = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          clientWidth: document.documentElement.clientWidth,
+        }));
+        expect(
+          overflow.scrollWidth,
+          `Route ${route} at ${viewport.width}x${viewport.height}`,
+        ).toBeLessThanOrEqual(overflow.clientWidth);
+      }
+    }
   });
 });
