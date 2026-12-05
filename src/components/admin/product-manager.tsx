@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
+import { ReportExportBar } from "@/components/admin/report-export-bar";
 import { Button } from "@/components/ui";
 import {
   buildProductSpecifications,
@@ -31,6 +32,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { uploadProductImageToStorage } from "@/lib/firebase/storage";
 import { variantKey } from "@/lib/pricing";
+import { buildProductsSection } from "@/lib/report-export";
 import { useAdminStore } from "@/store/admin-store";
 import { useCommerceStore } from "@/store/commerce-store";
 import { DEFAULT_CATALOGS, useProductStore } from "@/store/product-store";
@@ -463,6 +465,15 @@ export function ProductManager() {
           />
         </div>
         <div className="admin-toolbar-actions">
+          <ReportExportBar
+            compact
+            buildReport={() => ({
+              title: "Catalog & Inventory Report",
+              subtitle: `Active Catalog View: ${activeCatalog}`,
+              filenameBase: "svt-products-report",
+              sections: [buildProductsSection(filtered, `Products (${activeCatalog})`)],
+            })}
+          />
           <Button
             type="button"
             variant="ghost"

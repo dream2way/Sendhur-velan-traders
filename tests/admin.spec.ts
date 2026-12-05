@@ -17,6 +17,9 @@ test.describe("Atelier Control Room", () => {
       await autoFillBtn.click();
       await page.getByRole("button", { name: /Sign in to control room/i }).click();
       await expect(page.getByRole("heading", { name: "Everything at a glance." })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Export PDF report" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Export Word report" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Export Excel report" })).toBeVisible();
       await page.getByRole("link", { name: /Products & inventory/i }).click();
       await expect(page.getByRole("button", { name: /Add product/i })).toBeVisible();
 

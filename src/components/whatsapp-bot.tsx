@@ -83,7 +83,7 @@ export function WhatsAppBot() {
       .filter(Boolean)
       .join("\n");
 
-    const waUrl = `https://wa.me/919840012345?text=${encodeURIComponent(fullText)}`;
+    const waUrl = `https://wa.me/919884047459?text=${encodeURIComponent(fullText)}`;
     window.open(waUrl, "_blank", "noopener,noreferrer");
     setSentNotice(true);
     setToast("Opening WhatsApp enquiry chat with our sleep concierge.");

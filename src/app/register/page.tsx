@@ -100,7 +100,7 @@ export default function RegisterPage() {
             </label>
             <label>
               Mobile number
-              <input {...register("phone")} placeholder="+91 98400 12345" />
+              <input {...register("phone")} placeholder="+91 98840 47459" />
               {errors.phone && <small className="form-error">{errors.phone.message}</small>}
             </label>
             <label>

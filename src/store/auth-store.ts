@@ -95,7 +95,7 @@ const initialAccounts: RegisteredAccount[] = [
     id: "acc-admin-1",
     name: "Atelier Administrator",
     email: "admin@sendhurvelantraders.com",
-    phone: "+91 98400 12345",
+    phone: "+91 98840 47459",
     password: "Admin@123",
     role: "admin",
     addresses: [],

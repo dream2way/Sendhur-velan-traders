@@ -13,11 +13,19 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { AdminEmpty } from "@/components/admin/admin-shell";
+import { ReportExportBar } from "@/components/admin/report-export-bar";
 import { Button } from "@/components/ui";
 import { formatPrice } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { downloadCsv, exportOrdersCsv } from "@/lib/csv";
 import { downloadOrderInvoice } from "@/lib/invoice";
+import {
+  buildCustomersSection,
+  buildEnquiriesSection,
+  buildOrdersSection,
+  buildReturnsSection,
+  buildSubscribersSection,
+} from "@/lib/report-export";
 import {
   type AdminOrder,
   type EnquiryStatus,
@@ -134,6 +142,18 @@ export function OrderManager() {
           >
             <Download size={15} /> Export CSV
           </Button>
+          <ReportExportBar
+            compact
+            buildReport={() => ({
+              title: "Orders & Returns Report",
+              subtitle: `Filter: ${statusFilter}${query ? ` · Query "${query}"` : ""}`,
+              filenameBase: "svt-orders-returns-report",
+              sections: [
+                buildOrdersSection(matching, "Filtered Orders"),
+                buildReturnsSection(returns),
+              ],
+            })}
+          />
         </div>
       </section>
 
@@ -526,6 +546,18 @@ export function CustomerManager() {
           <Button type="button" variant="ghost" onClick={exportCurrentTabCsv}>
             <Download size={15} /> Export CSV
           </Button>
+          <ReportExportBar
+            compact
+            buildReport={() => ({
+              title: "Customers, Enquiries & Subscribers Report",
+              filenameBase: "svt-crm-report",
+              sections: [
+                buildCustomersSection(matchingCustomers),
+                buildEnquiriesSection(matchingEnquiries),
+                buildSubscribersSection(subscribers),
+              ],
+            })}
+          />
         </div>
       </section>
 

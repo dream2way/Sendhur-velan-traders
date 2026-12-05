@@ -112,7 +112,10 @@ export function subscribeStoreSettings(onData: (settings: StoreSettings) => void
     const data = snap.data() as Partial<StoreSettings>;
     onData({
       storeName: data.storeName ?? "Sendhur Velan Traders",
-      supportEmail: data.supportEmail ?? "concierge@sendhurvelantraders.com",
+      supportEmail:
+        data.supportEmail && data.supportEmail !== "concierge@sendhurvelantraders.com"
+          ? data.supportEmail
+          : "senthurvelantradersofficial@gmail.com",
       orderNotice:
         data.orderNotice ??
         "White-glove delivery scheduling is confirmed within 2 hours of order placement.",

@@ -26,7 +26,7 @@ export default function PrivacyPolicyPage() {
         },
         {
           heading: "Newsletter & Preferences",
-          body: "Email addresses submitted to Private Correspondence are used solely for seasonal curation guides and new collection notices. You may unsubscribe or request record deletion anytime via concierge@sendhurvelantraders.com.",
+          body: "Email addresses submitted to Private Correspondence are used solely for seasonal curation guides and new collection notices. You may unsubscribe or request record deletion anytime via senthurvelantradersofficial@gmail.com.",
         },
         {
           heading: "Data Protection & Security",

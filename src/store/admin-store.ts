@@ -432,7 +432,7 @@ export const useAdminStore = create<AdminState>()(
       subscribers: ["arvind.narayanan@example.com", "meenakshi.s@example.com"],
       settings: {
         storeName: "Sendhur Velan Traders",
-        supportEmail: "concierge@sendhurvelantraders.com",
+        supportEmail: "senthurvelantradersofficial@gmail.com",
         orderNotice:
           "White-glove delivery scheduling is confirmed within 2 hours of order placement.",
         freeDeliveryThreshold: 10000,
@@ -741,6 +741,11 @@ export const useAdminStore = create<AdminState>()(
             ? {
                 ...currentState.settings,
                 ...persisted.settings,
+                supportEmail:
+                  persisted.settings.supportEmail &&
+                  persisted.settings.supportEmail !== "concierge@sendhurvelantraders.com"
+                    ? persisted.settings.supportEmail
+                    : "senthurvelantradersofficial@gmail.com",
                 deliverySetupEnabled: persisted.settings.deliverySetupEnabled !== false,
                 hiddenCatalogs: Array.isArray(persisted.settings.hiddenCatalogs)
                   ? persisted.settings.hiddenCatalogs

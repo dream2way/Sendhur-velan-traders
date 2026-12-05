@@ -71,7 +71,7 @@ function ConciergeModalContent({ topic, onClose }: { topic: string; onClose: () 
     const message = encodeURIComponent(
       `Hello Sendhur Velan Traders, I would like assistance with: ${values.topic}. ${values.notes || ""}`.trim(),
     );
-    window.open(`https://wa.me/919840012345?text=${message}`, "_blank", "noopener,noreferrer");
+    window.open(`https://wa.me/919884047459?text=${message}`, "_blank", "noopener,noreferrer");
   }
 
   function onSubmit(values: EnquiryForm) {
@@ -120,7 +120,7 @@ function ConciergeModalContent({ topic, onClose }: { topic: string; onClose: () 
             <div className="concierge-success-actions">
               <a
                 className="button button-gold"
-                href={`https://wa.me/919840012345?text=${encodeURIComponent(submittedNote)}`}
+                href={`https://wa.me/919884047459?text=${encodeURIComponent(submittedNote)}`}
                 target="_blank"
                 rel="noreferrer"
               >
@@ -141,7 +141,7 @@ function ConciergeModalContent({ topic, onClose }: { topic: string; onClose: () 
               </label>
               <label>
                 Mobile / WhatsApp number
-                <input {...register("phone")} placeholder="+91 98400 12345" />
+                <input {...register("phone")} placeholder="+91 98840 47459" />
                 {errors.phone && <small className="form-error">{errors.phone.message}</small>}
               </label>
               <label>

@@ -506,7 +506,7 @@ function ProductDetailContent({ product, products }: { product: Product; product
               className="consult"
               onClick={() => openConcierge(`Guidance for ${product.name} (${size}, ${thickness})`)}
             >
-              ▢ Consult sleep concierge (+91 98400 12345)
+              ▢ Consult sleep concierge (+91 98840 47459)
             </Button>
 
             <div className="trust-cards">

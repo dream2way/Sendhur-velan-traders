@@ -1,7 +1,16 @@
 import type { Metadata } from "next";
 import { Playfair_Display, Plus_Jakarta_Sans } from "next/font/google";
 import { FirebaseProvider } from "@/components/firebase-provider";
-import { absoluteUrl, SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/site";
+import {
+  absoluteUrl,
+  SITE_DESCRIPTION,
+  SITE_EMAIL,
+  SITE_NAME,
+  SITE_PHONE_PRIMARY,
+  SITE_PHONE_SECONDARY,
+  SITE_TAGLINE,
+  SITE_URL,
+} from "@/lib/site";
 import "./globals.css";
 
 const serifFont = Playfair_Display({
@@ -68,8 +77,8 @@ const organizationJsonLd = {
   logo: absoluteUrl("/images/logo.png"),
   image: absoluteUrl("/images/bed-main.jpg"),
   description: SITE_DESCRIPTION,
-  telephone: "+91-98400-12345",
-  email: "concierge@sendhurvelantraders.com",
+  telephone: [SITE_PHONE_PRIMARY, SITE_PHONE_SECONDARY],
+  email: SITE_EMAIL,
   address: {
     "@type": "PostalAddress",
     addressLocality: "Coimbatore",

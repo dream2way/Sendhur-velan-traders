@@ -3657,6 +3657,27 @@ h3 {
   align-items: center;
   gap: 8px;
 }
+.admin-export-panel {
+  margin-bottom: 20px;
+}
+.admin-export-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.admin-export-group.is-compact .button {
+  min-height: 36px;
+  padding: 7px 11px;
+  font-size: 11px;
+}
+@media (max-width: 720px) {
+  .admin-export-panel .admin-panel-title {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+}
 .admin-view-toggle {
   display: inline-flex;
   border: 1px solid var(--line);

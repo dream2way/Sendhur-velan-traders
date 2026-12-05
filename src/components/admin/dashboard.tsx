@@ -9,8 +9,10 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
+import { ReportExportBar } from "@/components/admin/report-export-bar";
 import { formatPrice, products as seedProducts } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { buildCompleteStoreReport } from "@/lib/report-export";
 import { useAdminStore } from "@/store/admin-store";
 import { useProductStore } from "@/store/product-store";
 
@@ -57,6 +59,29 @@ export function AdminDashboard() {
         <Link href="/admin/products">
           Manage collection <ArrowUpRight size={16} />
         </Link>
+      </section>
+
+      <section className="admin-panel admin-export-panel">
+        <div className="admin-panel-title" style={{ marginBottom: 0 }}>
+          <div>
+            <span>Complete Atelier Export</span>
+            <h2>Download Full Store Report (All Modules)</h2>
+          </div>
+          <ReportExportBar
+            buildReport={() =>
+              buildCompleteStoreReport({
+                orders,
+                products,
+                customers,
+                returns,
+                enquiries,
+                reviews,
+                coupons,
+                subscribers,
+              })
+            }
+          />
+        </div>
       </section>
 
       <section className="admin-stats">

@@ -30,7 +30,7 @@ export default function WarrantyPage() {
         },
         {
           heading: "Claim Process",
-          body: "Retain your Order ID from Track Order or Your Account and submit a Warranty Claim request or email concierge@sendhurvelantraders.com with bedframe photos for doorstep technician inspection.",
+          body: "Retain your Order ID from Track Order or Your Account and submit a Warranty Claim request or email senthurvelantradersofficial@gmail.com with bedframe photos for doorstep technician inspection.",
         },
       ]}
     />

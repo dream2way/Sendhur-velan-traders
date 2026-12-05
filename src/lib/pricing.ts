@@ -176,6 +176,6 @@ export function checkPincodeServiceability(pin: string): PincodeCheckResult {
     eta: "",
     method: "",
     codEligible: false,
-    message: `PIN ${clean} requires concierge freight confirmation. Contact +91 98400 12345 for scheduling.`,
+    message: `PIN ${clean} requires concierge freight confirmation. Contact +91 98840 47459 / +91 8072 542 772 for scheduling.`,
   };
 }

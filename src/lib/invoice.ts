@@ -45,7 +45,7 @@ export function downloadOrderInvoice(order: AdminOrder, storeName: string, suppo
   <header>
     <div>
       <h1>${storeName}</h1>
-      <p>Luxury Sleep Systems · Coimbatore & Chennai Atelier<br/>Support: ${supportEmail} · +91 98400 12345</p>
+      <p>Luxury Sleep Systems · Coimbatore & Chennai Atelier<br/>Support: ${supportEmail} · +91 98840 47459 · +91 8072 542 772</p>
     </div>
     <div style="text-align:right">
       <strong>TAX INVOICE</strong>

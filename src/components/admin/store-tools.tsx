@@ -3,6 +3,7 @@
 import { Check, Database, Plus, Save, Tag, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { AdminEmpty } from "@/components/admin/admin-shell";
+import { ReportExportBar } from "@/components/admin/report-export-bar";
 import { Button } from "@/components/ui";
 import { useHydrated } from "@/hooks/use-hydrated";
 import {
@@ -11,6 +12,7 @@ import {
   isFirebaseConfigured,
 } from "@/lib/firebase/config";
 import { seedFirestoreIfNeeded } from "@/lib/firebase/firestore";
+import { buildCouponsSection, buildReviewsSection } from "@/lib/report-export";
 import { type StoreSettings, useAdminStore } from "@/store/admin-store";
 import { useCommerceStore } from "@/store/commerce-store";
 import { useProductStore } from "@/store/product-store";
@@ -125,6 +127,14 @@ export function MarketingManager() {
             <span>Active & archived</span>
             <h2>Coupon library</h2>
           </div>
+          <ReportExportBar
+            compact
+            buildReport={() => ({
+              title: "Coupons & Promotions Report",
+              filenameBase: "svt-coupons-report",
+              sections: [buildCouponsSection(coupons)],
+            })}
+          />
         </div>
         <div className="admin-table-wrap">
           <table className="admin-table">
@@ -237,6 +247,14 @@ export function ReviewManager() {
             Approved ({reviews.filter((r) => r.approved).length})
           </button>
         </div>
+        <ReportExportBar
+          compact
+          buildReport={() => ({
+            title: "Customer Reviews Report",
+            filenameBase: "svt-reviews-report",
+            sections: [buildReviewsSection(visibleReviews)],
+          })}
+        />
       </section>
 
       {visibleReviews.length ? (

@@ -12,6 +12,7 @@ import { ConciergeModal } from "@/components/concierge-modal";
 import { WhatsAppBot } from "@/components/whatsapp-bot";
 import { Button } from "@/components/ui";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { SITE_EMAIL, SITE_PHONE_PRIMARY, SITE_PHONE_SECONDARY } from "@/lib/site";
 import { useAdminStore } from "@/store/admin-store";
 import { useAuthStore } from "@/store/auth-store";
 import { useCommerceStore } from "@/store/commerce-store";
@@ -34,7 +35,9 @@ export function AnnouncementBar() {
   return (
     <div className="announcement-bar">
       <span>‹ Discover premium comfort | explore our mattress collection</span>
-      <span>☎ +91 98400 12345</span>
+      <span>
+        ☎ {SITE_PHONE_PRIMARY} · {SITE_PHONE_SECONDARY}
+      </span>
     </div>
   );
 }
@@ -308,7 +311,7 @@ export function Footer() {
   const footerForm = useForm<NewsletterForm>({ resolver: zodResolver(newsletterSchema) });
 
   const displayName = hydrated ? storeName : "Sendhur Velan Traders";
-  const displayEmail = hydrated ? supportEmail : "concierge@sendhurvelantraders.com";
+  const displayEmail = hydrated ? supportEmail : SITE_EMAIL;
 
   function onFooterSubscribe(values: NewsletterForm) {
     const added = addSubscriber(values.email);
@@ -373,6 +376,9 @@ export function Footer() {
           <Link href="/account">My Account</Link>
           <Link href="/shipping-returns">100-Night Sleep Trial</Link>
           <Link href="/warranty">10-Year Warranty</Link>
+          <a href={`tel:${SITE_PHONE_PRIMARY.replace(/\s+/g, "")}`}>☎ {SITE_PHONE_PRIMARY}</a>
+          <a href={`tel:${SITE_PHONE_SECONDARY.replace(/\s+/g, "")}`}>☎ {SITE_PHONE_SECONDARY}</a>
+          <a href={`mailto:${displayEmail}`}>{displayEmail}</a>
         </div>
         <div>
           <h3>Private Newsletter</h3>
