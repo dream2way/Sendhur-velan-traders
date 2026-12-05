@@ -2,6 +2,7 @@
 
 import {
   Edit3,
+  FolderMinus,
   FolderPlus,
   LayoutGrid,
   List,
@@ -29,7 +30,7 @@ import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { uploadProductImageToStorage } from "@/lib/firebase/storage";
 import { variantKey } from "@/lib/pricing";
 import { useCommerceStore } from "@/store/commerce-store";
-import { useProductStore } from "@/store/product-store";
+import { DEFAULT_CATALOGS, useProductStore } from "@/store/product-store";
 
 type EditorState = {
   id: string;
@@ -51,15 +52,6 @@ type EditorState = {
   featuresText: string;
   variantPrices: Record<string, VariantOverride>;
 };
-
-const defaultCategories = [
-  "Natural Latex",
-  "Orthopedic",
-  "Memory Foam",
-  "Premium Foam",
-  "Luxury Hybrid",
-  "Pillows & Accessories",
-];
 
 const allSizes = ["Single", "Double", "Queen", "King", "Custom Bespoke", "Standard"];
 const allThicknesses = ['4" Guest', '6" Standard', '8" Royal', '10" Emperor', "Standard"];
@@ -161,8 +153,9 @@ function makeEditor(product?: Product, defaultCategory = "Natural Latex"): Edito
 export function ProductManager() {
   const hydrated = useHydrated();
   const storeProducts = useProductStore((state) => state.products);
-  const customCatalogs = useProductStore((state) => state.customCatalogs);
+  const storeCatalogs = useProductStore((state) => state.catalogs);
   const addCatalog = useProductStore((state) => state.addCatalog);
+  const removeCatalog = useProductStore((state) => state.removeCatalog);
   const saveProduct = useProductStore((state) => state.saveProduct);
   const removeProduct = useProductStore((state) => state.removeProduct);
   const resetProducts = useProductStore((state) => state.resetProducts);
@@ -175,32 +168,35 @@ export function ProductManager() {
   const [viewMode, setViewMode] = useState<"list" | "grid">("list");
   const [newCatalogOpen, setNewCatalogOpen] = useState(false);
   const [newCatalogName, setNewCatalogName] = useState("");
+  const [confirmRemoveCatalog, setConfirmRemoveCatalog] = useState<string | null>(null);
   const [inlineNewCatalog, setInlineNewCatalog] = useState(false);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!editor && !newCatalogOpen) return;
+    if (!editor && !newCatalogOpen && !confirmRemoveCatalog) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setEditor(null);
         setNewCatalogOpen(false);
+        setConfirmRemoveCatalog(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [editor, newCatalogOpen]);
+  }, [confirmRemoveCatalog, editor, newCatalogOpen]);
 
   const allCatalogs = useMemo(() => {
-    const merged = [...defaultCategories];
-    for (const name of [...(hydrated ? customCatalogs : []), ...products.map((p) => p.category)]) {
-      const clean = name.trim();
+    const base = hydrated ? storeCatalogs : DEFAULT_CATALOGS;
+    const merged = [...base];
+    for (const product of products) {
+      const clean = product.category.trim();
       if (clean && !merged.some((existing) => existing.toLowerCase() === clean.toLowerCase())) {
         merged.push(clean);
       }
     }
     return merged;
-  }, [customCatalogs, hydrated, products]);
+  }, [hydrated, products, storeCatalogs]);
 
   const filtered = useMemo(
     () =>
@@ -223,6 +219,31 @@ export function ProductManager() {
     setNewCatalogName("");
     setNewCatalogOpen(false);
     setToast(`Catalog "${clean}" created.`);
+  }
+
+  function requestRemoveCatalog(catalogName: string) {
+    const count = products.filter(
+      (p) => p.category.toLowerCase() === catalogName.toLowerCase(),
+    ).length;
+    if (count === 0) {
+      removeCatalog(catalogName);
+      if (activeCatalog.toLowerCase() === catalogName.toLowerCase()) {
+        setActiveCatalog("All");
+      }
+      setToast(`Catalog "${catalogName}" removed.`);
+      return;
+    }
+    setConfirmRemoveCatalog(catalogName);
+  }
+
+  function confirmDeleteCatalog() {
+    if (!confirmRemoveCatalog) return;
+    removeCatalog(confirmRemoveCatalog);
+    if (activeCatalog.toLowerCase() === confirmRemoveCatalog.toLowerCase()) {
+      setActiveCatalog("All");
+    }
+    setToast(`Catalog "${confirmRemoveCatalog}" removed.`);
+    setConfirmRemoveCatalog(null);
   }
 
   function toggleArrayOption(field: "sizes" | "thicknesses" | "firmness", value: string) {
@@ -429,13 +450,26 @@ export function ProductManager() {
             <FolderPlus size={16} />
             New catalog
           </Button>
+          {activeCatalog !== "All" && (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => requestRemoveCatalog(activeCatalog)}
+            >
+              <FolderMinus size={16} />
+              Remove catalog
+            </Button>
+          )}
           <Button
             type="button"
             onClick={() => {
               setError("");
               setInlineNewCatalog(false);
               setEditor(
-                makeEditor(undefined, activeCatalog === "All" ? allCatalogs[0] : activeCatalog),
+                makeEditor(
+                  undefined,
+                  activeCatalog === "All" ? (allCatalogs[0] ?? "Natural Latex") : activeCatalog,
+                ),
               );
             }}
           >
@@ -642,22 +676,79 @@ export function ProductManager() {
           <Search />
           <h2>No products in {activeCatalog === "All" ? "catalog" : `"${activeCatalog}"`}</h2>
           <p>Create a product inside this catalog or switch to another catalog folder.</p>
-          <div style={{ marginTop: 14 }}>
+          <div className="admin-empty-actions">
             <Button
               type="button"
               onClick={() => {
                 setError("");
                 setInlineNewCatalog(false);
                 setEditor(
-                  makeEditor(undefined, activeCatalog === "All" ? allCatalogs[0] : activeCatalog),
+                  makeEditor(
+                    undefined,
+                    activeCatalog === "All" ? (allCatalogs[0] ?? "Natural Latex") : activeCatalog,
+                  ),
                 );
               }}
             >
               <PackagePlus size={15} /> Add product
               {activeCatalog !== "All" ? ` to ${activeCatalog}` : ""}
             </Button>
+            {activeCatalog !== "All" && (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => requestRemoveCatalog(activeCatalog)}
+              >
+                <FolderMinus size={15} /> Remove catalog
+              </Button>
+            )}
           </div>
         </section>
+      )}
+
+      {confirmRemoveCatalog && (
+        <div
+          className="admin-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Remove catalog"
+          onClick={() => setConfirmRemoveCatalog(null)}
+        >
+          <div className="admin-modal" onClick={(event) => event.stopPropagation()}>
+            <header>
+              <div>
+                <span>Catalog Folder</span>
+                <h2>Remove “{confirmRemoveCatalog}”?</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmRemoveCatalog(null)}
+                aria-label="Close dialog"
+              >
+                <X />
+              </button>
+            </header>
+            <p className="admin-confirm-copy">
+              This catalog contains{" "}
+              <b>
+                {
+                  products.filter(
+                    (p) => p.category.toLowerCase() === confirmRemoveCatalog.toLowerCase(),
+                  ).length
+                }
+              </b>{" "}
+              product(s). Removing it will also remove those products from the catalog.
+            </p>
+            <footer>
+              <Button type="button" variant="ghost" onClick={() => setConfirmRemoveCatalog(null)}>
+                Cancel
+              </Button>
+              <Button type="button" onClick={confirmDeleteCatalog}>
+                Confirm remove
+              </Button>
+            </footer>
+          </div>
+        </div>
       )}
 
       {newCatalogOpen && (

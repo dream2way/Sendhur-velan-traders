@@ -12,13 +12,35 @@ import {
 } from "@/lib/firebase/firestore";
 import { useCommerceStore } from "@/store/commerce-store";
 
+export const DEFAULT_CATALOGS = [
+  "Natural Latex",
+  "Orthopedic",
+  "Memory Foam",
+  "Premium Foam",
+  "Luxury Hybrid",
+  "Pillows & Accessories",
+];
+
+function mergeCatalogNames(existing: string[], additions: string[]): string[] {
+  const result = [...existing];
+  for (const raw of additions) {
+    const clean = raw.trim();
+    if (clean && !result.some((item) => item.toLowerCase() === clean.toLowerCase())) {
+      result.push(clean);
+    }
+  }
+  return result;
+}
+
 type ProductStore = {
   products: Product[];
+  catalogs: string[];
   customCatalogs: string[];
   cloudLoaded: boolean;
   setProducts: (products: Product[]) => void;
   markCloudLoaded: () => void;
   addCatalog: (name: string) => void;
+  removeCatalog: (name: string) => void;
   saveProduct: (product: Product) => void;
   removeProduct: (productId: string) => void;
   adjustStock: (items: Array<{ productId: string; quantity: number }>, direction: -1 | 1) => void;
@@ -29,33 +51,57 @@ export const useProductStore = create<ProductStore>()(
   persist(
     (set, get) => ({
       products: seedProducts,
+      catalogs: DEFAULT_CATALOGS,
       customCatalogs: [],
       cloudLoaded: false,
-      setProducts: (products) => set({ products, cloudLoaded: true }),
+      setProducts: (products) =>
+        set((state) => ({
+          products,
+          catalogs: mergeCatalogNames(
+            state.catalogs.length ? state.catalogs : DEFAULT_CATALOGS,
+            products.map((p) => p.category),
+          ),
+          cloudLoaded: true,
+        })),
       markCloudLoaded: () => set({ cloudLoaded: true }),
       addCatalog: (name) => {
         const clean = name.trim();
         if (!clean) return;
-        set((state) => {
-          const exists = state.customCatalogs.some((c) => c.toLowerCase() === clean.toLowerCase());
-          if (exists) return state;
-          return { customCatalogs: [...state.customCatalogs, clean] };
-        });
+        set((state) => ({
+          catalogs: mergeCatalogNames(state.catalogs, [clean]),
+          customCatalogs: mergeCatalogNames(state.customCatalogs, [clean]),
+        }));
+      },
+      removeCatalog: (name) => {
+        const target = name.trim().toLowerCase();
+        if (!target) return;
+        const removedProducts = get().products.filter(
+          (product) => product.category.toLowerCase() === target,
+        );
+        set((state) => ({
+          catalogs: state.catalogs.filter((c) => c.toLowerCase() !== target),
+          customCatalogs: state.customCatalogs.filter((c) => c.toLowerCase() !== target),
+          products: state.products.filter((product) => product.category.toLowerCase() !== target),
+        }));
+        if (isFirebaseConfigured && removedProducts.length > 0) {
+          for (const product of removedProducts) {
+            void deleteFirestoreProduct(product.id).catch((err) => {
+              console.error(err);
+              useCommerceStore
+                .getState()
+                .setToast("Removed locally, but cloud sync failed. Check admin permissions.");
+            });
+          }
+        }
       },
       saveProduct: (product) => {
-        set((state) => {
-          const catalogExists = state.customCatalogs.some(
-            (c) => c.toLowerCase() === product.category.toLowerCase(),
-          );
-          return {
-            products: state.products.some((item) => item.id === product.id)
-              ? state.products.map((item) => (item.id === product.id ? product : item))
-              : [product, ...state.products],
-            customCatalogs: catalogExists
-              ? state.customCatalogs
-              : [...state.customCatalogs, product.category],
-          };
-        });
+        set((state) => ({
+          products: state.products.some((item) => item.id === product.id)
+            ? state.products.map((item) => (item.id === product.id ? product : item))
+            : [product, ...state.products],
+          catalogs: mergeCatalogNames(state.catalogs, [product.category]),
+          customCatalogs: mergeCatalogNames(state.customCatalogs, [product.category]),
+        }));
         if (isFirebaseConfigured) {
           void upsertFirestoreProduct(product).catch((err) => {
             console.error(err);
@@ -105,7 +151,7 @@ export const useProductStore = create<ProductStore>()(
         }
       },
       resetProducts: () => {
-        set({ products: seedProducts, customCatalogs: [] });
+        set({ products: seedProducts, catalogs: DEFAULT_CATALOGS, customCatalogs: [] });
         if (isFirebaseConfigured) {
           void resetFirestoreProducts(seedProducts).catch(console.error);
         }
@@ -115,6 +161,7 @@ export const useProductStore = create<ProductStore>()(
       name: "svt-products",
       partialize: (state) => ({
         products: state.products,
+        catalogs: state.catalogs,
         customCatalogs: state.customCatalogs,
       }),
       merge: (persistedState, currentState) => {
@@ -123,9 +170,16 @@ export const useProductStore = create<ProductStore>()(
         const customCatalogs = Array.isArray(persisted.customCatalogs)
           ? persisted.customCatalogs
           : [];
+        const catalogs = Array.isArray(persisted.catalogs)
+          ? persisted.catalogs
+          : mergeCatalogNames(DEFAULT_CATALOGS, [
+              ...customCatalogs,
+              ...list.map((p) => p.category),
+            ]);
         return {
           ...currentState,
           ...persisted,
+          catalogs,
           customCatalogs,
           products: list.map((p) => {
             const seed = seedProducts.find((s) => s.id === p.id);

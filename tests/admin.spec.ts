@@ -27,11 +27,13 @@ test.describe("Atelier Control Room", () => {
       await page.getByRole("button", { name: "Details view" }).click();
       await expect(page.locator("table.admin-catalog-table")).toBeVisible();
 
-      // Create a new catalog folder and add a product inside it
+      // Create a new catalog folder, verify it appears, then remove it
       await page.getByRole("button", { name: /New catalog/i }).click();
       await page.getByLabel("Catalog name").fill("Organic Coir");
       await page.getByRole("button", { name: "Create catalog" }).click();
       await expect(page.getByRole("button", { name: /Organic Coir/i })).toBeVisible();
+      await page.locator(".admin-toolbar").getByRole("button", { name: /Remove catalog/i }).click();
+      await expect(page.locator(".admin-catalog-tabs").getByRole("button", { name: /Organic Coir/i })).toHaveCount(0);
 
       await page.getByRole("link", { name: /Settings/i }).click();
       const toggle = page.getByRole("switch", { name: /Toggle Delivery option/i });
