@@ -98,8 +98,8 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     await page.getByLabel("Street address & colony").fill("Adyar Main Road");
     await page.getByLabel("City", { exact: true }).fill("Chennai");
     await page.getByLabel("State", { exact: true }).fill("Tamil Nadu");
-    await page.getByText("Payment on White-Glove Handover").click();
-    await page.getByRole("checkbox", { name: /I agree to the/i }).check();
+    await page.getByText("Pay on Delivery").click();
+    await expect(page.getByRole("checkbox", { name: /I agree to the/i })).toHaveCount(0);
 
     await expect(page.getByText(/Choose preferred delivery date/i)).toHaveCount(0);
     await page.getByRole("button", { name: /Place order/i }).click();
@@ -199,8 +199,8 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     await page.getByLabel("Street address & colony").fill("Gopalapuram");
     await page.getByLabel("City", { exact: true }).fill("Chennai");
     await page.getByLabel("State", { exact: true }).fill("Tamil Nadu");
-    await page.getByText("Payment on White-Glove Handover").click();
-    await page.getByRole("checkbox", { name: /I agree to the/i }).check();
+    await page.getByText("Pay on Delivery").click();
+    await expect(page.getByRole("checkbox", { name: /I agree to the/i })).toHaveCount(0);
 
     await expect(page.getByText(/Choose preferred delivery date/i)).toHaveCount(0);
     await page.getByRole("button", { name: /Place order/i }).click();

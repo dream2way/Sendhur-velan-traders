@@ -46,11 +46,10 @@ const addressSchema = z.object({
   landmark: z.string().optional(),
   city: z.string().min(2, "Enter a city"),
   state: z.string().min(2, "Enter a state"),
-  terms: z.boolean().refine((value) => value, { message: "Please accept the terms of service" }),
 });
 type AddressForm = z.infer<typeof addressSchema>;
 
-const defaultValues: Omit<AddressForm, "terms"> = {
+const defaultValues: AddressForm = {
   fullName: "",
   mobile: "",
   email: "",
@@ -129,9 +128,6 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
   const [couponError, setCouponError] = useState("");
   const [delivery, setDelivery] = useState("white-glove");
   const [payment, setPayment] = useState("upi");
-  const [upiHandle, setUpiHandle] = useState("");
-  const [emiPlan, setEmiPlan] = useState("full");
-  const [netBank, setNetBank] = useState("HDFC Bank");
   const [pinPreview, setPinPreview] = useState("");
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState<AdminOrder | null>(null);
@@ -196,7 +192,7 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
 
   const form = useForm<AddressForm>({
     resolver: zodResolver(addressSchema),
-    defaultValues: { ...defaultValues, terms: false },
+    defaultValues,
   });
 
   function fillFromSavedAddress(addr: SavedAddress) {
@@ -291,13 +287,10 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
         : "Express Doorstep Freight"
       : "Standard Doorstep Delivery";
     const paymentLabels: Record<string, string> = {
-      upi: upiHandle.trim() ? `Instant UPI (${upiHandle.trim()})` : "Instant UPI & Dynamic QR",
-      card:
-        emiPlan === "full"
-          ? "Credit / Debit Card (Full Payment)"
-          : `Credit / Debit Card (${emiPlan}-Month No-Cost EMI)`,
-      netbanking: `Net Banking (${netBank})`,
-      handover: "Payment on White-Glove Handover",
+      upi: "UPI (Google Pay / PhonePe / Paytm)",
+      card: "Credit / Debit Card & No-Cost EMI",
+      netbanking: "Net Banking",
+      handover: "Pay on Delivery",
     };
     const paymentMethodLabel = paymentLabels[payment] ?? payment;
 
@@ -604,31 +597,9 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
                   delivery={delivery}
                   setDelivery={setDelivery}
                 />
-                <PaymentSection
-                  payment={payment}
-                  setPayment={setPayment}
-                  upiHandle={upiHandle}
-                  setUpiHandle={setUpiHandle}
-                  emiPlan={emiPlan}
-                  setEmiPlan={setEmiPlan}
-                  netBank={netBank}
-                  setNetBank={setNetBank}
-                  payable={payable}
-                  pinCheck={pinCheck}
-                />
+                <PaymentSection payment={payment} setPayment={setPayment} pinCheck={pinCheck} />
 
                 <section className="checkout-card place-order">
-                  <label className="terms">
-                    <input type="checkbox" {...form.register("terms")} />{" "}
-                    <span>
-                      I agree to the <Link href="/terms">Terms of Service</Link>,{" "}
-                      <Link href="/warranty">Craftsmanship Warranty</Link>, and the{" "}
-                      <Link href="/shipping-returns">100-Night Sleep Trial Policy</Link>.
-                    </span>
-                  </label>
-                  {form.formState.errors.terms && (
-                    <small className="form-error">{form.formState.errors.terms.message}</small>
-                  )}
                   <Button
                     type="button"
                     className="place-button"
@@ -964,56 +935,33 @@ function AddressSection({
 function PaymentSection({
   payment,
   setPayment,
-  upiHandle,
-  setUpiHandle,
-  emiPlan,
-  setEmiPlan,
-  netBank,
-  setNetBank,
-  payable,
   pinCheck,
 }: {
   payment: string;
   setPayment: (value: string) => void;
-  upiHandle: string;
-  setUpiHandle: (value: string) => void;
-  emiPlan: string;
-  setEmiPlan: (value: string) => void;
-  netBank: string;
-  setNetBank: (value: string) => void;
-  payable: number;
   pinCheck: ReturnType<typeof checkPincodeServiceability> | null;
 }) {
   const methods = [
-    [
-      "upi",
-      "Instant UPI & Dynamic QR",
-      "Supported platforms: Google Pay · PhonePe · Paytm UPI · BHIM",
-      "2% Instant Rebate",
-    ],
+    ["upi", "UPI (Google Pay, PhonePe, Paytm)", "Pay via any UPI app or QR code", "2% Instant Off"],
     [
       "card",
-      "Credit / Debit Card (No-Cost EMI Available)",
-      "Visa · Master · Amex · Rupay",
+      "Credit / Debit Card & EMI",
+      "Visa, Mastercard, RuPay, Amex · No-Cost EMI available",
       "No-Cost EMI",
     ],
-    ["netbanking", "Indian Net Banking", "HDFC, ICICI, SBI, Axis, Kotak", ""],
+    ["netbanking", "Net Banking", "HDFC, ICICI, SBI, Axis, Kotak & more", ""],
     [
       "handover",
-      "Payment on White-Glove Handover",
-      "Pay via UPI or card upon delivery handover (TN & South India PINs)",
+      "Pay on Delivery",
+      "Pay via cash, UPI or card at doorstep (TN & South India PINs)",
       "",
     ],
   ];
 
   return (
     <section className="checkout-card payment-card" id="payment">
-      <h1>▣ Payment Architecture</h1>
-      <p>
-        {isRazorpayConfigured
-          ? "Razorpay checkout active for Instant UPI, Cards, No-Cost EMI & Net Banking."
-          : "Gateway ready — add Razorpay keys to enable live capture (Handover & demo fallback active)."}
-      </p>
+      <h1>Payment Options</h1>
+      <p>100% safe &amp; secure payments — choose how you&apos;d like to pay.</p>
       <div className="method-options">
         {methods.map(([value, title, copy, tag]) => (
           <label className={payment === value ? "selected" : ""} key={value}>
@@ -1027,53 +975,17 @@ function PaymentSection({
         ))}
       </div>
 
-      <div className="payment-subpanel">
-        {payment === "upi" && (
-          <label>
-            Optional UPI ID for payment request (2% rebate automatically deducted)
-            <input
-              value={upiHandle}
-              onChange={(event) => setUpiHandle(event.target.value)}
-              placeholder="e.g. yourname@okicici (or pay via QR)"
-            />
-          </label>
-        )}
-        {payment === "card" && (
-          <label>
-            Select card installment plan
-            <select value={emiPlan} onChange={(event) => setEmiPlan(event.target.value)}>
-              <option value="full">Pay in full — {formatPrice(payable)}</option>
-              <option value="3">
-                3-Month No-Cost EMI — {formatPrice(Math.round(payable / 3))}/mo
-              </option>
-              <option value="6">
-                6-Month No-Cost EMI — {formatPrice(Math.round(payable / 6))}/mo
-              </option>
-            </select>
-          </label>
-        )}
-        {payment === "netbanking" && (
-          <label>
-            Choose bank
-            <select value={netBank} onChange={(event) => setNetBank(event.target.value)}>
-              <option>HDFC Bank</option>
-              <option>ICICI Bank</option>
-              <option>State Bank of India</option>
-              <option>Axis Bank</option>
-              <option>Kotak Mahindra Bank</option>
-            </select>
-          </label>
-        )}
-        {payment === "handover" && (
+      {payment === "handover" && (
+        <div className="payment-subpanel">
           <p className="handover-note">
             {pinCheck
               ? pinCheck.codEligible
-                ? "✓ Your entered PIN code is eligible for Payment on White-Glove Handover."
-                : "✕ Your entered PIN code requires prepaid UPI, Card, or NetBanking."
-              : "Enter a 6-digit South India PIN code above to confirm handover payment eligibility."}
+                ? "✓ Your entered PIN code is eligible for Pay on Delivery."
+                : "✕ Your entered PIN code requires prepaid UPI, Card, or Net Banking."
+              : "Enter a 6-digit South India PIN code above to check Pay on Delivery eligibility."}
           </p>
-        )}
-      </div>
+        </div>
+      )}
 
       <div className="security-row">
         <span>

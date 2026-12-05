@@ -6,6 +6,7 @@ import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { onRequest } from "firebase-functions/v2/https";
 import Razorpay from "razorpay";
 import { sendOrderConfirmationEmail } from "./email";
+import { sendOrderConfirmationWhatsApp } from "./whatsapp";
 import {
   computeServerVariantPrice,
   extractCustomDimensions,
@@ -501,10 +502,15 @@ export const api = onRequest({ cors: true }, async (req, res) => {
           process.env.SMTP_USER?.trim() &&
           process.env.SMTP_PASS?.trim(),
       );
+      const whatsappConfigured = Boolean(
+        process.env.WHATSAPP_PHONE_NUMBER_ID?.trim() &&
+          process.env.WHATSAPP_ACCESS_TOKEN?.trim(),
+      );
       res.status(200).json({
         ok: true,
         razorpayConfigured: Boolean(creds),
         smtpConfigured,
+        whatsappConfigured,
       });
       return;
     }
@@ -624,6 +630,60 @@ export const onOrderCreatedSendEmail = onDocumentCreated("orders/{orderId}", asy
     });
     await snap.ref.set(
       { emailStatus: "failed", emailError: result.error },
+      { merge: true },
+    );
+  }
+});
+
+/**
+ * Automatically sends a WhatsApp order confirmation template whenever a new order document is created.
+ */
+export const onOrderCreatedSendWhatsApp = onDocumentCreated("orders/{orderId}", async (event) => {
+  const snap = event.data;
+  if (!snap) return;
+
+  const data = snap.data() as {
+    id?: string;
+    customer?: string;
+    mobile?: string;
+    total?: number;
+  };
+  const result = await sendOrderConfirmationWhatsApp({
+    id: data.id ?? event.params.orderId,
+    customer: data.customer,
+    mobile: data.mobile,
+    total: Number(data.total ?? 0),
+  });
+
+  if (result.status === "sent") {
+    logger.info("Sent order confirmation WhatsApp", {
+      orderId: event.params.orderId,
+      messageId: result.messageId,
+    });
+    await snap.ref.set(
+      {
+        whatsappStatus: "sent",
+        whatsappMessageId: result.messageId,
+        whatsappSentAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true },
+    );
+  } else if (
+    result.status === "skipped_unconfigured" ||
+    result.status === "skipped_invalid_phone"
+  ) {
+    logger.info("Skipping WhatsApp order confirmation", {
+      orderId: event.params.orderId,
+      reason: result.status,
+    });
+    await snap.ref.set({ whatsappStatus: result.status }, { merge: true });
+  } else {
+    logger.warn("Failed to send order confirmation WhatsApp", {
+      orderId: event.params.orderId,
+      error: result.error,
+    });
+    await snap.ref.set(
+      { whatsappStatus: "failed", whatsappError: result.error },
       { merge: true },
     );
   }

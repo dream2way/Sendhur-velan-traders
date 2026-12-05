@@ -2525,25 +2525,8 @@ h3 {
 .place-order {
   text-align: center;
 }
-.terms {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  color: #564146;
-  font-size: 13px;
-  text-align: left;
-}
-.terms input {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--wine);
-}
-.terms b {
-  color: var(--wine);
-}
 .place-button {
   width: 100%;
-  margin-top: 18px;
   min-height: 50px;
 }
 .place-order > small {
