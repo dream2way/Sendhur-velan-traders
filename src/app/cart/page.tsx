@@ -602,15 +602,6 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
                   delivery={delivery}
                   setDelivery={setDelivery}
                 />
-                <PaymentSection
-                  payment={payment}
-                  setPayment={setPayment}
-                  pinCheck={pinCheck}
-                  payable={payable}
-                  ordersEnabled={settings.ordersEnabled}
-                  isProcessingPayment={isProcessingPayment}
-                  onPay={() => void form.handleSubmit(onPlaceOrder, onInvalidAddress)()}
-                />
               </div>
 
               <aside className="checkout-side">
@@ -631,6 +622,15 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
                   onRemoveCoupon={removeCoupon}
                   couponSaving={couponSaving}
                   payable={payable}
+                />
+                <PaymentSection
+                  payment={payment}
+                  setPayment={setPayment}
+                  pinCheck={pinCheck}
+                  payable={payable}
+                  ordersEnabled={settings.ordersEnabled}
+                  isProcessingPayment={isProcessingPayment}
+                  onPay={() => void form.handleSubmit(onPlaceOrder, onInvalidAddress)()}
                 />
                 <div className="concierge-card pale">
                   <span>♧ Atelier concierge</span>
@@ -943,41 +943,11 @@ function PaymentSection({
   isProcessingPayment: boolean;
   onPay: () => void;
 }) {
-  const methods: Array<{
-    value: string;
-    title: string;
-    copy: string;
-    tag: string;
-    detail: string;
-  }> = [
-    {
-      value: "upi",
-      title: "UPI",
-      copy: "Google Pay, PhonePe, Paytm, BHIM & QR",
-      tag: "2% Instant Off",
-      detail: "Pay instantly using any UPI app or QR scan. 2% UPI rebate is already applied.",
-    },
-    {
-      value: "card",
-      title: "Credit / Debit / ATM Card",
-      copy: "Visa, Mastercard, RuPay, Amex · No-Cost EMI",
-      tag: "No-Cost EMI",
-      detail: "Pay in full or choose No-Cost EMI directly inside the secure checkout popup.",
-    },
-    {
-      value: "netbanking",
-      title: "Net Banking",
-      copy: "HDFC, ICICI, SBI, Axis, Kotak & all major banks",
-      tag: "",
-      detail: "Authorize payment directly through your bank's net banking portal.",
-    },
-    {
-      value: "handover",
-      title: "Cash / Pay on Delivery",
-      copy: "Pay via Cash, UPI or Card at doorstep (TN & South India PINs)",
-      tag: "",
-      detail: "",
-    },
+  const methods: Array<{ value: string; title: string; tag: string }> = [
+    { value: "upi", title: "UPI", tag: "2% Off" },
+    { value: "card", title: "Card", tag: "No-Cost EMI" },
+    { value: "netbanking", title: "Net Banking", tag: "" },
+    { value: "handover", title: "Pay on Delivery", tag: "" },
   ];
 
   const ctaLabel = !ordersEnabled
@@ -991,12 +961,9 @@ function PaymentSection({
   return (
     <section className="checkout-card fk-pay-card" id="payment">
       <div className="fk-pay-header">
-        <div>
-          <h1>Payment Options</h1>
-          <small>Choose a payment method to complete your order</small>
-        </div>
+        <h2>Payment Options</h2>
         <span className="fk-safe-badge">
-          <ShieldCheck size={15} /> 100% Safe
+          <ShieldCheck size={13} /> 100% Safe
         </span>
       </div>
 
@@ -1004,53 +971,43 @@ function PaymentSection({
         {methods.map((method) => {
           const selected = payment === method.value;
           return (
-            <div className={selected ? "fk-pay-item selected" : "fk-pay-item"} key={method.value}>
-              <label className="fk-pay-trigger">
-                <input
-                  type="radio"
-                  name="payment-method"
-                  checked={selected}
-                  onChange={() => setPayment(method.value)}
-                />
-                <span className="fk-pay-meta">
-                  <b>{method.title}</b>
-                  <small>{method.copy}</small>
-                </span>
-                {method.tag && <em className="fk-pay-tag">{method.tag}</em>}
-              </label>
-
-              {selected && (
-                <div className="fk-pay-body">
-                  {method.value === "handover" ? (
-                    <p className="handover-note">
-                      {pinCheck
-                        ? pinCheck.codEligible
-                          ? "✓ Your PIN code is eligible for Pay on Delivery."
-                          : "✕ Entered PIN code requires prepaid UPI, Card, or Net Banking."
-                        : "Enter a 6-digit South India PIN code above to check Pay on Delivery eligibility."}
-                    </p>
-                  ) : (
-                    <p className="fk-pay-detail">{method.detail}</p>
-                  )}
-                  <Button
-                    type="button"
-                    variant="gold"
-                    className="fk-pay-cta"
-                    disabled={!ordersEnabled || isProcessingPayment}
-                    onClick={onPay}
-                  >
-                    {ctaLabel}
-                  </Button>
-                </div>
-              )}
-            </div>
+            <label
+              className={selected ? "fk-pay-option selected" : "fk-pay-option"}
+              key={method.value}
+            >
+              <input
+                type="radio"
+                name="payment-method"
+                checked={selected}
+                onChange={() => setPayment(method.value)}
+              />
+              <b>{method.title}</b>
+              {method.tag && <em className="fk-pay-tag">{method.tag}</em>}
+            </label>
           );
         })}
       </div>
 
-      <div className="fk-pay-footer">
-        <ShieldCheck size={14} /> Safe and Secure Payments. Easy returns. 100% Authentic handcrafted
-        sleep systems.
+      {payment === "handover" && (
+        <p className="handover-note fk-pay-note">
+          {pinCheck
+            ? pinCheck.codEligible
+              ? "✓ PIN eligible for Pay on Delivery."
+              : "✕ This PIN requires UPI, Card, or Net Banking."
+            : "Enter a 6-digit South India PIN above to check eligibility."}
+        </p>
+      )}
+
+      <div className="fk-pay-action">
+        <Button
+          type="button"
+          variant="gold"
+          className="fk-pay-cta"
+          disabled={!ordersEnabled || isProcessingPayment}
+          onClick={onPay}
+        >
+          {ctaLabel}
+        </Button>
       </div>
     </section>
   );
