@@ -492,26 +492,11 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
 
                 <section className="checkout-card selected-items">
                   <div className="card-title">
-                    <span>
-                      {isBuyNowMode
-                        ? "⚡ Direct single-product checkout"
-                        : "▣ Selected sleeping systems"}
-                    </span>
+                    <span>Order Items</span>
                     <mark>
-                      {isBuyNowMode
-                        ? "Buy now · 1 item"
-                        : `${lines.length} curated item${lines.length !== 1 ? "s" : ""}`}
+                      {lines.length} item{lines.length !== 1 ? "s" : ""}
                     </mark>
                   </div>
-                  {isBuyNowMode && cart.length > 0 && (
-                    <div className="buy-now-banner">
-                      <span>
-                        Purchasing this single product directly. Your {cart.length} bag item
-                        {cart.length === 1 ? "" : "s"} will stay saved.
-                      </span>
-                      <Link href="/cart">View full bag ({cart.length})</Link>
-                    </div>
-                  )}
                   {lines.map(({ line, product, variantPricing }) => {
                     const imgSrc = product.images[0] || "/images/mattress-1.jpg";
                     const maxLineQty =
@@ -632,22 +617,6 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
                   isProcessingPayment={isProcessingPayment}
                   onPay={() => void form.handleSubmit(onPlaceOrder, onInvalidAddress)()}
                 />
-                <div className="concierge-card pale">
-                  <span>♧ Atelier concierge</span>
-                  <h3>Unsure about bedframe measurements?</h3>
-                  <p>
-                    Custom sizing or high-value payment modes? Our sleep system advisors are at your
-                    service.
-                  </p>
-                  <a href="tel:+919840012345">☎ +91 98400 12345</a>
-                  <button
-                    type="button"
-                    className="concierge-pale-btn"
-                    onClick={() => openConcierge("Checkout & Custom Bedframe Assistance")}
-                  >
-                    ▣ Message sleep advisor
-                  </button>
-                </div>
               </aside>
             </div>
           )}
@@ -810,10 +779,6 @@ function OrderSummary({
         </span>
         <b>{formatPrice(payable)}</b>
       </div>
-      <ul>
-        <li>◉ Manufacturer warranty registered with Order ID</li>
-        <li>♧ 100-night comfort adjustment support</li>
-      </ul>
     </section>
   );
 }

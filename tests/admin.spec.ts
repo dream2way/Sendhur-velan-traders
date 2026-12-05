@@ -19,6 +19,20 @@ test.describe("Atelier Control Room", () => {
       await expect(page.getByRole("heading", { name: "Everything at a glance." })).toBeVisible();
       await page.getByRole("link", { name: /Products & inventory/i }).click();
       await expect(page.getByRole("button", { name: /Add product/i })).toBeVisible();
+
+      // Switch between Drive-style Details view and Grid view
+      await expect(page.locator("table.admin-catalog-table")).toBeVisible();
+      await page.getByRole("button", { name: "Grid view" }).click();
+      await expect(page.locator(".admin-drive-grid")).toBeVisible();
+      await page.getByRole("button", { name: "Details view" }).click();
+      await expect(page.locator("table.admin-catalog-table")).toBeVisible();
+
+      // Create a new catalog folder and add a product inside it
+      await page.getByRole("button", { name: /New catalog/i }).click();
+      await page.getByLabel("Catalog name").fill("Organic Coir");
+      await page.getByRole("button", { name: "Create catalog" }).click();
+      await expect(page.getByRole("button", { name: /Organic Coir/i })).toBeVisible();
+
       await page.getByRole("link", { name: /Settings/i }).click();
       const toggle = page.getByRole("switch", { name: /Toggle Delivery option/i });
       await expect(toggle).toHaveAttribute("aria-checked", "true");

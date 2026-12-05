@@ -11,7 +11,6 @@ import { z } from "zod";
 import { ConciergeModal } from "@/components/concierge-modal";
 import { WhatsAppBot } from "@/components/whatsapp-bot";
 import { Button } from "@/components/ui";
-import { formatPrice } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useAdminStore } from "@/store/admin-store";
 import { useAuthStore } from "@/store/auth-store";
@@ -32,19 +31,10 @@ const navItems = [
 ] as const;
 
 export function AnnouncementBar() {
-  const hydrated = useHydrated();
-  const threshold = useAdminStore((state) => state.settings.freeDeliveryThreshold);
-  const displayThreshold = hydrated ? threshold : 10000;
-
   return (
     <div className="announcement-bar">
       <span>‹ Discover premium comfort | explore our mattress collection</span>
       <span>☎ +91 98400 12345</span>
-      <span>
-        {displayThreshold === 0
-          ? "Complimentary white-glove delivery across India"
-          : `Complimentary white-glove delivery above ${formatPrice(displayThreshold)}`}
-      </span>
     </div>
   );
 }

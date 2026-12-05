@@ -10,12 +10,15 @@ import {
   resetFirestoreProducts,
   upsertFirestoreProduct,
 } from "@/lib/firebase/firestore";
+import { useCommerceStore } from "@/store/commerce-store";
 
 type ProductStore = {
   products: Product[];
+  customCatalogs: string[];
   cloudLoaded: boolean;
   setProducts: (products: Product[]) => void;
   markCloudLoaded: () => void;
+  addCatalog: (name: string) => void;
   saveProduct: (product: Product) => void;
   removeProduct: (productId: string) => void;
   adjustStock: (items: Array<{ productId: string; quantity: number }>, direction: -1 | 1) => void;
@@ -26,17 +29,40 @@ export const useProductStore = create<ProductStore>()(
   persist(
     (set, get) => ({
       products: seedProducts,
+      customCatalogs: [],
       cloudLoaded: false,
       setProducts: (products) => set({ products, cloudLoaded: true }),
       markCloudLoaded: () => set({ cloudLoaded: true }),
+      addCatalog: (name) => {
+        const clean = name.trim();
+        if (!clean) return;
+        set((state) => {
+          const exists = state.customCatalogs.some((c) => c.toLowerCase() === clean.toLowerCase());
+          if (exists) return state;
+          return { customCatalogs: [...state.customCatalogs, clean] };
+        });
+      },
       saveProduct: (product) => {
-        set((state) => ({
-          products: state.products.some((item) => item.id === product.id)
-            ? state.products.map((item) => (item.id === product.id ? product : item))
-            : [product, ...state.products],
-        }));
+        set((state) => {
+          const catalogExists = state.customCatalogs.some(
+            (c) => c.toLowerCase() === product.category.toLowerCase(),
+          );
+          return {
+            products: state.products.some((item) => item.id === product.id)
+              ? state.products.map((item) => (item.id === product.id ? product : item))
+              : [product, ...state.products],
+            customCatalogs: catalogExists
+              ? state.customCatalogs
+              : [...state.customCatalogs, product.category],
+          };
+        });
         if (isFirebaseConfigured) {
-          void upsertFirestoreProduct(product).catch(console.error);
+          void upsertFirestoreProduct(product).catch((err) => {
+            console.error(err);
+            useCommerceStore
+              .getState()
+              .setToast("Saved locally, but cloud sync failed. Check admin login/permissions.");
+          });
         }
       },
       removeProduct: (productId) => {
@@ -44,7 +70,12 @@ export const useProductStore = create<ProductStore>()(
           products: state.products.filter((product) => product.id !== productId),
         }));
         if (isFirebaseConfigured) {
-          void deleteFirestoreProduct(productId).catch(console.error);
+          void deleteFirestoreProduct(productId).catch((err) => {
+            console.error(err);
+            useCommerceStore
+              .getState()
+              .setToast("Removed locally, but cloud sync failed. Check admin permissions.");
+          });
         }
       },
       adjustStock: (items, direction) => {
@@ -74,7 +105,7 @@ export const useProductStore = create<ProductStore>()(
         }
       },
       resetProducts: () => {
-        set({ products: seedProducts });
+        set({ products: seedProducts, customCatalogs: [] });
         if (isFirebaseConfigured) {
           void resetFirestoreProducts(seedProducts).catch(console.error);
         }
@@ -82,13 +113,20 @@ export const useProductStore = create<ProductStore>()(
     }),
     {
       name: "svt-products",
-      partialize: (state) => ({ products: state.products }),
+      partialize: (state) => ({
+        products: state.products,
+        customCatalogs: state.customCatalogs,
+      }),
       merge: (persistedState, currentState) => {
         const persisted = (persistedState as Partial<ProductStore> | undefined) ?? {};
         const list = Array.isArray(persisted.products) ? persisted.products : currentState.products;
+        const customCatalogs = Array.isArray(persisted.customCatalogs)
+          ? persisted.customCatalogs
+          : [];
         return {
           ...currentState,
           ...persisted,
+          customCatalogs,
           products: list.map((p) => {
             const seed = seedProducts.find((s) => s.id === p.id);
             return {

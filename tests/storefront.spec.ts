@@ -180,13 +180,15 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     await page.locator(".purchase-actions").getByRole("button", { name: /Buy now/i }).click();
     await expect(page).toHaveURL(/\/cart\?mode=buy-now/);
 
-    // Only the Buy now product should appear in checkout, while the bag item stays saved
-    await expect(page.getByText(/Direct single-product checkout/i)).toBeVisible();
+    // Only the Buy now product should appear in checkout, while removed callouts stay hidden
     await expect(page.getByRole("heading", { name: "Natural Latex Mattress" })).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "Contour Latex Cervical Pillow" }),
     ).toHaveCount(0);
-    await expect(page.getByRole("link", { name: /View full bag \(1\)/i })).toBeVisible();
+    await expect(page.getByText(/Direct single-product checkout/i)).toHaveCount(0);
+    await expect(page.getByText(/Atelier concierge/i)).toHaveCount(0);
+    await expect(page.getByText(/Manufacturer warranty registered with Order ID/i)).toHaveCount(0);
+    await expect(page.getByText(/Complimentary white-glove delivery above/i)).toHaveCount(0);
 
     // Complete Buy now order and confirm regular bag still keeps the pillow
     await page.getByLabel("Full name").fill("Ananya Krishnan");

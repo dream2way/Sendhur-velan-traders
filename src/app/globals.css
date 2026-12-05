@@ -3606,6 +3606,183 @@ h3 {
   color: var(--text);
   font-size: 12px;
 }
+.admin-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.admin-view-toggle {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+  background: white;
+}
+.admin-view-toggle button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 0;
+  color: var(--muted);
+  background: white;
+}
+.admin-view-toggle button + button {
+  border-left: 1px solid var(--line);
+}
+.admin-view-toggle button.selected {
+  color: white;
+  background: var(--wine);
+}
+.admin-catalog-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.admin-catalog-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 7px 13px;
+  color: var(--wine);
+  background: white;
+  font-size: 11px;
+  font-weight: 700;
+}
+.admin-catalog-tabs button span {
+  border-radius: 10px;
+  padding: 1px 6px;
+  color: var(--muted);
+  background: var(--blush);
+  font-size: 10px;
+}
+.admin-catalog-tabs button.selected {
+  border-color: var(--wine);
+  color: white;
+  background: var(--wine);
+}
+.admin-catalog-tabs button.selected span {
+  color: var(--wine-dark);
+  background: var(--gold);
+}
+.admin-catalog-list-panel {
+  padding: 14px 16px;
+}
+.admin-list-product {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.admin-list-thumb {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--blush);
+}
+.admin-list-thumb img {
+  object-fit: cover;
+}
+.admin-catalog-pill {
+  display: inline-block;
+  border-radius: 4px;
+  padding: 3px 8px;
+  color: var(--wine);
+  background: var(--blush);
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.admin-list-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+.admin-inline-button.danger {
+  color: #972134;
+}
+.admin-drive-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.admin-drive-card {
+  display: grid;
+  border: 1px solid #eadbd9;
+  border-radius: 6px;
+  overflow: hidden;
+  background: white;
+}
+.admin-drive-thumb {
+  position: relative;
+  aspect-ratio: 1.35;
+  background: var(--blush);
+}
+.admin-drive-thumb img {
+  object-fit: cover;
+}
+.admin-drive-body {
+  padding: 10px 12px;
+}
+.admin-drive-body h2 {
+  overflow: hidden;
+  margin: 0 0 3px;
+  color: var(--wine);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-drive-body p {
+  margin: 0;
+  color: var(--wine);
+  font-family: var(--font-display);
+  font-size: 15px;
+}
+.admin-drive-card footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid #efe0de;
+}
+.admin-drive-card footer button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 0;
+  padding: 8px;
+  color: var(--wine);
+  background: white;
+  font-size: 10px;
+  font-weight: 800;
+}
+.admin-drive-card footer button + button {
+  border-left: 1px solid #efe0de;
+  color: #972134;
+}
+.admin-catalog-select-row {
+  display: flex;
+  gap: 6px;
+}
+.admin-catalog-select-row > select,
+.admin-catalog-select-row > input {
+  flex: 1;
+  min-width: 0;
+}
+.admin-inline-catalog-btn {
+  flex-shrink: 0;
+  border: 1px solid var(--wine);
+  border-radius: 4px;
+  padding: 0 11px;
+  color: var(--wine);
+  background: var(--blush);
+  font-size: 11px;
+  font-weight: 800;
+}
 .admin-product-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -4045,7 +4222,8 @@ h3 {
   .admin-app {
     grid-template-columns: 224px minmax(0, 1fr);
   }
-  .admin-product-grid {
+  .admin-product-grid,
+  .admin-drive-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .admin-customer-grid {
@@ -4102,7 +4280,8 @@ h3 {
   .admin-stats {
     grid-template-columns: repeat(2, 1fr);
   }
-  .admin-product-grid {
+  .admin-product-grid,
+  .admin-drive-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .admin-settings {
@@ -4135,7 +4314,8 @@ h3 {
   .admin-review-grid {
     grid-template-columns: 1fr;
   }
-  .admin-product-grid {
+  .admin-product-grid,
+  .admin-drive-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }

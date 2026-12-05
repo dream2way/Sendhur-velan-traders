@@ -157,8 +157,25 @@ function CatalogContent() {
   const openConcierge = useCommerceStore((state) => state.openConcierge);
   const wishlist = useCommerceStore((state) => state.wishlist);
   const storeProducts = useProductStore((state) => state.products);
+  const customCatalogs = useProductStore((state) => state.customCatalogs);
 
   const products = hydrated ? storeProducts : seedProducts;
+  const extraCategories = useMemo(() => {
+    const base = new Set(groups[0].options.map(([value]) => value.toLowerCase()));
+    const extras: string[] = [];
+    const candidates = [
+      ...(hydrated ? customCatalogs : []),
+      ...products.map((product) => product.category),
+    ];
+    for (const cat of candidates) {
+      const clean = cat.trim();
+      if (clean && !base.has(clean.toLowerCase())) {
+        base.add(clean.toLowerCase());
+        extras.push(clean);
+      }
+    }
+    return extras;
+  }, [customCatalogs, hydrated, products]);
   const activeWishlist = useMemo(() => (hydrated ? wishlist : []), [hydrated, wishlist]);
 
   const urlKey = `${categoryParam}|${searchParam}|${showWishlist}`;
@@ -345,6 +362,7 @@ function CatalogContent() {
             reset={reset}
             onApply={() => setToast("Filters applied to the collection.")}
             onConcierge={() => openConcierge("Mattress & Firmness Consultation")}
+            extraCategories={extraCategories}
             className="desktop-filters"
           />
           {drawer && (
@@ -374,6 +392,7 @@ function CatalogContent() {
                     setDrawer(false);
                     openConcierge("Mattress & Firmness Consultation");
                   }}
+                  extraCategories={extraCategories}
                 />
               </aside>
             </div>
@@ -548,6 +567,7 @@ function FilterPanel({
   reset,
   onApply,
   onConcierge,
+  extraCategories = [],
   className = "",
 }: {
   filters: Filters;
@@ -555,8 +575,21 @@ function FilterPanel({
   reset: () => void;
   onApply: () => void;
   onConcierge: () => void;
+  extraCategories?: string[];
   className?: string;
 }) {
+  const dynamicGroups = groups.map((group) =>
+    group.key === "architecture" && extraCategories.length
+      ? {
+          ...group,
+          options: [
+            ...group.options,
+            ...extraCategories.map((cat): [string, string] => [cat, cat]),
+          ],
+        }
+      : group,
+  );
+
   return (
     <aside className={`filters ${className}`}>
       <div className="filter-head">
@@ -567,7 +600,7 @@ function FilterPanel({
           <RotateCcw size={13} /> Reset all
         </button>
       </div>
-      {groups.map((group) => (
+      {dynamicGroups.map((group) => (
         <fieldset key={group.key}>
           <legend>{group.label}</legend>
           {group.options.map(([value, label]) => (

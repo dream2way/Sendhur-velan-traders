@@ -1,6 +1,17 @@
 "use client";
 
-import { Edit3, PackagePlus, RotateCcw, Search, Trash2, Upload, X } from "lucide-react";
+import {
+  Edit3,
+  FolderPlus,
+  LayoutGrid,
+  List,
+  PackagePlus,
+  RotateCcw,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
 import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui";
@@ -41,7 +52,7 @@ type EditorState = {
   variantPrices: Record<string, VariantOverride>;
 };
 
-const categories = [
+const defaultCategories = [
   "Natural Latex",
   "Orthopedic",
   "Memory Foam",
@@ -102,7 +113,7 @@ function resizeImageToDataUrl(file: File): Promise<string> {
   });
 }
 
-function makeEditor(product?: Product): EditorState {
+function makeEditor(product?: Product, defaultCategory = "Natural Latex"): EditorState {
   if (product) {
     return {
       id: product.id,
@@ -129,7 +140,7 @@ function makeEditor(product?: Product): EditorState {
     id: "",
     name: "",
     slug: "",
-    category: "Natural Latex",
+    category: defaultCategory,
     badge: "NEW ARRIVAL",
     description: "",
     price: 15999,
@@ -137,7 +148,7 @@ function makeEditor(product?: Product): EditorState {
     stock: "In stock",
     stockCount: 12,
     warranty: "10-Year Warranty",
-    architecture: "Natural Latex",
+    architecture: defaultCategory,
     images: ["/images/mattress-12.jpg"],
     sizes: ["Single", "Double", "Queen", "King"],
     thicknesses: ['6" Standard', '8" Royal'],
@@ -150,6 +161,8 @@ function makeEditor(product?: Product): EditorState {
 export function ProductManager() {
   const hydrated = useHydrated();
   const storeProducts = useProductStore((state) => state.products);
+  const customCatalogs = useProductStore((state) => state.customCatalogs);
+  const addCatalog = useProductStore((state) => state.addCatalog);
   const saveProduct = useProductStore((state) => state.saveProduct);
   const removeProduct = useProductStore((state) => state.removeProduct);
   const resetProducts = useProductStore((state) => state.resetProducts);
@@ -158,27 +171,59 @@ export function ProductManager() {
   const products = hydrated ? storeProducts : seedProducts;
 
   const [search, setSearch] = useState("");
+  const [activeCatalog, setActiveCatalog] = useState<string>("All");
+  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+  const [newCatalogOpen, setNewCatalogOpen] = useState(false);
+  const [newCatalogName, setNewCatalogName] = useState("");
+  const [inlineNewCatalog, setInlineNewCatalog] = useState(false);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!editor) return;
+    if (!editor && !newCatalogOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setEditor(null);
+      if (event.key === "Escape") {
+        setEditor(null);
+        setNewCatalogOpen(false);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [editor]);
+  }, [editor, newCatalogOpen]);
+
+  const allCatalogs = useMemo(() => {
+    const merged = [...defaultCategories];
+    for (const name of [...(hydrated ? customCatalogs : []), ...products.map((p) => p.category)]) {
+      const clean = name.trim();
+      if (clean && !merged.some((existing) => existing.toLowerCase() === clean.toLowerCase())) {
+        merged.push(clean);
+      }
+    }
+    return merged;
+  }, [customCatalogs, hydrated, products]);
 
   const filtered = useMemo(
     () =>
-      products.filter((product) =>
-        `${product.name} ${product.category} ${product.architecture}`
+      products.filter((product) => {
+        const matchesCatalog = activeCatalog === "All" || product.category === activeCatalog;
+        const matchesSearch = `${product.name} ${product.category} ${product.architecture}`
           .toLowerCase()
-          .includes(search.toLowerCase()),
-      ),
-    [products, search],
+          .includes(search.toLowerCase());
+        return matchesCatalog && matchesSearch;
+      }),
+    [activeCatalog, products, search],
   );
+
+  function handleCreateCatalog(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const clean = newCatalogName.trim();
+    if (!clean) return;
+    addCatalog(clean);
+    setActiveCatalog(clean);
+    setNewCatalogName("");
+    setNewCatalogOpen(false);
+    setToast(`Catalog "${clean}" created.`);
+  }
 
   function toggleArrayOption(field: "sizes" | "thicknesses" | "firmness", value: string) {
     if (!editor) return;
@@ -236,12 +281,17 @@ export function ProductManager() {
   function save() {
     if (!editor) return;
     const name = editor.name.trim();
+    const category = editor.category.trim();
     const price = Math.round(Number(editor.price));
     const originalPrice = Math.round(Number(editor.originalPrice));
     const stockCount = Math.max(0, Math.round(Number(editor.stockCount)));
 
     if (!name) {
       setError("Product name is required.");
+      return;
+    }
+    if (!category) {
+      setError("Catalog / collection name is required.");
       return;
     }
     if (
@@ -288,7 +338,7 @@ export function ProductManager() {
       editor.stock === "In stock" && stockCount === 0 ? "Out of stock" : editor.stock;
 
     const existing = products.find((product) => product.id === editor.id);
-    const profile = getCategoryProfile(editor.category);
+    const profile = getCategoryProfile(category);
     const parsedFeatures = editor.featuresText
       .split(",")
       .map((s) => s.trim())
@@ -299,7 +349,7 @@ export function ProductManager() {
       id: existing ? existing.id : `product-${Date.now()}`,
       slug,
       name,
-      category: editor.category,
+      category,
       badge: editor.badge.trim() || "NEW ARRIVAL",
       description: editor.description.trim() || "Handcrafted luxury sleep system.",
       price,
@@ -307,7 +357,7 @@ export function ProductManager() {
       rating: existing?.rating ?? 4.8,
       reviewCount: existing?.reviewCount ?? 0,
       warranty: editor.warranty.trim() || "10-Year Warranty",
-      architecture: editor.architecture.trim() || editor.category,
+      architecture: editor.architecture.trim() || category,
       firmness: editor.firmness,
       thicknesses: editor.thicknesses,
       sizes: editor.sizes,
@@ -355,12 +405,13 @@ export function ProductManager() {
             aria-label="Search product catalog"
           />
         </div>
-        <div>
+        <div className="admin-toolbar-actions">
           <Button
             type="button"
             variant="ghost"
             onClick={() => {
               resetProducts();
+              setActiveCatalog("All");
               setToast("Catalog reset to the original 12-product collection.");
             }}
           >
@@ -369,85 +420,292 @@ export function ProductManager() {
           </Button>
           <Button
             type="button"
+            variant="gold"
+            onClick={() => {
+              setNewCatalogName("");
+              setNewCatalogOpen(true);
+            }}
+          >
+            <FolderPlus size={16} />
+            New catalog
+          </Button>
+          <Button
+            type="button"
             onClick={() => {
               setError("");
-              setEditor(makeEditor());
+              setInlineNewCatalog(false);
+              setEditor(
+                makeEditor(undefined, activeCatalog === "All" ? allCatalogs[0] : activeCatalog),
+              );
             }}
           >
             <PackagePlus size={16} />
             Add product
           </Button>
+          <div className="admin-view-toggle" role="group" aria-label="Catalog layout view">
+            <button
+              type="button"
+              className={viewMode === "list" ? "selected" : ""}
+              aria-label="Details view"
+              aria-pressed={viewMode === "list"}
+              title="Details view (List layout)"
+              onClick={() => setViewMode("list")}
+            >
+              <List size={16} />
+            </button>
+            <button
+              type="button"
+              className={viewMode === "grid" ? "selected" : ""}
+              aria-label="Grid view"
+              aria-pressed={viewMode === "grid"}
+              title="Hide details (Grid layout)"
+              onClick={() => setViewMode("grid")}
+            >
+              <LayoutGrid size={16} />
+            </button>
+          </div>
         </div>
       </section>
 
-      <section className="admin-product-grid">
-        {filtered.map((product) => {
-          const img = product.images[0] || "/images/mattress-1.jpg";
+      <nav className="admin-catalog-tabs" aria-label="Catalog folders">
+        <button
+          type="button"
+          className={activeCatalog === "All" ? "selected" : ""}
+          onClick={() => setActiveCatalog("All")}
+        >
+          All Catalogs <span>{products.length}</span>
+        </button>
+        {allCatalogs.map((cat) => {
+          const count = products.filter((p) => p.category === cat).length;
           return (
-            <article className="admin-product-card" key={product.id}>
-              <div>
-                <Image
-                  src={img}
-                  alt={product.name}
-                  fill
-                  unoptimized={img.startsWith("data:image/")}
-                  sizes="150px"
-                />
-              </div>
-              <section>
-                <span>{product.category}</span>
-                <h2>{product.name}</h2>
-                <p>
-                  {formatPrice(product.price)} <s>{formatPrice(product.originalPrice)}</s>
-                </p>
-                <small
-                  className={
-                    product.stock === "In stock"
-                      ? "in-stock"
-                      : product.stock === "Out of stock"
-                        ? "status-cancelled"
-                        : "made-order"
-                  }
-                >
-                  {product.stock}
-                  {product.stockCount !== undefined ? ` · ${product.stockCount} qty` : ""}
-                </small>
-              </section>
-              <footer>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError("");
-                    setEditor(makeEditor(product));
-                  }}
-                  aria-label={`Edit ${product.name}`}
-                >
-                  <Edit3 size={15} />
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    removeProduct(product.id);
-                    setToast("Product removed from catalog.");
-                  }}
-                  aria-label={`Remove ${product.name}`}
-                >
-                  <Trash2 size={15} />
-                  Remove
-                </button>
-              </footer>
-            </article>
+            <button
+              type="button"
+              key={cat}
+              className={activeCatalog === cat ? "selected" : ""}
+              onClick={() => setActiveCatalog(cat)}
+            >
+              {cat} <span>{count}</span>
+            </button>
           );
         })}
-      </section>
+      </nav>
+
+      {viewMode === "list" ? (
+        <section className="admin-panel admin-catalog-list-panel">
+          <div className="admin-table-wrap">
+            <table className="admin-table admin-catalog-table">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Catalog</th>
+                  <th>Price</th>
+                  <th>Stock</th>
+                  <th>Variants</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((product) => {
+                  const img = product.images[0] || "/images/mattress-1.jpg";
+                  return (
+                    <tr key={product.id}>
+                      <td>
+                        <div className="admin-list-product">
+                          <div className="admin-list-thumb">
+                            <Image
+                              src={img}
+                              alt={product.name}
+                              fill
+                              unoptimized={img.startsWith("data:image/")}
+                              sizes="44px"
+                            />
+                          </div>
+                          <div>
+                            <b>{product.name}</b>
+                            <small>/{product.slug}</small>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <span className="admin-catalog-pill">{product.category}</span>
+                      </td>
+                      <td>
+                        <b>{formatPrice(product.price)}</b>
+                        <small>
+                          <s>{formatPrice(product.originalPrice)}</s> · {product.discountPercentage}
+                          % off
+                        </small>
+                      </td>
+                      <td>
+                        <span
+                          className={`status ${
+                            product.stock === "In stock"
+                              ? "status-delivered"
+                              : product.stock === "Out of stock"
+                                ? "status-cancelled"
+                                : "status-in-production"
+                          }`}
+                        >
+                          {product.stock}
+                          {product.stockCount !== undefined ? ` (${product.stockCount})` : ""}
+                        </span>
+                      </td>
+                      <td>
+                        <small>
+                          {product.sizes.join(", ")} · {product.thicknesses.join(", ")}
+                        </small>
+                      </td>
+                      <td>
+                        <div className="admin-list-actions">
+                          <button
+                            type="button"
+                            className="admin-inline-button"
+                            onClick={() => {
+                              setError("");
+                              setInlineNewCatalog(false);
+                              setEditor(makeEditor(product));
+                            }}
+                            aria-label={`Edit ${product.name}`}
+                          >
+                            <Edit3 size={14} /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-inline-button danger"
+                            onClick={() => {
+                              removeProduct(product.id);
+                              setToast("Product removed from catalog.");
+                            }}
+                            aria-label={`Remove ${product.name}`}
+                          >
+                            <Trash2 size={14} /> Remove
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : (
+        <section className="admin-drive-grid">
+          {filtered.map((product) => {
+            const img = product.images[0] || "/images/mattress-1.jpg";
+            return (
+              <article className="admin-drive-card" key={product.id}>
+                <div className="admin-drive-thumb">
+                  <Image
+                    src={img}
+                    alt={product.name}
+                    fill
+                    unoptimized={img.startsWith("data:image/")}
+                    sizes="180px"
+                  />
+                </div>
+                <div className="admin-drive-body">
+                  <h2>{product.name}</h2>
+                  <p>{formatPrice(product.price)}</p>
+                </div>
+                <footer>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError("");
+                      setInlineNewCatalog(false);
+                      setEditor(makeEditor(product));
+                    }}
+                    aria-label={`Edit ${product.name}`}
+                  >
+                    <Edit3 size={14} /> Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      removeProduct(product.id);
+                      setToast("Product removed from catalog.");
+                    }}
+                    aria-label={`Remove ${product.name}`}
+                  >
+                    <Trash2 size={14} /> Remove
+                  </button>
+                </footer>
+              </article>
+            );
+          })}
+        </section>
+      )}
 
       {!filtered.length && (
         <section className="admin-empty">
           <Search />
-          <h2>No products found</h2>
-          <p>Try a broader collection search or create a new product.</p>
+          <h2>No products in {activeCatalog === "All" ? "catalog" : `"${activeCatalog}"`}</h2>
+          <p>Create a product inside this catalog or switch to another catalog folder.</p>
+          <div style={{ marginTop: 14 }}>
+            <Button
+              type="button"
+              onClick={() => {
+                setError("");
+                setInlineNewCatalog(false);
+                setEditor(
+                  makeEditor(undefined, activeCatalog === "All" ? allCatalogs[0] : activeCatalog),
+                );
+              }}
+            >
+              <PackagePlus size={15} /> Add product
+              {activeCatalog !== "All" ? ` to ${activeCatalog}` : ""}
+            </Button>
+          </div>
         </section>
+      )}
+
+      {newCatalogOpen && (
+        <div
+          className="admin-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="New catalog"
+          onClick={() => setNewCatalogOpen(false)}
+        >
+          <form
+            className="admin-modal"
+            onClick={(event) => event.stopPropagation()}
+            onSubmit={handleCreateCatalog}
+          >
+            <header>
+              <div>
+                <span>Catalog Folder</span>
+                <h2>Create new catalog</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNewCatalogOpen(false)}
+                aria-label="Close dialog"
+              >
+                <X />
+              </button>
+            </header>
+            <div className="admin-form-grid">
+              <label className="full">
+                Catalog name
+                <input
+                  autoFocus
+                  value={newCatalogName}
+                  onChange={(event) => setNewCatalogName(event.target.value)}
+                  placeholder="e.g. Organic Coir, Kids Collection, Hotel Suite"
+                  required
+                />
+              </label>
+            </div>
+            <footer>
+              <Button type="button" variant="ghost" onClick={() => setNewCatalogOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">Create catalog</Button>
+            </footer>
+          </form>
+        </div>
       )}
 
       {editor && (
@@ -493,21 +751,55 @@ export function ProductManager() {
                 />
               </label>
               <label>
-                Collection
-                <select
-                  value={editor.category}
-                  onChange={(event) =>
-                    setEditor({
-                      ...editor,
-                      category: event.target.value,
-                      architecture: event.target.value,
-                    })
-                  }
-                >
-                  {categories.map((category) => (
-                    <option key={category}>{category}</option>
-                  ))}
-                </select>
+                Catalog / Collection
+                <div className="admin-catalog-select-row">
+                  {inlineNewCatalog ? (
+                    <input
+                      value={editor.category}
+                      placeholder="Enter new catalog name"
+                      onChange={(event) =>
+                        setEditor({
+                          ...editor,
+                          category: event.target.value,
+                          architecture: event.target.value,
+                        })
+                      }
+                    />
+                  ) : (
+                    <select
+                      value={editor.category}
+                      onChange={(event) =>
+                        setEditor({
+                          ...editor,
+                          category: event.target.value,
+                          architecture: event.target.value,
+                        })
+                      }
+                    >
+                      {allCatalogs.map((category) => (
+                        <option key={category}>{category}</option>
+                      ))}
+                    </select>
+                  )}
+                  <button
+                    type="button"
+                    className="admin-inline-catalog-btn"
+                    onClick={() => {
+                      if (!inlineNewCatalog) {
+                        setEditor({ ...editor, category: "", architecture: "" });
+                      } else if (!editor.category.trim()) {
+                        setEditor({
+                          ...editor,
+                          category: allCatalogs[0] ?? "Natural Latex",
+                          architecture: allCatalogs[0] ?? "Natural Latex",
+                        });
+                      }
+                      setInlineNewCatalog((v) => !v);
+                    }}
+                  >
+                    {inlineNewCatalog ? "Existing" : "+ New"}
+                  </button>
+                </div>
               </label>
               <label>
                 Badge
