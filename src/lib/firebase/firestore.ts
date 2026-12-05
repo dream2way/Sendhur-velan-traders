@@ -120,6 +120,8 @@ export function subscribeStoreSettings(onData: (settings: StoreSettings) => void
         typeof data.freeDeliveryThreshold === "number" ? data.freeDeliveryThreshold : 10000,
       ordersEnabled: data.ordersEnabled !== false,
       deliverySetupEnabled: data.deliverySetupEnabled !== false,
+      hiddenCatalogs: Array.isArray(data.hiddenCatalogs) ? data.hiddenCatalogs : [],
+      customCatalogs: Array.isArray(data.customCatalogs) ? data.customCatalogs : [],
     });
   });
 }

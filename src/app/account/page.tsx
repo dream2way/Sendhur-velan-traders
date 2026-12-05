@@ -111,6 +111,7 @@ export default function AccountPage() {
           .filter((l) => l.unitPrice > 0)
           .map((l) => ({ productId: l.productId, quantity: l.quantity })),
         1,
+        { syncRemote: false },
       );
     }
     setToast(`Order ${order.id} cancelled and stock restored.`);

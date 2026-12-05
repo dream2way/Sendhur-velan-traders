@@ -348,6 +348,7 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
               adjustStock(
                 lines.map(({ line }) => ({ productId: line.productId, quantity: line.quantity })),
                 -1,
+                { syncRemote: false },
               );
               if (isBuyNowMode) {
                 clearBuyNow();

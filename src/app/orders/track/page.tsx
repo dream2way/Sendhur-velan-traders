@@ -136,6 +136,7 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
           .filter((l) => l.unitPrice > 0)
           .map((l) => ({ productId: l.productId, quantity: l.quantity })),
         1,
+        { syncRemote: false },
       );
     }
     setToast(`Order ${matchedOrder.id} cancelled and stock restored.`);

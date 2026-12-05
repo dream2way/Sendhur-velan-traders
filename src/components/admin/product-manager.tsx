@@ -167,6 +167,7 @@ export function ProductManager() {
   const removeProduct = useProductStore((state) => state.removeProduct);
   const resetProducts = useProductStore((state) => state.resetProducts);
   const settings = useAdminStore((state) => state.settings);
+  const saveSettings = useAdminStore((state) => state.saveSettings);
   const toggleCatalogVisibility = useAdminStore((state) => state.toggleCatalogVisibility);
   const setToast = useCommerceStore((state) => state.setToast);
 
@@ -225,11 +226,26 @@ export function ProductManager() {
     [activeCatalog, products, search],
   );
 
+  function syncCatalogSettings(removedCatalog?: string) {
+    const nextCustomCatalogs = useProductStore.getState().customCatalogs;
+    const nextHiddenCatalogs = removedCatalog
+      ? (settings.hiddenCatalogs ?? []).filter(
+          (c) => c.toLowerCase() !== removedCatalog.trim().toLowerCase(),
+        )
+      : (settings.hiddenCatalogs ?? []);
+    saveSettings({
+      ...settings,
+      customCatalogs: nextCustomCatalogs,
+      hiddenCatalogs: nextHiddenCatalogs,
+    });
+  }
+
   function handleCreateCatalog(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const clean = newCatalogName.trim();
     if (!clean) return;
     addCatalog(clean);
+    syncCatalogSettings();
     setActiveCatalog(clean);
     setNewCatalogName("");
     setNewCatalogOpen(false);
@@ -242,6 +258,7 @@ export function ProductManager() {
     ).length;
     if (count === 0) {
       removeCatalog(catalogName);
+      syncCatalogSettings(catalogName);
       if (activeCatalog.toLowerCase() === catalogName.toLowerCase()) {
         setActiveCatalog("All");
       }
@@ -253,11 +270,13 @@ export function ProductManager() {
 
   function confirmDeleteCatalog() {
     if (!confirmRemoveCatalog) return;
-    removeCatalog(confirmRemoveCatalog);
-    if (activeCatalog.toLowerCase() === confirmRemoveCatalog.toLowerCase()) {
+    const removed = confirmRemoveCatalog;
+    removeCatalog(removed);
+    syncCatalogSettings(removed);
+    if (activeCatalog.toLowerCase() === removed.toLowerCase()) {
       setActiveCatalog("All");
     }
-    setToast(`Catalog "${confirmRemoveCatalog}" removed.`);
+    setToast(`Catalog "${removed}" removed.`);
     setConfirmRemoveCatalog(null);
   }
 
@@ -420,6 +439,7 @@ export function ProductManager() {
     };
 
     saveProduct(item);
+    syncCatalogSettings();
     setToast(existing ? "Product changes saved to the storefront." : "Product added to catalog.");
     setEditor(null);
   }
@@ -448,6 +468,7 @@ export function ProductManager() {
             variant="ghost"
             onClick={() => {
               resetProducts();
+              saveSettings({ ...settings, customCatalogs: [], hiddenCatalogs: [] });
               setActiveCatalog("All");
               setToast("Catalog reset to the original 12-product collection.");
             }}

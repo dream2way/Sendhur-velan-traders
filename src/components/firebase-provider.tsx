@@ -27,6 +27,7 @@ export function FirebaseProvider() {
   const user = useAuthStore((state) => state.user);
   const setSessionUser = useAuthStore((state) => state.setSessionUser);
   const setProducts = useProductStore((state) => state.setProducts);
+  const setCustomCatalogsFromCloud = useProductStore((state) => state.setCustomCatalogsFromCloud);
   const markCloudLoaded = useProductStore((state) => state.markCloudLoaded);
 
   const setOrders = useAdminStore((state) => state.setOrders);
@@ -37,6 +38,7 @@ export function FirebaseProvider() {
   const setReturns = useAdminStore((state) => state.setReturns);
   const setSubscribers = useAdminStore((state) => state.setSubscribers);
   const setSettings = useAdminStore((state) => state.setSettings);
+  const cloudCustomCatalogs = useAdminStore((state) => state.settings.customCatalogs);
 
   const cart = useCommerceStore((state) => state.cart);
   const wishlist = useCommerceStore((state) => state.wishlist);
@@ -62,6 +64,11 @@ export function FirebaseProvider() {
       unsubSettings();
     };
   }, [setSessionUser, setProducts, markCloudLoaded, setCoupons, setSettings]);
+
+  useEffect(() => {
+    if (!isFirebaseConfigured || !cloudCustomCatalogs) return;
+    setCustomCatalogsFromCloud(cloudCustomCatalogs);
+  }, [cloudCustomCatalogs, setCustomCatalogsFromCloud]);
 
   // Subscribe to approved reviews publicly, or all reviews (including pending) for admins.
   useEffect(() => {

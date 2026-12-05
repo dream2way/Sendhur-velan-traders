@@ -38,13 +38,18 @@ type ProductStore = {
   customCatalogs: string[];
   cloudLoaded: boolean;
   setProducts: (products: Product[]) => void;
+  setCustomCatalogsFromCloud: (cloudCatalogs: string[]) => void;
   markCloudLoaded: () => void;
   addCatalog: (name: string) => void;
   removeCatalog: (name: string) => void;
   saveProduct: (product: Product) => void;
   toggleProductVisibility: (productId: string) => boolean;
   removeProduct: (productId: string) => void;
-  adjustStock: (items: Array<{ productId: string; quantity: number }>, direction: -1 | 1) => void;
+  adjustStock: (
+    items: Array<{ productId: string; quantity: number }>,
+    direction: -1 | 1,
+    options?: { syncRemote?: boolean },
+  ) => void;
   resetProducts: () => void;
 };
 
@@ -58,12 +63,23 @@ export const useProductStore = create<ProductStore>()(
       setProducts: (products) =>
         set((state) => ({
           products,
-          catalogs: mergeCatalogNames(
-            state.catalogs.length ? state.catalogs : DEFAULT_CATALOGS,
-            products.map((p) => p.category),
-          ),
+          catalogs: mergeCatalogNames(DEFAULT_CATALOGS, [
+            ...state.customCatalogs,
+            ...products.map((p) => p.category),
+          ]),
           cloudLoaded: true,
         })),
+      setCustomCatalogsFromCloud: (cloudCatalogs) =>
+        set((state) => {
+          const cleanCloud = mergeCatalogNames([], cloudCatalogs);
+          return {
+            customCatalogs: cleanCloud,
+            catalogs: mergeCatalogNames(DEFAULT_CATALOGS, [
+              ...cleanCloud,
+              ...state.products.map((p) => p.category),
+            ]),
+          };
+        }),
       markCloudLoaded: () => set({ cloudLoaded: true }),
       addCatalog: (name) => {
         const clean = name.trim();
@@ -143,7 +159,7 @@ export const useProductStore = create<ProductStore>()(
           });
         }
       },
-      adjustStock: (items, direction) => {
+      adjustStock: (items, direction, options) => {
         const snapshot = get().products;
         set((state) => ({
           products: state.products.map((product) => {
@@ -165,7 +181,7 @@ export const useProductStore = create<ProductStore>()(
             };
           }),
         }));
-        if (isFirebaseConfigured) {
+        if (isFirebaseConfigured && options?.syncRemote !== false) {
           void adjustFirestoreStock(snapshot, items, direction).catch(console.error);
         }
       },

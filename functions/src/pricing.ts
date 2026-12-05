@@ -7,6 +7,8 @@ export type VariantOverride = {
 export type ProductPricingDoc = {
   id: string;
   name: string;
+  category?: string;
+  hidden?: boolean;
   price: number;
   originalPrice: number;
   sizes?: string[];

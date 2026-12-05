@@ -98,6 +98,7 @@ export function OrderManager() {
           .filter((l) => l.unitPrice > 0)
           .map((l) => ({ productId: l.productId, quantity: l.quantity })),
         1,
+        { syncRemote: false },
       );
     }
     updateOrderStatus(order.id, nextStatus);

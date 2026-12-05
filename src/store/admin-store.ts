@@ -122,6 +122,7 @@ export type StoreSettings = {
   ordersEnabled: boolean;
   deliverySetupEnabled: boolean;
   hiddenCatalogs?: string[];
+  customCatalogs?: string[];
 };
 
 type PlaceOrderPayload = {
@@ -438,6 +439,7 @@ export const useAdminStore = create<AdminState>()(
         ordersEnabled: true,
         deliverySetupEnabled: true,
         hiddenCatalogs: [],
+        customCatalogs: [],
       },
       setOrders: (orders) => set({ orders }),
       setCustomers: (customers) => set({ customers }),
@@ -451,6 +453,8 @@ export const useAdminStore = create<AdminState>()(
           settings: {
             ...settings,
             deliverySetupEnabled: settings.deliverySetupEnabled !== false,
+            hiddenCatalogs: Array.isArray(settings.hiddenCatalogs) ? settings.hiddenCatalogs : [],
+            customCatalogs: Array.isArray(settings.customCatalogs) ? settings.customCatalogs : [],
           },
         }),
       placeOrder: (payload) => {
@@ -740,6 +744,9 @@ export const useAdminStore = create<AdminState>()(
                 deliverySetupEnabled: persisted.settings.deliverySetupEnabled !== false,
                 hiddenCatalogs: Array.isArray(persisted.settings.hiddenCatalogs)
                   ? persisted.settings.hiddenCatalogs
+                  : [],
+                customCatalogs: Array.isArray(persisted.settings.customCatalogs)
+                  ? persisted.settings.customCatalogs
                   : [],
               }
             : currentState.settings,

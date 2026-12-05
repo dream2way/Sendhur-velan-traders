@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { logger, setGlobalOptions } from "firebase-functions/v2";
-import { onDocumentCreated } from "firebase-functions/v2/firestore";
+import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { onRequest } from "firebase-functions/v2/https";
 import Razorpay from "razorpay";
 import { sendOrderConfirmationEmail } from "./email";
@@ -280,6 +280,7 @@ async function handleCreateOrder(reqBody: CreateOrderRequestBody) {
         ordersEnabled?: boolean;
         freeDeliveryThreshold?: number;
         deliverySetupEnabled?: boolean;
+        hiddenCatalogs?: string[];
       })
     : {};
 
@@ -287,6 +288,9 @@ async function handleCreateOrder(reqBody: CreateOrderRequestBody) {
     return { statusCode: 403, body: { error: "New orders are temporarily paused." } };
   }
 
+  const hiddenCatalogSet = new Set(
+    (settingsData.hiddenCatalogs ?? []).map((name) => name.trim().toLowerCase()).filter(Boolean),
+  );
   const deliverySetupEnabled = settingsData.deliverySetupEnabled !== false;
   const freeDeliveryThreshold =
     typeof settingsData.freeDeliveryThreshold === "number"
@@ -311,6 +315,12 @@ async function handleCreateOrder(reqBody: CreateOrderRequestBody) {
     }
 
     const product = { ...(productSnap.data() as ProductPricingDoc), id: productSnap.id };
+    const categoryHidden =
+      typeof product.category === "string" &&
+      hiddenCatalogSet.has(product.category.trim().toLowerCase());
+    if (product.hidden === true || categoryHidden) {
+      return { statusCode: 409, body: { error: `${product.name} is currently unavailable.` } };
+    }
     if (product.stock === "Out of stock") {
       return { statusCode: 409, body: { error: `${product.name} is currently out of stock.` } };
     }
@@ -687,4 +697,63 @@ export const onOrderCreatedSendWhatsApp = onDocumentCreated("orders/{orderId}", 
       { merge: true },
     );
   }
+});
+
+/**
+ * Automatically restores product inventory in Firestore when an order transitions to Cancelled.
+ */
+export const onOrderCancelledRestoreStock = onDocumentUpdated("orders/{orderId}", async (event) => {
+  const before = event.data?.before.data() as { status?: string } | undefined;
+  const after = event.data?.after.data() as
+    | {
+        status?: string;
+        lineItems?: Array<{ productId?: string; quantity?: number; unitPrice?: number }>;
+      }
+    | undefined;
+
+  if (!before || !after) return;
+  if (before.status === "Cancelled" || after.status !== "Cancelled") return;
+
+  const lineItems = (after.lineItems ?? []).filter(
+    (item) =>
+      item.productId &&
+      item.productId !== "complimentary-protector" &&
+      Number(item.unitPrice ?? 0) > 0 &&
+      Number(item.quantity ?? 0) > 0,
+  );
+  if (lineItems.length === 0) return;
+
+  const qtyByProduct = new Map<string, number>();
+  for (const item of lineItems) {
+    const pid = item.productId as string;
+    qtyByProduct.set(pid, (qtyByProduct.get(pid) ?? 0) + Number(item.quantity ?? 0));
+  }
+
+  await db.runTransaction(async (tx) => {
+    const refs = Array.from(qtyByProduct.keys()).map((pid) => db.collection("products").doc(pid));
+    const snaps = await Promise.all(refs.map((ref) => tx.get(ref)));
+
+    for (const snap of snaps) {
+      if (!snap.exists) continue;
+      const data = snap.data() as ProductPricingDoc;
+      if (data.stock === "Made to order") continue;
+
+      const qty = qtyByProduct.get(snap.id) ?? 0;
+      if (qty <= 0) continue;
+
+      const currentCount = typeof data.stockCount === "number" ? data.stockCount : 10;
+      const nextCount = currentCount + qty;
+      const nextStock = nextCount === 0 ? "Out of stock" : "In stock";
+      tx.update(snap.ref, {
+        stockCount: nextCount,
+        stock: nextStock,
+        "specifications.availability": nextStock,
+      });
+    }
+  });
+
+  logger.info("Restored stock for cancelled order", {
+    orderId: event.params.orderId,
+    restoredProducts: Array.from(qtyByProduct.entries()),
+  });
 });
