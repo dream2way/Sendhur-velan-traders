@@ -26,6 +26,7 @@ import { Button, QuantitySelector } from "@/components/ui";
 import {
   formatPrice,
   getCategoryProfile,
+  isProductVisible,
   products as seedProducts,
   type Product,
 } from "@/data/products";
@@ -54,6 +55,7 @@ export function ProductDetailClient() {
   const hydrated = useHydrated();
   const storeProducts = useProductStore((state) => state.products);
   const cloudLoaded = useProductStore((state) => state.cloudLoaded);
+  const storeHiddenCatalogs = useAdminStore((state) => state.settings.hiddenCatalogs);
 
   const rawPath = hydrated && typeof window !== "undefined" ? window.location.pathname : pathname;
   const pathSlug =
@@ -62,7 +64,10 @@ export function ProductDetailClient() {
       : "";
   const activeSlug = pathSlug || params?.slug || "";
 
-  const activeProducts = hydrated ? storeProducts : seedProducts;
+  const hiddenCatalogs = hydrated ? (storeHiddenCatalogs ?? []) : [];
+  const activeProducts = (hydrated ? storeProducts : seedProducts).filter((item) =>
+    isProductVisible(item, hiddenCatalogs),
+  );
   const product = activeProducts.find((item) => item.slug === activeSlug);
 
   if (!product && (!hydrated || (isFirebaseConfigured && !cloudLoaded))) {

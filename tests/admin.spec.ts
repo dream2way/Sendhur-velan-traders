@@ -27,13 +27,38 @@ test.describe("Atelier Control Room", () => {
       await page.getByRole("button", { name: "Details view" }).click();
       await expect(page.locator("table.admin-catalog-table")).toBeVisible();
 
-      // Create a new catalog folder, verify it appears, then remove it
+      // Create a new catalog folder, hide/show it, verify it appears, then remove it
       await page.getByRole("button", { name: /New catalog/i }).click();
       await page.getByLabel("Catalog name").fill("Organic Coir");
       await page.getByRole("button", { name: "Create catalog" }).click();
-      await expect(page.getByRole("button", { name: /Organic Coir/i })).toBeVisible();
+      const organicTab = page.locator(".admin-catalog-tabs").getByRole("button", {
+        name: /Organic Coir/i,
+      });
+      await expect(organicTab).toBeVisible();
+
+      // Toggle Hide / Show catalog
+      await page.locator(".admin-toolbar").getByRole("button", { name: /Hide catalog/i }).click();
+      await expect(
+        page.locator(".admin-toolbar").getByRole("button", { name: /Show catalog/i }),
+      ).toBeVisible();
+      await page.locator(".admin-toolbar").getByRole("button", { name: /Show catalog/i }).click();
+      await expect(
+        page.locator(".admin-toolbar").getByRole("button", { name: /Hide catalog/i }),
+      ).toBeVisible();
+
+      // Remove empty custom catalog
       await page.locator(".admin-toolbar").getByRole("button", { name: /Remove catalog/i }).click();
-      await expect(page.locator(".admin-catalog-tabs").getByRole("button", { name: /Organic Coir/i })).toHaveCount(0);
+      await expect(organicTab).toHaveCount(0);
+
+      // Toggle Hide / Show product on All Catalogs
+      await page.locator(".admin-catalog-tabs").getByRole("button", { name: /All Catalogs/i }).click();
+      const hideProductBtn = page.getByRole("button", { name: "Hide Natural Latex Mattress" });
+      await hideProductBtn.click();
+      await expect(
+        page.getByRole("button", { name: "Show Natural Latex Mattress" }),
+      ).toBeVisible();
+      await page.getByRole("button", { name: "Show Natural Latex Mattress" }).click();
+      await expect(hideProductBtn).toBeVisible();
 
       await page.getByRole("link", { name: /Settings/i }).click();
       const toggle = page.getByRole("switch", { name: /Toggle Delivery option/i });

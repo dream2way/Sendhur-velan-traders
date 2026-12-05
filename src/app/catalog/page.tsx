@@ -19,8 +19,9 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { ProductCard } from "@/components/product-card";
 import { SiteChrome } from "@/components/site-chrome";
 import { Button } from "@/components/ui";
-import { products as seedProducts } from "@/data/products";
+import { isProductVisible, products as seedProducts } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useAdminStore } from "@/store/admin-store";
 import { useCommerceStore } from "@/store/commerce-store";
 import { useProductStore } from "@/store/product-store";
 
@@ -158,10 +159,22 @@ function CatalogContent() {
   const wishlist = useCommerceStore((state) => state.wishlist);
   const storeProducts = useProductStore((state) => state.products);
   const customCatalogs = useProductStore((state) => state.customCatalogs);
+  const storeHiddenCatalogs = useAdminStore((state) => state.settings.hiddenCatalogs);
 
-  const products = hydrated ? storeProducts : seedProducts;
+  const hiddenCatalogs = useMemo(
+    () => (hydrated ? (storeHiddenCatalogs ?? []) : []),
+    [hydrated, storeHiddenCatalogs],
+  );
+  const products = useMemo(
+    () =>
+      (hydrated ? storeProducts : seedProducts).filter((product) =>
+        isProductVisible(product, hiddenCatalogs),
+      ),
+    [hiddenCatalogs, hydrated, storeProducts],
+  );
   const extraCategories = useMemo(() => {
     const base = new Set(groups[0].options.map(([value]) => value.toLowerCase()));
+    const hiddenSet = new Set(hiddenCatalogs.map((c) => c.toLowerCase()));
     const extras: string[] = [];
     const candidates = [
       ...(hydrated ? customCatalogs : []),
@@ -169,13 +182,13 @@ function CatalogContent() {
     ];
     for (const cat of candidates) {
       const clean = cat.trim();
-      if (clean && !base.has(clean.toLowerCase())) {
+      if (clean && !base.has(clean.toLowerCase()) && !hiddenSet.has(clean.toLowerCase())) {
         base.add(clean.toLowerCase());
         extras.push(clean);
       }
     }
     return extras;
-  }, [customCatalogs, hydrated, products]);
+  }, [customCatalogs, hiddenCatalogs, hydrated, products]);
   const activeWishlist = useMemo(() => (hydrated ? wishlist : []), [hydrated, wishlist]);
 
   const urlKey = `${categoryParam}|${searchParam}|${showWishlist}`;
@@ -363,6 +376,7 @@ function CatalogContent() {
             onApply={() => setToast("Filters applied to the collection.")}
             onConcierge={() => openConcierge("Mattress & Firmness Consultation")}
             extraCategories={extraCategories}
+            hiddenCatalogs={hiddenCatalogs}
             className="desktop-filters"
           />
           {drawer && (
@@ -393,6 +407,7 @@ function CatalogContent() {
                     openConcierge("Mattress & Firmness Consultation");
                   }}
                   extraCategories={extraCategories}
+                  hiddenCatalogs={hiddenCatalogs}
                 />
               </aside>
             </div>
@@ -568,6 +583,7 @@ function FilterPanel({
   onApply,
   onConcierge,
   extraCategories = [],
+  hiddenCatalogs = [],
   className = "",
 }: {
   filters: Filters;
@@ -576,15 +592,19 @@ function FilterPanel({
   onApply: () => void;
   onConcierge: () => void;
   extraCategories?: string[];
+  hiddenCatalogs?: string[];
   className?: string;
 }) {
+  const hiddenSet = new Set(hiddenCatalogs.map((c) => c.toLowerCase()));
   const dynamicGroups = groups.map((group) =>
-    group.key === "architecture" && extraCategories.length
+    group.key === "architecture"
       ? {
           ...group,
           options: [
-            ...group.options,
-            ...extraCategories.map((cat): [string, string] => [cat, cat]),
+            ...group.options.filter(([value]) => !hiddenSet.has(value.toLowerCase())),
+            ...extraCategories
+              .filter((cat) => !hiddenSet.has(cat.toLowerCase()))
+              .map((cat): [string, string] => [cat, cat]),
           ],
         }
       : group,

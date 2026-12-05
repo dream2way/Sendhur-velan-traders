@@ -6,8 +6,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SiteChrome } from "@/components/site-chrome";
 import { Button } from "@/components/ui";
-import { formatPrice, getCategoryProfile, products as seedProducts } from "@/data/products";
+import {
+  formatPrice,
+  getCategoryProfile,
+  isProductVisible,
+  products as seedProducts,
+} from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useAdminStore } from "@/store/admin-store";
 import { useCommerceStore } from "@/store/commerce-store";
 import { useProductStore } from "@/store/product-store";
 
@@ -15,13 +21,17 @@ export default function ComparePage() {
   const router = useRouter();
   const hydrated = useHydrated();
   const storeProducts = useProductStore((state) => state.products);
+  const storeHiddenCatalogs = useAdminStore((state) => state.settings.hiddenCatalogs);
   const compareIds = useCommerceStore((state) => state.compareIds);
   const toggleCompare = useCommerceStore((state) => state.toggleCompare);
   const clearCompare = useCommerceStore((state) => state.clearCompare);
   const addToCart = useCommerceStore((state) => state.addToCart);
   const startBuyNow = useCommerceStore((state) => state.startBuyNow);
 
-  const products = hydrated ? storeProducts : seedProducts;
+  const hiddenCatalogs = hydrated ? (storeHiddenCatalogs ?? []) : [];
+  const products = (hydrated ? storeProducts : seedProducts).filter((p) =>
+    isProductVisible(p, hiddenCatalogs),
+  );
   const activeCompareIds = hydrated ? compareIds : [];
 
   const compared = activeCompareIds

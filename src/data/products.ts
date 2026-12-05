@@ -44,6 +44,7 @@ export type Product = {
   specifications: Record<string, string>;
   stock: "In stock" | "Made to order" | "Out of stock";
   stockCount?: number;
+  hidden?: boolean;
   variantPrices?: Record<string, VariantOverride>;
   coreMaterial?: string;
   coreDensity?: string;
@@ -623,3 +624,11 @@ export const formatPrice = (amount: number) =>
     currency: "INR",
     maximumFractionDigits: 0,
   }).format(amount);
+
+export function isProductVisible(product: Product, hiddenCatalogs: string[] = []): boolean {
+  if (product.hidden) return false;
+  if (hiddenCatalogs.some((cat) => cat.toLowerCase() === product.category.toLowerCase())) {
+    return false;
+  }
+  return true;
+}

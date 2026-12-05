@@ -2,6 +2,8 @@
 
 import {
   Edit3,
+  Eye,
+  EyeOff,
   FolderMinus,
   FolderPlus,
   LayoutGrid,
@@ -29,6 +31,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { uploadProductImageToStorage } from "@/lib/firebase/storage";
 import { variantKey } from "@/lib/pricing";
+import { useAdminStore } from "@/store/admin-store";
 import { useCommerceStore } from "@/store/commerce-store";
 import { DEFAULT_CATALOGS, useProductStore } from "@/store/product-store";
 
@@ -43,6 +46,7 @@ type EditorState = {
   originalPrice: number;
   stock: Product["stock"];
   stockCount: number;
+  hidden: boolean;
   warranty: string;
   architecture: string;
   images: string[];
@@ -118,6 +122,7 @@ function makeEditor(product?: Product, defaultCategory = "Natural Latex"): Edito
       originalPrice: product.originalPrice,
       stock: product.stock,
       stockCount: product.stockCount ?? 10,
+      hidden: Boolean(product.hidden),
       warranty: product.warranty,
       architecture: product.architecture,
       images: product.images.length ? product.images : ["/images/mattress-1.jpg"],
@@ -139,6 +144,7 @@ function makeEditor(product?: Product, defaultCategory = "Natural Latex"): Edito
     originalPrice: 20999,
     stock: "In stock",
     stockCount: 12,
+    hidden: false,
     warranty: "10-Year Warranty",
     architecture: defaultCategory,
     images: ["/images/mattress-12.jpg"],
@@ -157,11 +163,20 @@ export function ProductManager() {
   const addCatalog = useProductStore((state) => state.addCatalog);
   const removeCatalog = useProductStore((state) => state.removeCatalog);
   const saveProduct = useProductStore((state) => state.saveProduct);
+  const toggleProductVisibility = useProductStore((state) => state.toggleProductVisibility);
   const removeProduct = useProductStore((state) => state.removeProduct);
   const resetProducts = useProductStore((state) => state.resetProducts);
+  const settings = useAdminStore((state) => state.settings);
+  const toggleCatalogVisibility = useAdminStore((state) => state.toggleCatalogVisibility);
   const setToast = useCommerceStore((state) => state.setToast);
 
   const products = hydrated ? storeProducts : seedProducts;
+  const hiddenCatalogs = useMemo(
+    () => (hydrated ? (settings.hiddenCatalogs ?? []) : []),
+    [hydrated, settings.hiddenCatalogs],
+  );
+  const isCatalogHidden = (name: string) =>
+    hiddenCatalogs.some((c) => c.toLowerCase() === name.toLowerCase());
 
   const [search, setSearch] = useState("");
   const [activeCatalog, setActiveCatalog] = useState<string>("All");
@@ -386,6 +401,7 @@ export function ProductManager() {
       features,
       stock: resolvedStock,
       stockCount,
+      hidden: editor.hidden,
       variantPrices: editor.variantPrices,
       coreMaterial: profile.coreMaterial,
       coreDensity: profile.coreDensity,
@@ -451,14 +467,31 @@ export function ProductManager() {
             New catalog
           </Button>
           {activeCatalog !== "All" && (
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => requestRemoveCatalog(activeCatalog)}
-            >
-              <FolderMinus size={16} />
-              Remove catalog
-            </Button>
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  const nowHidden = toggleCatalogVisibility(activeCatalog);
+                  setToast(
+                    nowHidden
+                      ? `Catalog "${activeCatalog}" hidden from storefront.`
+                      : `Catalog "${activeCatalog}" is now visible on storefront.`,
+                  );
+                }}
+              >
+                {isCatalogHidden(activeCatalog) ? <Eye size={16} /> : <EyeOff size={16} />}
+                {isCatalogHidden(activeCatalog) ? "Show catalog" : "Hide catalog"}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => requestRemoveCatalog(activeCatalog)}
+              >
+                <FolderMinus size={16} />
+                Remove catalog
+              </Button>
+            </>
           )}
           <Button
             type="button"
@@ -511,13 +544,15 @@ export function ProductManager() {
         </button>
         {allCatalogs.map((cat) => {
           const count = products.filter((p) => p.category === cat).length;
+          const catHidden = isCatalogHidden(cat);
           return (
             <button
               type="button"
               key={cat}
-              className={activeCatalog === cat ? "selected" : ""}
+              className={`${activeCatalog === cat ? "selected" : ""} ${catHidden ? "is-hidden-tab" : ""}`.trim()}
               onClick={() => setActiveCatalog(cat)}
             >
+              {catHidden && <EyeOff size={12} aria-hidden="true" />}
               {cat} <span>{count}</span>
             </button>
           );
@@ -541,8 +576,9 @@ export function ProductManager() {
               <tbody>
                 {filtered.map((product) => {
                   const img = product.images[0] || "/images/mattress-1.jpg";
+                  const productHidden = Boolean(product.hidden);
                   return (
-                    <tr key={product.id}>
+                    <tr key={product.id} className={productHidden ? "is-hidden-item" : ""}>
                       <td>
                         <div className="admin-list-product">
                           <div className="admin-list-thumb">
@@ -556,7 +592,10 @@ export function ProductManager() {
                           </div>
                           <div>
                             <b>{product.name}</b>
-                            <small>/{product.slug}</small>
+                            <small>
+                              /{product.slug}
+                              {productHidden ? " · Hidden" : ""}
+                            </small>
                           </div>
                         </div>
                       </td>
@@ -573,15 +612,18 @@ export function ProductManager() {
                       <td>
                         <span
                           className={`status ${
-                            product.stock === "In stock"
-                              ? "status-delivered"
-                              : product.stock === "Out of stock"
-                                ? "status-cancelled"
-                                : "status-in-production"
+                            productHidden
+                              ? "status-cancelled"
+                              : product.stock === "In stock"
+                                ? "status-delivered"
+                                : product.stock === "Out of stock"
+                                  ? "status-cancelled"
+                                  : "status-in-production"
                           }`}
                         >
-                          {product.stock}
-                          {product.stockCount !== undefined ? ` (${product.stockCount})` : ""}
+                          {productHidden
+                            ? "Hidden"
+                            : `${product.stock}${product.stockCount !== undefined ? ` (${product.stockCount})` : ""}`}
                         </span>
                       </td>
                       <td>
@@ -591,6 +633,24 @@ export function ProductManager() {
                       </td>
                       <td>
                         <div className="admin-list-actions">
+                          <button
+                            type="button"
+                            className="admin-inline-button"
+                            onClick={() => {
+                              const nextHidden = toggleProductVisibility(product.id);
+                              setToast(
+                                nextHidden
+                                  ? `"${product.name}" hidden from storefront.`
+                                  : `"${product.name}" is now visible on storefront.`,
+                              );
+                            }}
+                            aria-label={
+                              productHidden ? `Show ${product.name}` : `Hide ${product.name}`
+                            }
+                          >
+                            {productHidden ? <Eye size={14} /> : <EyeOff size={14} />}{" "}
+                            {productHidden ? "Show" : "Hide"}
+                          </button>
                           <button
                             type="button"
                             className="admin-inline-button"
@@ -627,8 +687,12 @@ export function ProductManager() {
         <section className="admin-drive-grid">
           {filtered.map((product) => {
             const img = product.images[0] || "/images/mattress-1.jpg";
+            const productHidden = Boolean(product.hidden);
             return (
-              <article className="admin-drive-card" key={product.id}>
+              <article
+                className={`admin-drive-card ${productHidden ? "is-hidden-item" : ""}`.trim()}
+                key={product.id}
+              >
                 <div className="admin-drive-thumb">
                   <Image
                     src={img}
@@ -637,12 +701,28 @@ export function ProductManager() {
                     unoptimized={img.startsWith("data:image/")}
                     sizes="180px"
                   />
+                  {productHidden && <span className="admin-hidden-badge">Hidden</span>}
                 </div>
                 <div className="admin-drive-body">
                   <h2>{product.name}</h2>
                   <p>{formatPrice(product.price)}</p>
                 </div>
-                <footer>
+                <footer className="admin-drive-footer-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextHidden = toggleProductVisibility(product.id);
+                      setToast(
+                        nextHidden
+                          ? `"${product.name}" hidden from storefront.`
+                          : `"${product.name}" is now visible on storefront.`,
+                      );
+                    }}
+                    aria-label={productHidden ? `Show ${product.name}` : `Hide ${product.name}`}
+                  >
+                    {productHidden ? <Eye size={14} /> : <EyeOff size={14} />}{" "}
+                    {productHidden ? "Show" : "Hide"}
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -950,6 +1030,14 @@ export function ProductManager() {
                   onChange={(event) => setEditor({ ...editor, warranty: event.target.value })}
                   placeholder="e.g. 10-Year Warranty"
                 />
+              </label>
+              <label className="full settings-switch">
+                <input
+                  type="checkbox"
+                  checked={!editor.hidden}
+                  onChange={(event) => setEditor({ ...editor, hidden: !event.target.checked })}
+                />
+                <span>Show product on storefront</span>
               </label>
 
               <div className="full admin-media-editor">

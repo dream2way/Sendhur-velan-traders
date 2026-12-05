@@ -19,7 +19,7 @@ import { useState } from "react";
 import { ProductCard } from "@/components/product-card";
 import { Newsletter, SiteChrome } from "@/components/site-chrome";
 import { Button, IconTile } from "@/components/ui";
-import { products as seedProducts } from "@/data/products";
+import { isProductVisible, products as seedProducts } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useAdminStore } from "@/store/admin-store";
 import { useCommerceStore } from "@/store/commerce-store";
@@ -98,9 +98,17 @@ export default function HomePage() {
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const products = useProductStore((state) => state.products);
   const reviews = useAdminStore((state) => state.reviews);
+  const hiddenCatalogs = useAdminStore((state) => state.settings.hiddenCatalogs ?? []);
   const openConcierge = useCommerceStore((state) => state.openConcierge);
 
-  const visibleProducts = hydrated ? products : seedProducts;
+  const visibleHiddenCatalogs = hydrated ? hiddenCatalogs : [];
+  const visibleProducts = (hydrated ? products : seedProducts).filter((p) =>
+    isProductVisible(p, visibleHiddenCatalogs),
+  );
+  const visibleCollections = collectionCards.filter(
+    ([, , , , category]) =>
+      !visibleHiddenCatalogs.some((c) => c.toLowerCase() === category.toLowerCase()),
+  );
   const approvedTestimonials = (hydrated ? reviews : [])
     .filter((review) => review.approved)
     .slice(0, 3);
@@ -238,7 +246,7 @@ export default function HomePage() {
             </p>
           </div>
           <div className="collection-grid">
-            {collectionCards.map(([title, copy, badge, imageId, category]) => (
+            {visibleCollections.map(([title, copy, badge, imageId, category]) => (
               <motion.article whileHover={{ y: -5 }} key={title} className="collection-card">
                 <div className="collection-image">
                   <Image src={imageId} alt={title} fill sizes="(max-width: 700px) 90vw, 31vw" />

@@ -121,6 +121,7 @@ export type StoreSettings = {
   freeDeliveryThreshold: number;
   ordersEnabled: boolean;
   deliverySetupEnabled: boolean;
+  hiddenCatalogs?: string[];
 };
 
 type PlaceOrderPayload = {
@@ -174,6 +175,7 @@ type AdminState = {
   updateEnquiryStatus: (enquiryId: string, status: EnquiryStatus) => void;
   addSubscriber: (email: string) => boolean;
   saveSettings: (settings: StoreSettings) => void;
+  toggleCatalogVisibility: (catalogName: string) => boolean;
 };
 
 const initialOrders: AdminOrder[] = [
@@ -435,6 +437,7 @@ export const useAdminStore = create<AdminState>()(
         freeDeliveryThreshold: 10000,
         ordersEnabled: true,
         deliverySetupEnabled: true,
+        hiddenCatalogs: [],
       },
       setOrders: (orders) => set({ orders }),
       setCustomers: (customers) => set({ customers }),
@@ -684,6 +687,24 @@ export const useAdminStore = create<AdminState>()(
           void saveFirestoreStoreSettings(settings).catch(console.error);
         }
       },
+      toggleCatalogVisibility: (catalogName) => {
+        const clean = catalogName.trim();
+        if (!clean) return false;
+        const current = get().settings.hiddenCatalogs ?? [];
+        const currentlyHidden = current.some((c) => c.toLowerCase() === clean.toLowerCase());
+        const nextHidden = currentlyHidden
+          ? current.filter((c) => c.toLowerCase() !== clean.toLowerCase())
+          : [...current, clean];
+        const nextSettings: StoreSettings = {
+          ...get().settings,
+          hiddenCatalogs: nextHidden,
+        };
+        set({ settings: nextSettings });
+        if (isFirebaseConfigured) {
+          void saveFirestoreStoreSettings(nextSettings).catch(console.error);
+        }
+        return !currentlyHidden;
+      },
     }),
     {
       name: "svt-admin",
@@ -717,6 +738,9 @@ export const useAdminStore = create<AdminState>()(
                 ...currentState.settings,
                 ...persisted.settings,
                 deliverySetupEnabled: persisted.settings.deliverySetupEnabled !== false,
+                hiddenCatalogs: Array.isArray(persisted.settings.hiddenCatalogs)
+                  ? persisted.settings.hiddenCatalogs
+                  : [],
               }
             : currentState.settings,
         };

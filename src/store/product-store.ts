@@ -42,6 +42,7 @@ type ProductStore = {
   addCatalog: (name: string) => void;
   removeCatalog: (name: string) => void;
   saveProduct: (product: Product) => void;
+  toggleProductVisibility: (productId: string) => boolean;
   removeProduct: (productId: string) => void;
   adjustStock: (items: Array<{ productId: string; quantity: number }>, direction: -1 | 1) => void;
   resetProducts: () => void;
@@ -110,6 +111,24 @@ export const useProductStore = create<ProductStore>()(
               .setToast("Saved locally, but cloud sync failed. Check admin login/permissions.");
           });
         }
+      },
+      toggleProductVisibility: (productId) => {
+        const target = get().products.find((p) => p.id === productId);
+        if (!target) return false;
+        const nextHidden = !target.hidden;
+        const updated: Product = { ...target, hidden: nextHidden };
+        set((state) => ({
+          products: state.products.map((item) => (item.id === productId ? updated : item)),
+        }));
+        if (isFirebaseConfigured) {
+          void upsertFirestoreProduct(updated).catch((err) => {
+            console.error(err);
+            useCommerceStore
+              .getState()
+              .setToast("Updated locally, but cloud sync failed. Check admin permissions.");
+          });
+        }
+        return nextHidden;
       },
       removeProduct: (productId) => {
         set((state) => ({
