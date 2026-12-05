@@ -101,7 +101,8 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     await page.getByText("Payment on White-Glove Handover").click();
     await page.getByRole("checkbox", { name: /I agree to the/i }).check();
 
-    await page.getByRole("button", { name: /Place order & schedule delivery/i }).click();
+    await expect(page.getByText(/Choose preferred delivery date/i)).toHaveCount(0);
+    await page.getByRole("button", { name: /Place order/i }).click();
     await expect(page.getByRole("heading", { name: /Thank You for Choosing/i })).toBeVisible();
     await expect(page.getByText(/Order ID #SVT-2026-\d+/i)).toBeVisible();
 
@@ -159,5 +160,57 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     );
     await expect(page.locator(".order-summary").getByText("₹499")).toHaveCount(0);
     await expect(page.getByText("Select fulfillment method")).toHaveCount(0);
+  });
+
+  test("supports Add to cart and single-product Buy now without mixing saved bag items", async ({
+    page,
+  }) => {
+    await page.goto("/catalog?category=Pillows%20%26%20Accessories");
+    const pillowCard = page.locator("article.product-card", {
+      hasText: "Contour Latex Cervical Pillow",
+    });
+    await expect(pillowCard.getByRole("button", { name: /Buy now/i })).toBeVisible();
+    await pillowCard.getByRole("button", { name: /Add to cart/i }).click();
+    await expect(
+      page.locator("header.site-header a[aria-label='Shopping bag'] i"),
+    ).toHaveText("1");
+
+    // Navigate to a mattress product page and use Buy now for single-product checkout
+    await page.goto("/products/natural-latex-mattress");
+    await page.locator(".purchase-actions").getByRole("button", { name: /Buy now/i }).click();
+    await expect(page).toHaveURL(/\/cart\?mode=buy-now/);
+
+    // Only the Buy now product should appear in checkout, while the bag item stays saved
+    await expect(page.getByText(/Direct single-product checkout/i)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Natural Latex Mattress" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Contour Latex Cervical Pillow" }),
+    ).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /View full bag \(1\)/i })).toBeVisible();
+
+    // Complete Buy now order and confirm regular bag still keeps the pillow
+    await page.getByLabel("Full name").fill("Ananya Krishnan");
+    await page.getByLabel("Mobile number").fill("9884047459");
+    await page
+      .getByLabel("Email address (for tax invoice & warranty)")
+      .fill("ananya.test@example.com");
+    await page.getByLabel("PIN code").fill("600001");
+    await page.getByLabel("House / flat no. & estate name").fill("42 Cathedral Road");
+    await page.getByLabel("Street address & colony").fill("Gopalapuram");
+    await page.getByLabel("City", { exact: true }).fill("Chennai");
+    await page.getByLabel("State", { exact: true }).fill("Tamil Nadu");
+    await page.getByText("Payment on White-Glove Handover").click();
+    await page.getByRole("checkbox", { name: /I agree to the/i }).check();
+
+    await expect(page.getByText(/Choose preferred delivery date/i)).toHaveCount(0);
+    await page.getByRole("button", { name: /Place order/i }).click();
+    await expect(page.getByRole("heading", { name: /Thank You for Choosing/i })).toBeVisible();
+
+    // Bag count still reflects the previously added pillow
+    await page.locator("header.site-header a[aria-label='Shopping bag']").click();
+    await expect(page).toHaveURL(/\/cart$/);
+    await expect(
+      page.getByRole("heading", { name: "Contour Latex Cervical Pillow" }),
+    ).toBeVisible();
   });
 });

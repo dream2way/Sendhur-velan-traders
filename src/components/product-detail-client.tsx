@@ -114,6 +114,7 @@ function ProductDetailContent({ product, products }: { product: Product; product
   const [reviewRating, setReviewRating] = useState(5);
 
   const addToCart = useCommerceStore((state) => state.addToCart);
+  const startBuyNow = useCommerceStore((state) => state.startBuyNow);
   const setToast = useCommerceStore((state) => state.setToast);
   const openConcierge = useCommerceStore((state) => state.openConcierge);
   const toggleWishlist = useCommerceStore((state) => state.toggleWishlist);
@@ -218,28 +219,40 @@ function ProductDetailContent({ product, products }: { product: Product; product
       return;
     }
     if (product.stock === "In stock" && product.stockCount !== undefined) {
-      const inBagQty = cart
-        .filter((line) => line.productId === product.id)
-        .reduce((sum, line) => sum + line.quantity, 0);
-      if (inBagQty + quantity > product.stockCount) {
-        setToast(
-          `Only ${product.stockCount} unit${product.stockCount === 1 ? "" : "s"} in stock (${inBagQty} already in your bag).`,
-        );
-        return;
+      if (checkout) {
+        if (quantity > product.stockCount) {
+          setToast(
+            `Only ${product.stockCount} unit${product.stockCount === 1 ? "" : "s"} in stock.`,
+          );
+          return;
+        }
+      } else {
+        const inBagQty = cart
+          .filter((line) => line.productId === product.id)
+          .reduce((sum, line) => sum + line.quantity, 0);
+        if (inBagQty + quantity > product.stockCount) {
+          setToast(
+            `Only ${product.stockCount} unit${product.stockCount === 1 ? "" : "s"} in stock (${inBagQty} already in your bag).`,
+          );
+          return;
+        }
       }
     }
     setCustomError("");
     const resolvedSize = size === "Custom Bespoke" ? `Custom (${customSize.trim()})` : size;
-    addToCart({
+    const line = {
       productId: product.id,
       size: resolvedSize,
       thickness,
       firmness,
       quantity,
-    });
+    };
     if (checkout) {
-      router.push("/cart");
+      startBuyNow(line);
+      router.push("/cart?mode=buy-now");
+      return;
     }
+    addToCart(line);
   }
 
   function handlePinVerify() {
@@ -479,7 +492,7 @@ function ProductDetailContent({ product, products }: { product: Product; product
                 disabled={isOutOfStock}
                 onClick={() => addAndGo(true)}
               >
-                <Zap size={17} fill="currentColor" /> Instant checkout
+                <Zap size={17} fill="currentColor" /> Buy now
               </Button>
             </div>
             <Button

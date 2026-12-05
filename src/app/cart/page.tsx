@@ -3,7 +3,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   AlertTriangle,
-  Calendar,
   Check,
   Download,
   Heart,
@@ -16,7 +15,8 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState } from "react";
 import { type UseFormReturn, useForm } from "react-hook-form";
 import { z } from "zod";
 import { SiteChrome } from "@/components/site-chrome";
@@ -62,30 +62,47 @@ const defaultValues: Omit<AddressForm, "terms"> = {
   state: "",
 };
 
-const deliverySlots = ["Morning (09:00–13:00)", "Afternoon (13:00–17:00)", "Evening (17:00–20:00)"];
-
-function getUpcomingDeliveryDates(): string[] {
-  const dates: string[] = [];
-  const base = new Date();
-  for (let offset = 3; offset <= 7; offset += 1) {
-    const d = new Date(base);
-    d.setDate(base.getDate() + offset);
-    dates.push(d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }));
-  }
-  return dates;
-}
-
 function extractCustomDims(sizeLabel: string): string | undefined {
   const match = sizeLabel.match(/^Custom\s*\((.+)\)$/i);
   return match ? match[1] : undefined;
 }
 
 export default function CartPage() {
+  return (
+    <Suspense
+      fallback={
+        <SiteChrome>
+          <main className="cart-page">
+            <div className="shell">
+              <div className="empty-cart" aria-busy="true">
+                <p>Loading your sanctuary bag...</p>
+              </div>
+            </div>
+          </main>
+        </SiteChrome>
+      }
+    >
+      <CartPageShell />
+    </Suspense>
+  );
+}
+
+function CartPageShell() {
+  const searchParams = useSearchParams();
+  const mode = searchParams.get("mode") === "buy-now" ? "buy-now" : "bag";
+  return <CartPageContent key={mode} mode={mode} />;
+}
+
+function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
+  const router = useRouter();
   const hydrated = useHydrated();
   const cart = useCommerceStore((state) => state.cart);
+  const buyNowItem = useCommerceStore((state) => state.buyNowItem);
   const updateQuantity = useCommerceStore((state) => state.updateQuantity);
+  const updateBuyNowQuantity = useCommerceStore((state) => state.updateBuyNowQuantity);
   const removeFromCart = useCommerceStore((state) => state.removeFromCart);
   const clearCart = useCommerceStore((state) => state.clearCart);
+  const clearBuyNow = useCommerceStore((state) => state.clearBuyNow);
   const toggleWishlist = useCommerceStore((state) => state.toggleWishlist);
   const setToast = useCommerceStore((state) => state.setToast);
   const openConcierge = useCommerceStore((state) => state.openConcierge);
@@ -99,17 +116,18 @@ export default function CartPage() {
   const recordConfirmedOrder = useAdminStore((state) => state.recordConfirmedOrder);
 
   const products = hydrated ? storeProducts : seedProducts;
-  const activeCart = useMemo(() => (hydrated ? cart : []), [hydrated, cart]);
+  const isBuyNowMode = hydrated && mode === "buy-now" && Boolean(buyNowItem);
+  const activeCart = useMemo(
+    () => (hydrated ? (isBuyNowMode && buyNowItem ? [buyNowItem] : cart) : []),
+    [hydrated, isBuyNowMode, buyNowItem, cart],
+  );
   const activeCoupons = useMemo(() => (hydrated ? coupons : []), [hydrated, coupons]);
   const activeUser = hydrated ? user : null;
 
-  const upcomingDates = useMemo(() => getUpcomingDeliveryDates(), []);
   const [couponInput, setCouponInput] = useState("");
   const [appliedCouponCode, setAppliedCouponCode] = useState<string | null>(null);
   const [couponError, setCouponError] = useState("");
   const [delivery, setDelivery] = useState("white-glove");
-  const [deliveryDate, setDeliveryDate] = useState(() => upcomingDates[0] ?? "Next slot");
-  const [deliveryTimeSlot, setDeliveryTimeSlot] = useState(deliverySlots[0]);
   const [payment, setPayment] = useState("upi");
   const [upiHandle, setUpiHandle] = useState("");
   const [emiPlan, setEmiPlan] = useState("full");
@@ -232,6 +250,20 @@ export default function CartPage() {
 
   function moveToWishlist(lineId: string, productId: string) {
     toggleWishlist(productId);
+    if (isBuyNowMode) {
+      clearBuyNow();
+      router.replace("/cart");
+      return;
+    }
+    removeFromCart(lineId);
+  }
+
+  function handleRemoveLine(lineId: string) {
+    if (isBuyNowMode) {
+      clearBuyNow();
+      router.replace("/cart");
+      return;
+    }
     removeFromCart(lineId);
   }
 
@@ -242,9 +274,9 @@ export default function CartPage() {
     }
     if (lines.length === 0 || isProcessingPayment) return;
 
+    const pinServiceability = checkPincodeServiceability(values.pin);
     if (payment === "handover") {
-      const check = checkPincodeServiceability(values.pin);
-      if (!check.codEligible) {
+      if (!pinServiceability.codEligible) {
         setToast(
           `Payment on Handover is only eligible for Tamil Nadu & South India PIN codes. Select UPI, Card, or NetBanking for PIN ${values.pin}.`,
         );
@@ -252,11 +284,12 @@ export default function CartPage() {
       }
     }
 
+    const estimatedDelivery = `Estimated delivery: ${pinServiceability.eta}`;
     const fulfillmentLabel = deliverySetupEnabled
       ? delivery === "white-glove"
         ? "White-Glove Scheduled Delivery"
         : "Express Doorstep Freight"
-      : "Standard Scheduled Delivery";
+      : "Standard Doorstep Delivery";
     const paymentLabels: Record<string, string> = {
       upi: upiHandle.trim() ? `Instant UPI (${upiHandle.trim()})` : "Instant UPI & Dynamic QR",
       card:
@@ -294,7 +327,7 @@ export default function CartPage() {
           city: values.city.trim(),
           state: values.state.trim(),
           delivery: delivery === "express" ? "express" : "white-glove",
-          deliverySlot: `${deliveryDate} · ${deliveryTimeSlot}`,
+          deliverySlot: estimatedDelivery,
           payment: payment === "card" || payment === "netbanking" ? payment : "upi",
           paymentMethodLabel,
           couponCode: appliedCoupon?.code,
@@ -330,7 +363,11 @@ export default function CartPage() {
                 lines.map(({ line }) => ({ productId: line.productId, quantity: line.quantity })),
                 -1,
               );
-              clearCart();
+              if (isBuyNowMode) {
+                clearBuyNow();
+              } else {
+                clearCart();
+              }
               setConfirmedOrder(verifiedOrder);
               setToast(`Payment verified! Order ${verifiedOrder.id} confirmed.`);
             } catch (err) {
@@ -393,7 +430,7 @@ export default function CartPage() {
         .filter(Boolean)
         .join(", "),
       fulfillmentMethod: fulfillmentLabel,
-      deliverySlot: `${deliveryDate} · ${deliveryTimeSlot}`,
+      deliverySlot: estimatedDelivery,
       paymentMethod: paymentMethodLabel,
       couponCode: appliedCoupon?.code,
       subtotal,
@@ -408,7 +445,11 @@ export default function CartPage() {
       lines.map(({ line }) => ({ productId: line.productId, quantity: line.quantity })),
       -1,
     );
-    clearCart();
+    if (isBuyNowMode) {
+      clearBuyNow();
+    } else {
+      clearCart();
+    }
     setConfirmedOrder(created);
     setToast(`Order ${created.id} confirmed!`);
   }
@@ -453,11 +494,26 @@ export default function CartPage() {
 
                 <section className="checkout-card selected-items">
                   <div className="card-title">
-                    <span>▣ Selected sleeping systems</span>
+                    <span>
+                      {isBuyNowMode
+                        ? "⚡ Direct single-product checkout"
+                        : "▣ Selected sleeping systems"}
+                    </span>
                     <mark>
-                      {lines.length} curated item{lines.length !== 1 ? "s" : ""}
+                      {isBuyNowMode
+                        ? "Buy now · 1 item"
+                        : `${lines.length} curated item${lines.length !== 1 ? "s" : ""}`}
                     </mark>
                   </div>
+                  {isBuyNowMode && cart.length > 0 && (
+                    <div className="buy-now-banner">
+                      <span>
+                        Purchasing this single product directly. Your {cart.length} bag item
+                        {cart.length === 1 ? "" : "s"} will stay saved.
+                      </span>
+                      <Link href="/cart">View full bag ({cart.length})</Link>
+                    </div>
+                  )}
                   {lines.map(({ line, product, variantPricing }) => {
                     const imgSrc = product.images[0] || "/images/mattress-1.jpg";
                     const maxLineQty =
@@ -492,7 +548,16 @@ export default function CartPage() {
                               min={0}
                               max={maxLineQty}
                               quantity={line.quantity}
-                              onChange={(amount) => updateQuantity(line.lineId, amount)}
+                              onChange={(amount) => {
+                                if (isBuyNowMode) {
+                                  updateBuyNowQuantity(amount);
+                                  if (amount < 1) {
+                                    router.replace("/cart");
+                                  }
+                                  return;
+                                }
+                                updateQuantity(line.lineId, amount);
+                              }}
                             />
                             <button
                               type="button"
@@ -500,7 +565,7 @@ export default function CartPage() {
                             >
                               <Heart size={15} /> Move to Wishlist
                             </button>
-                            <button type="button" onClick={() => removeFromCart(line.lineId)}>
+                            <button type="button" onClick={() => handleRemoveLine(line.lineId)}>
                               <Trash2 size={14} /> Remove
                             </button>
                           </div>
@@ -538,11 +603,6 @@ export default function CartPage() {
                   deliverySetupEnabled={deliverySetupEnabled}
                   delivery={delivery}
                   setDelivery={setDelivery}
-                  upcomingDates={upcomingDates}
-                  deliveryDate={deliveryDate}
-                  setDeliveryDate={setDeliveryDate}
-                  deliveryTimeSlot={deliveryTimeSlot}
-                  setDeliveryTimeSlot={setDeliveryTimeSlot}
                 />
                 <PaymentSection
                   payment={payment}
@@ -581,8 +641,8 @@ export default function CartPage() {
                       : isProcessingPayment
                         ? "Processing payment..."
                         : isRazorpayConfigured && payment !== "handover"
-                          ? `Pay securely & schedule delivery (${formatPrice(payable)})`
-                          : `Place order & schedule delivery (${formatPrice(payable)})`}
+                          ? `Pay securely & place order (${formatPrice(payable)})`
+                          : `Place order (${formatPrice(payable)})`}
                   </Button>
                   <small>{settings.orderNotice}</small>
                 </section>
@@ -801,11 +861,6 @@ function AddressSection({
   deliverySetupEnabled,
   delivery,
   setDelivery,
-  upcomingDates,
-  deliveryDate,
-  setDeliveryDate,
-  deliveryTimeSlot,
-  setDeliveryTimeSlot,
 }: {
   form: UseFormReturn<AddressForm>;
   savedAddresses: SavedAddress[];
@@ -814,11 +869,6 @@ function AddressSection({
   deliverySetupEnabled: boolean;
   delivery: string;
   setDelivery: (value: string) => void;
-  upcomingDates: string[];
-  deliveryDate: string;
-  setDeliveryDate: (value: string) => void;
-  deliveryTimeSlot: string;
-  setDeliveryTimeSlot: (value: string) => void;
 }) {
   const fields: Array<[keyof Omit<AddressForm, "terms">, string, string]> = [
     ["fullName", "Full name", "Dr. Arvind Narayanan"],
@@ -837,7 +887,7 @@ function AddressSection({
       <h1>
         <Truck /> Delivery Address
       </h1>
-      <p>Our logistics team will deliver your mattress to your address at your chosen time slot.</p>
+      <p>Enter your delivery details — our team will deliver directly to your doorstep.</p>
 
       {savedAddresses.length > 0 && (
         <div className="saved-address-pills">
@@ -881,7 +931,7 @@ function AddressSection({
               [
                 "white-glove",
                 "White-Glove Scheduled Delivery",
-                "Priority doorstep delivery at your chosen date and time slot by our logistics team.",
+                "Priority doorstep delivery and room setup by our logistics team.",
                 "Recommended",
               ],
               [
@@ -907,37 +957,6 @@ function AddressSection({
           </div>
         </>
       )}
-
-      <b className="subheading">
-        <Calendar size={13} style={{ display: "inline", marginRight: 5 }} />
-        Choose preferred delivery date &amp; time window
-      </b>
-      <div className="slot-picker-grid">
-        <div className="slot-pills">
-          {upcomingDates.map((d) => (
-            <button
-              type="button"
-              key={d}
-              className={deliveryDate === d ? "selected" : ""}
-              onClick={() => setDeliveryDate(d)}
-            >
-              {d}
-            </button>
-          ))}
-        </div>
-        <div className="slot-pills">
-          {deliverySlots.map((slot) => (
-            <button
-              type="button"
-              key={slot}
-              className={deliveryTimeSlot === slot ? "selected" : ""}
-              onClick={() => setDeliveryTimeSlot(slot)}
-            >
-              {slot}
-            </button>
-          ))}
-        </div>
-      </div>
     </section>
   );
 }
@@ -1115,10 +1134,10 @@ function BookingConfirmation({
         </ul>
       )}
       <strong>
-        <small>Scheduled Fulfillment</small>
+        <small>Delivery &amp; Fulfillment</small>
         {order.fulfillmentMethod}
         <br />
-        <em>{order.deliverySlot || "Morning slot (09:00–13:00)"}</em>
+        <em>{order.deliverySlot || "Estimated delivery: 3–5 business days"}</em>
       </strong>
       <div>
         <Link href={`/orders/track?orderId=${encodeURIComponent(order.id)}`}>

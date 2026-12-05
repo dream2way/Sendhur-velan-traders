@@ -1,20 +1,23 @@
 "use client";
 
-import { Heart, Scale, ShoppingBag, Star } from "lucide-react";
+import { Heart, Scale, ShoppingBag, Star, Zap } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { Product } from "@/data/products";
 import { formatPrice } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useCommerceStore } from "@/store/commerce-store";
 
 export function ProductCard({ product }: { product: Product }) {
+  const router = useRouter();
   const hydrated = useHydrated();
   const wishlist = useCommerceStore((state) => state.wishlist);
   const compareIds = useCommerceStore((state) => state.compareIds);
   const toggleWishlist = useCommerceStore((state) => state.toggleWishlist);
   const toggleCompare = useCommerceStore((state) => state.toggleCompare);
   const addToCart = useCommerceStore((state) => state.addToCart);
+  const startBuyNow = useCommerceStore((state) => state.startBuyNow);
 
   const saved = hydrated && wishlist.includes(product.id);
   const inCompare = hydrated && compareIds.includes(product.id);
@@ -33,6 +36,20 @@ export function ProductCard({ product }: { product: Product }) {
       : product.stock === "In stock" && stockCount !== undefined && stockCount <= 5
         ? `Only ${stockCount} left`
         : product.stock;
+
+  const defaultVariant = {
+    productId: product.id,
+    size: defaultSize,
+    thickness: defaultThickness,
+    firmness: defaultFirmness,
+    quantity: 1,
+  };
+
+  function handleBuyNow() {
+    if (isOutOfStock) return;
+    startBuyNow(defaultVariant);
+    router.push("/cart?mode=buy-now");
+  }
 
   return (
     <article className="product-card">
@@ -83,22 +100,20 @@ export function ProductCard({ product }: { product: Product }) {
         <div className="warranty">
           {product.warranty} <span>{stockCue}</span>
         </div>
-        <button
-          type="button"
-          className="add-bag"
-          disabled={isOutOfStock}
-          onClick={() =>
-            addToCart({
-              productId: product.id,
-              size: defaultSize,
-              thickness: defaultThickness,
-              firmness: defaultFirmness,
-              quantity: 1,
-            })
-          }
-        >
-          <ShoppingBag size={15} /> {isOutOfStock ? "Out of stock" : `Add ${defaultSize}`}
-        </button>
+        {isOutOfStock ? (
+          <button type="button" className="add-bag" disabled>
+            <ShoppingBag size={14} /> Out of stock
+          </button>
+        ) : (
+          <div className="product-card-actions">
+            <button type="button" className="add-bag" onClick={() => addToCart(defaultVariant)}>
+              <ShoppingBag size={14} /> Add to cart
+            </button>
+            <button type="button" className="buy-now" onClick={handleBuyNow}>
+              <Zap size={14} fill="currentColor" /> Buy now
+            </button>
+          </div>
+        )}
       </div>
     </article>
   );

@@ -1,8 +1,9 @@
 "use client";
 
-import { Check, Scale, ShoppingBag, Star, Trash2, X } from "lucide-react";
+import { Check, Scale, ShoppingBag, Star, Trash2, X, Zap } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { SiteChrome } from "@/components/site-chrome";
 import { Button } from "@/components/ui";
 import { formatPrice, getCategoryProfile, products as seedProducts } from "@/data/products";
@@ -11,12 +12,14 @@ import { useCommerceStore } from "@/store/commerce-store";
 import { useProductStore } from "@/store/product-store";
 
 export default function ComparePage() {
+  const router = useRouter();
   const hydrated = useHydrated();
   const storeProducts = useProductStore((state) => state.products);
   const compareIds = useCommerceStore((state) => state.compareIds);
   const toggleCompare = useCommerceStore((state) => state.toggleCompare);
   const clearCompare = useCommerceStore((state) => state.clearCompare);
   const addToCart = useCommerceStore((state) => state.addToCart);
+  const startBuyNow = useCommerceStore((state) => state.startBuyNow);
 
   const products = hydrated ? storeProducts : seedProducts;
   const activeCompareIds = hydrated ? compareIds : [];
@@ -234,10 +237,28 @@ export default function ComparePage() {
                               })
                             }
                           >
-                            <ShoppingBag size={13} /> Add {item.sizes[0]}
+                            <ShoppingBag size={13} /> Add to cart
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="gold"
+                            className="button-small"
+                            disabled={item.stock === "Out of stock"}
+                            onClick={() => {
+                              startBuyNow({
+                                productId: item.id,
+                                size: item.sizes[0] ?? "Standard",
+                                thickness: item.thicknesses[0] ?? "Standard",
+                                firmness: item.firmness[0] ?? "Medium Firm 7/10",
+                                quantity: 1,
+                              });
+                              router.push("/cart?mode=buy-now");
+                            }}
+                          >
+                            <Zap size={13} fill="currentColor" /> Buy now
                           </Button>
                           <Link href={`/products/${item.slug}`}>
-                            <Button type="button" variant="gold" className="button-small">
+                            <Button type="button" variant="ghost" className="button-small">
                               Configure
                             </Button>
                           </Link>

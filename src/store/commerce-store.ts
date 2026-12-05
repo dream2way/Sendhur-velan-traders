@@ -16,12 +16,16 @@ type Toast = { id: number; message: string } | null;
 
 type CommerceState = {
   cart: CartLine[];
+  buyNowItem: CartLine | null;
   wishlist: string[];
   compareIds: string[];
   toast: Toast;
   conciergeOpen: boolean;
   conciergeTopic: string;
   addToCart: (line: Omit<CartLine, "lineId">) => void;
+  startBuyNow: (line: Omit<CartLine, "lineId">) => void;
+  updateBuyNowQuantity: (quantity: number) => void;
+  clearBuyNow: () => void;
   updateQuantity: (lineId: string, quantity: number) => void;
   removeFromCart: (lineId: string) => void;
   clearCart: () => void;
@@ -40,6 +44,7 @@ export const useCommerceStore = create<CommerceState>()(
   persist(
     (set) => ({
       cart: [],
+      buyNowItem: null,
       wishlist: [],
       compareIds: [],
       toast: null,
@@ -74,6 +79,22 @@ export const useCommerceStore = create<CommerceState>()(
             toast: { id: Date.now(), message: "Added to your royal shopping bag." },
           };
         }),
+      startBuyNow: (line) =>
+        set({
+          buyNowItem: {
+            ...line,
+            quantity: Math.max(1, Math.floor(line.quantity || 1)),
+            lineId: `buy-now-${line.productId}-${Date.now()}`,
+          },
+        }),
+      updateBuyNowQuantity: (quantity) =>
+        set((state) => ({
+          buyNowItem:
+            !state.buyNowItem || quantity < 1
+              ? null
+              : { ...state.buyNowItem, quantity: Math.floor(quantity) },
+        })),
+      clearBuyNow: () => set({ buyNowItem: null }),
       updateQuantity: (lineId, quantity) =>
         set((state) => ({
           cart:
@@ -113,7 +134,7 @@ export const useCommerceStore = create<CommerceState>()(
             wishlist: mergedWishlist,
           };
         }),
-      clearSessionCommerce: () => set({ cart: [], wishlist: [] }),
+      clearSessionCommerce: () => set({ cart: [], buyNowItem: null, wishlist: [] }),
       toggleWishlist: (productId) =>
         set((state) => {
           const saved = state.wishlist.includes(productId);
@@ -157,6 +178,7 @@ export const useCommerceStore = create<CommerceState>()(
       name: "svt-commerce",
       partialize: (state) => ({
         cart: Array.isArray(state.cart) ? state.cart : [],
+        buyNowItem: state.buyNowItem ?? null,
         wishlist: Array.isArray(state.wishlist) ? state.wishlist : [],
         compareIds: Array.isArray(state.compareIds) ? state.compareIds : [],
       }),
