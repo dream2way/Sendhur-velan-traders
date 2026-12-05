@@ -263,6 +263,11 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
     removeFromCart(lineId);
   }
 
+  function onInvalidAddress() {
+    setToast("Please fill in your delivery address details above.");
+    document.getElementById("address")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   async function onPlaceOrder(values: AddressForm) {
     if (!settings.ordersEnabled) {
       setToast("New orders are temporarily paused by store settings.");
@@ -597,26 +602,15 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
                   delivery={delivery}
                   setDelivery={setDelivery}
                 />
-                <PaymentSection payment={payment} setPayment={setPayment} pinCheck={pinCheck} />
-
-                <section className="checkout-card place-order">
-                  <Button
-                    type="button"
-                    className="place-button"
-                    disabled={!settings.ordersEnabled || isProcessingPayment}
-                    onClick={form.handleSubmit(onPlaceOrder)}
-                  >
-                    <ShieldCheck />{" "}
-                    {!settings.ordersEnabled
-                      ? "Ordering temporarily paused"
-                      : isProcessingPayment
-                        ? "Processing payment..."
-                        : isRazorpayConfigured && payment !== "handover"
-                          ? `Pay securely & place order (${formatPrice(payable)})`
-                          : `Place order (${formatPrice(payable)})`}
-                  </Button>
-                  <small>{settings.orderNotice}</small>
-                </section>
+                <PaymentSection
+                  payment={payment}
+                  setPayment={setPayment}
+                  pinCheck={pinCheck}
+                  payable={payable}
+                  ordersEnabled={settings.ordersEnabled}
+                  isProcessingPayment={isProcessingPayment}
+                  onPay={() => void form.handleSubmit(onPlaceOrder, onInvalidAddress)()}
+                />
               </div>
 
               <aside className="checkout-side">
@@ -854,7 +848,7 @@ function AddressSection({
   ];
 
   return (
-    <section className="checkout-card address-card">
+    <section className="checkout-card address-card" id="address">
       <h1>
         <Truck /> Delivery Address
       </h1>
@@ -936,70 +930,127 @@ function PaymentSection({
   payment,
   setPayment,
   pinCheck,
+  payable,
+  ordersEnabled,
+  isProcessingPayment,
+  onPay,
 }: {
   payment: string;
   setPayment: (value: string) => void;
   pinCheck: ReturnType<typeof checkPincodeServiceability> | null;
+  payable: number;
+  ordersEnabled: boolean;
+  isProcessingPayment: boolean;
+  onPay: () => void;
 }) {
-  const methods = [
-    ["upi", "UPI (Google Pay, PhonePe, Paytm)", "Pay via any UPI app or QR code", "2% Instant Off"],
-    [
-      "card",
-      "Credit / Debit Card & EMI",
-      "Visa, Mastercard, RuPay, Amex · No-Cost EMI available",
-      "No-Cost EMI",
-    ],
-    ["netbanking", "Net Banking", "HDFC, ICICI, SBI, Axis, Kotak & more", ""],
-    [
-      "handover",
-      "Pay on Delivery",
-      "Pay via cash, UPI or card at doorstep (TN & South India PINs)",
-      "",
-    ],
+  const methods: Array<{
+    value: string;
+    title: string;
+    copy: string;
+    tag: string;
+    detail: string;
+  }> = [
+    {
+      value: "upi",
+      title: "UPI",
+      copy: "Google Pay, PhonePe, Paytm, BHIM & QR",
+      tag: "2% Instant Off",
+      detail: "Pay instantly using any UPI app or QR scan. 2% UPI rebate is already applied.",
+    },
+    {
+      value: "card",
+      title: "Credit / Debit / ATM Card",
+      copy: "Visa, Mastercard, RuPay, Amex · No-Cost EMI",
+      tag: "No-Cost EMI",
+      detail: "Pay in full or choose No-Cost EMI directly inside the secure checkout popup.",
+    },
+    {
+      value: "netbanking",
+      title: "Net Banking",
+      copy: "HDFC, ICICI, SBI, Axis, Kotak & all major banks",
+      tag: "",
+      detail: "Authorize payment directly through your bank's net banking portal.",
+    },
+    {
+      value: "handover",
+      title: "Cash / Pay on Delivery",
+      copy: "Pay via Cash, UPI or Card at doorstep (TN & South India PINs)",
+      tag: "",
+      detail: "",
+    },
   ];
 
+  const ctaLabel = !ordersEnabled
+    ? "Ordering temporarily paused"
+    : isProcessingPayment
+      ? "Processing payment..."
+      : payment === "handover" || !isRazorpayConfigured
+        ? `Place order · ${formatPrice(payable)}`
+        : `Pay ${formatPrice(payable)}`;
+
   return (
-    <section className="checkout-card payment-card" id="payment">
-      <h1>Payment Options</h1>
-      <p>100% safe &amp; secure payments — choose how you&apos;d like to pay.</p>
-      <div className="method-options">
-        {methods.map(([value, title, copy, tag]) => (
-          <label className={payment === value ? "selected" : ""} key={value}>
-            <input type="radio" checked={payment === value} onChange={() => setPayment(value)} />
-            <span>
-              <b>{title}</b>
-              <small>{copy}</small>
-            </span>
-            {tag && <em>{tag}</em>}
-          </label>
-        ))}
+    <section className="checkout-card fk-pay-card" id="payment">
+      <div className="fk-pay-header">
+        <div>
+          <h1>Payment Options</h1>
+          <small>Choose a payment method to complete your order</small>
+        </div>
+        <span className="fk-safe-badge">
+          <ShieldCheck size={15} /> 100% Safe
+        </span>
       </div>
 
-      {payment === "handover" && (
-        <div className="payment-subpanel">
-          <p className="handover-note">
-            {pinCheck
-              ? pinCheck.codEligible
-                ? "✓ Your entered PIN code is eligible for Pay on Delivery."
-                : "✕ Your entered PIN code requires prepaid UPI, Card, or Net Banking."
-              : "Enter a 6-digit South India PIN code above to check Pay on Delivery eligibility."}
-          </p>
-        </div>
-      )}
+      <div className="fk-pay-list" role="radiogroup" aria-label="Payment options">
+        {methods.map((method) => {
+          const selected = payment === method.value;
+          return (
+            <div className={selected ? "fk-pay-item selected" : "fk-pay-item"} key={method.value}>
+              <label className="fk-pay-trigger">
+                <input
+                  type="radio"
+                  name="payment-method"
+                  checked={selected}
+                  onChange={() => setPayment(method.value)}
+                />
+                <span className="fk-pay-meta">
+                  <b>{method.title}</b>
+                  <small>{method.copy}</small>
+                </span>
+                {method.tag && <em className="fk-pay-tag">{method.tag}</em>}
+              </label>
 
-      <div className="security-row">
-        <span>
-          ♙<b>256-bit SSL</b>
-          <small>Encrypted protocol</small>
-        </span>
-        <span>
-          ✺<b>GST Invoice</b>
-          <small>Auto-generated receipt</small>
-        </span>
-        <span>
-          ♜<b>RBI Mandate</b>
-          <small>Tokenized architecture</small>
-        </span>
+              {selected && (
+                <div className="fk-pay-body">
+                  {method.value === "handover" ? (
+                    <p className="handover-note">
+                      {pinCheck
+                        ? pinCheck.codEligible
+                          ? "✓ Your PIN code is eligible for Pay on Delivery."
+                          : "✕ Entered PIN code requires prepaid UPI, Card, or Net Banking."
+                        : "Enter a 6-digit South India PIN code above to check Pay on Delivery eligibility."}
+                    </p>
+                  ) : (
+                    <p className="fk-pay-detail">{method.detail}</p>
+                  )}
+                  <Button
+                    type="button"
+                    variant="gold"
+                    className="fk-pay-cta"
+                    disabled={!ordersEnabled || isProcessingPayment}
+                    onClick={onPay}
+                  >
+                    {ctaLabel}
+                  </Button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="fk-pay-footer">
+        <ShieldCheck size={14} /> Safe and Secure Payments. Easy returns. 100% Authentic handcrafted
+        sleep systems.
       </div>
     </section>
   );

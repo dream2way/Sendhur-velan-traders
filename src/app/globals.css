@@ -2522,18 +2522,133 @@ h3 {
   font-weight: 400;
   text-transform: none;
 }
-.place-order {
-  text-align: center;
+.fk-pay-card {
+  padding: 0;
+  overflow: hidden;
 }
-.place-button {
-  width: 100%;
-  min-height: 50px;
+.fk-pay-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  color: white;
+  background: var(--wine);
 }
-.place-order > small {
+.fk-pay-header h1 {
+  margin: 0;
+  color: white;
+  font-size: 20px;
+}
+.fk-pay-header small {
   display: block;
-  margin-top: 7px;
+  margin-top: 2px;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 12px;
+}
+.fk-safe-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border-radius: 3px;
+  color: var(--wine-dark);
+  background: var(--gold);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.fk-pay-list {
+  display: grid;
+}
+.fk-pay-item {
+  border-bottom: 1px solid var(--line);
+  background: white;
+  transition: background 0.15s ease;
+}
+.fk-pay-item:last-child {
+  border-bottom: 0;
+}
+.fk-pay-item.selected {
+  background: #fdf9f8;
+}
+.fk-pay-trigger {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  padding: 16px 20px;
+  cursor: pointer;
+}
+.fk-pay-trigger input {
+  margin-top: 4px;
+  accent-color: var(--wine);
+}
+.fk-pay-meta b {
+  display: block;
+  color: var(--wine);
+  font-family: var(--font-display);
+  font-size: 16px;
+}
+.fk-pay-meta small {
+  display: block;
+  margin-top: 2px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
+}
+.fk-pay-tag {
+  align-self: center;
+  padding: 3px 7px;
+  border-radius: 2px;
+  color: #635009;
+  background: #eed466;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.fk-pay-body {
+  padding: 0 20px 18px 50px;
+}
+.fk-pay-detail {
+  margin: 0 0 12px;
+  color: #564146;
+  font-size: 12px;
+}
+.fk-pay-body .handover-note {
+  margin: 0 0 12px;
+}
+.fk-pay-cta {
+  min-width: 220px;
+  min-height: 44px;
+  font-weight: 800;
+}
+.fk-pay-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  background: var(--blush);
+  font-size: 12px;
+}
+@media (max-width: 620px) {
+  .fk-pay-header {
+    padding: 14px 16px;
+  }
+  .fk-pay-trigger {
+    padding: 14px 16px;
+  }
+  .fk-pay-body {
+    padding: 0 16px 16px 16px;
+  }
+  .fk-pay-cta {
+    width: 100%;
+  }
 }
 .booking-confirmation {
   position: relative;
