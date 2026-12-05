@@ -1,4 +1,74 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+
+async function mockRazorpayCheckout(page: Page) {
+  let pendingOrder: Record<string, unknown> = {};
+
+  await page.route("https://checkout.razorpay.com/v1/checkout.js", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/javascript",
+      body: `window.Razorpay = function(opts) {
+        this.on = function() {};
+        this.open = function() {
+          Promise.resolve(opts.handler({
+            razorpay_order_id: opts.order_id,
+            razorpay_payment_id: "pay_test_e2e_123",
+            razorpay_signature: "sig_test_e2e_123"
+          }));
+        };
+      };`,
+    });
+  });
+
+  await page.route("**/api/payments/create-order", async (route) => {
+    const body = route.request().postDataJSON() as {
+      customer?: string;
+      email?: string;
+      mobile?: string;
+      city?: string;
+      state?: string;
+      paymentMethodLabel?: string;
+    };
+    const orderId = `SVT-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+    pendingOrder = {
+      id: orderId,
+      customer: body.customer || "Test Customer",
+      email: body.email || "test@example.com",
+      mobile: body.mobile || "9840012345",
+      location: `${body.city || "Chennai"}, ${body.state || "Tamil Nadu"}`,
+      fulfillmentMethod: "White-Glove Scheduled Delivery",
+      deliverySlot: "Estimated delivery: 2–3 business days",
+      paymentMethod: body.paymentMethodLabel || "UPI (Google Pay / PhonePe / Paytm)",
+      paymentStatus: "Paid",
+      razorpayOrderId: "order_test_e2e_123",
+      razorpayPaymentId: "pay_test_e2e_123",
+      items: 1,
+      total: 25000,
+      status: "Confirmed",
+      createdAt: "Just now",
+    };
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        keyId: "rzp_test_e2e",
+        razorpayOrderId: "order_test_e2e_123",
+        orderId,
+        amount: 2500000,
+        currency: "INR",
+        payable: 25000,
+      }),
+    });
+  });
+
+  await page.route("**/api/payments/verify-order", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: true, order: pendingOrder }),
+    });
+  });
+}
 
 test.describe("Sendhur Velan Traders Storefront", () => {
   test.beforeEach(async ({ page }) => {
@@ -75,6 +145,7 @@ test.describe("Sendhur Velan Traders Storefront", () => {
   test("adds mattress to bag, applies coupon, completes checkout, and tracks order", async ({
     page,
   }) => {
+    await mockRazorpayCheckout(page);
     await page.goto("/products/natural-latex-mattress");
     await page.getByRole("button", { name: /Add to bag/i }).click();
     await page.locator("header.site-header a[aria-label='Shopping bag']").click();
@@ -98,11 +169,11 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     await page.getByLabel("Street address & colony").fill("Adyar Main Road");
     await page.getByLabel("City", { exact: true }).fill("Chennai");
     await page.getByLabel("State", { exact: true }).fill("Tamil Nadu");
-    await page.getByText("Pay on Delivery").click();
+    await expect(page.getByText("Pay on Delivery")).toHaveCount(0);
     await expect(page.getByRole("checkbox", { name: /I agree to the/i })).toHaveCount(0);
 
     await expect(page.getByText(/Choose preferred delivery date/i)).toHaveCount(0);
-    await page.getByRole("button", { name: /Place order/i }).click();
+    await page.getByRole("button", { name: /^(Pay ₹|Place order)/i }).click();
     await expect(page.getByRole("heading", { name: /Thank You for Choosing/i })).toBeVisible();
     await expect(page.getByText(/Order ID #SVT-2026-\d+/i)).toBeVisible();
 
@@ -165,6 +236,7 @@ test.describe("Sendhur Velan Traders Storefront", () => {
   test("supports Add to cart and single-product Buy now without mixing saved bag items", async ({
     page,
   }) => {
+    await mockRazorpayCheckout(page);
     await page.goto("/catalog?category=Pillows%20%26%20Accessories");
     const pillowCard = page.locator("article.product-card", {
       hasText: "Contour Latex Cervical Pillow",
@@ -201,11 +273,11 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     await page.getByLabel("Street address & colony").fill("Gopalapuram");
     await page.getByLabel("City", { exact: true }).fill("Chennai");
     await page.getByLabel("State", { exact: true }).fill("Tamil Nadu");
-    await page.getByText("Pay on Delivery").click();
+    await expect(page.getByText("Pay on Delivery")).toHaveCount(0);
     await expect(page.getByRole("checkbox", { name: /I agree to the/i })).toHaveCount(0);
 
     await expect(page.getByText(/Choose preferred delivery date/i)).toHaveCount(0);
-    await page.getByRole("button", { name: /Place order/i }).click();
+    await page.getByRole("button", { name: /^(Pay ₹|Place order)/i }).click();
     await expect(page.getByRole("heading", { name: /Thank You for Choosing/i })).toBeVisible();
 
     // Bag count still reflects the previously added pillow

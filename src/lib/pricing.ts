@@ -143,8 +143,8 @@ export function checkPincodeServiceability(pin: string): PincodeCheckResult {
       serviceable: true,
       eta: "2–3 business days",
       method: "Priority Scheduled Delivery",
-      codEligible: true,
-      message: `Tamil Nadu priority hub (${clean}): Scheduled delivery in 2–3 business days · Handover payment eligible.`,
+      codEligible: false,
+      message: `Tamil Nadu priority hub (${clean}): Scheduled delivery in 2–3 business days.`,
     };
   }
 
@@ -154,8 +154,8 @@ export function checkPincodeServiceability(pin: string): PincodeCheckResult {
       serviceable: true,
       eta: "3–5 business days",
       method: "White-Glove Scheduled Delivery",
-      codEligible: true,
-      message: `South India regional lane (${clean}): White-glove delivery in 3–5 business days · Handover payment eligible.`,
+      codEligible: false,
+      message: `South India regional lane (${clean}): White-glove delivery in 3–5 business days.`,
     };
   }
 

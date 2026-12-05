@@ -128,7 +128,6 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
   const [couponError, setCouponError] = useState("");
   const [delivery, setDelivery] = useState("white-glove");
   const [payment, setPayment] = useState("upi");
-  const [pinPreview, setPinPreview] = useState("");
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState<AdminOrder | null>(null);
 
@@ -207,7 +206,6 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
     form.setValue("landmark", addr.landmark || "");
     form.setValue("city", addr.city, { shouldValidate: true });
     form.setValue("state", addr.state, { shouldValidate: true });
-    setPinPreview(addr.pin);
     setToast(`Filled address: ${addr.label}`);
   }
 
@@ -276,15 +274,6 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
     if (lines.length === 0 || isProcessingPayment) return;
 
     const pinServiceability = checkPincodeServiceability(values.pin);
-    if (payment === "handover") {
-      if (!pinServiceability.codEligible) {
-        setToast(
-          `Payment on Handover is only eligible for Tamil Nadu & South India PIN codes. Select UPI, Card, or NetBanking for PIN ${values.pin}.`,
-        );
-        return;
-      }
-    }
-
     const estimatedDelivery = `Estimated delivery: ${pinServiceability.eta}`;
     const fulfillmentLabel = deliverySetupEnabled
       ? delivery === "white-glove"
@@ -295,11 +284,10 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
       upi: "UPI (Google Pay / PhonePe / Paytm)",
       card: "Credit / Debit Card & No-Cost EMI",
       netbanking: "Net Banking",
-      handover: "Pay on Delivery",
     };
     const paymentMethodLabel = paymentLabels[payment] ?? payment;
 
-    if (isRazorpayConfigured && payment !== "handover") {
+    if (isRazorpayConfigured) {
       setIsProcessingPayment(true);
       try {
         const scriptReady = await loadRazorpayCheckoutScript();
@@ -453,7 +441,6 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
   }
 
   const currentStep = confirmedOrder ? 4 : form.formState.isValid ? 3 : lines.length > 0 ? 2 : 1;
-  const pinCheck = pinPreview.length === 6 ? checkPincodeServiceability(pinPreview) : null;
 
   return (
     <SiteChrome>
@@ -582,7 +569,6 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
                   form={form}
                   savedAddresses={activeUser?.addresses ?? []}
                   onFillAddress={fillFromSavedAddress}
-                  onPinChange={setPinPreview}
                   deliverySetupEnabled={deliverySetupEnabled}
                   delivery={delivery}
                   setDelivery={setDelivery}
@@ -611,7 +597,6 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
                 <PaymentSection
                   payment={payment}
                   setPayment={setPayment}
-                  pinCheck={pinCheck}
                   payable={payable}
                   ordersEnabled={settings.ordersEnabled}
                   isProcessingPayment={isProcessingPayment}
@@ -787,7 +772,6 @@ function AddressSection({
   form,
   savedAddresses,
   onFillAddress,
-  onPinChange,
   deliverySetupEnabled,
   delivery,
   setDelivery,
@@ -795,7 +779,6 @@ function AddressSection({
   form: UseFormReturn<AddressForm>;
   savedAddresses: SavedAddress[];
   onFillAddress: (address: SavedAddress) => void;
-  onPinChange: (pin: string) => void;
   deliverySetupEnabled: boolean;
   delivery: string;
   setDelivery: (value: string) => void;
@@ -837,12 +820,7 @@ function AddressSection({
           <label key={key}>
             {label}
             <input
-              {...form.register(key, {
-                onChange:
-                  key === "pin"
-                    ? (event) => onPinChange(event.target.value.replace(/\D/g, ""))
-                    : undefined,
-              })}
+              {...form.register(key)}
               placeholder={placeholder}
               aria-invalid={Boolean(form.formState.errors[key])}
             />
@@ -894,7 +872,6 @@ function AddressSection({
 function PaymentSection({
   payment,
   setPayment,
-  pinCheck,
   payable,
   ordersEnabled,
   isProcessingPayment,
@@ -902,7 +879,6 @@ function PaymentSection({
 }: {
   payment: string;
   setPayment: (value: string) => void;
-  pinCheck: ReturnType<typeof checkPincodeServiceability> | null;
   payable: number;
   ordersEnabled: boolean;
   isProcessingPayment: boolean;
@@ -912,16 +888,15 @@ function PaymentSection({
     { value: "upi", title: "UPI", tag: "2% Off" },
     { value: "card", title: "Card", tag: "No-Cost EMI" },
     { value: "netbanking", title: "Net Banking", tag: "" },
-    { value: "handover", title: "Pay on Delivery", tag: "" },
   ];
 
   const ctaLabel = !ordersEnabled
     ? "Ordering temporarily paused"
     : isProcessingPayment
       ? "Processing payment..."
-      : payment === "handover" || !isRazorpayConfigured
-        ? `Place order · ${formatPrice(payable)}`
-        : `Pay ${formatPrice(payable)}`;
+      : isRazorpayConfigured
+        ? `Pay ${formatPrice(payable)}`
+        : `Place order · ${formatPrice(payable)}`;
 
   return (
     <section className="checkout-card fk-pay-card" id="payment">
@@ -952,16 +927,6 @@ function PaymentSection({
           );
         })}
       </div>
-
-      {payment === "handover" && (
-        <p className="handover-note fk-pay-note">
-          {pinCheck
-            ? pinCheck.codEligible
-              ? "✓ PIN eligible for Pay on Delivery."
-              : "✕ This PIN requires UPI, Card, or Net Banking."
-            : "Enter a 6-digit South India PIN above to check eligibility."}
-        </p>
-      )}
 
       <div className="fk-pay-action">
         <Button

@@ -53,7 +53,7 @@ assert.notEqual(
 const pinTN = checkPincodeServiceability("600001");
 assert.equal(pinTN.valid, true);
 assert.equal(pinTN.serviceable, true);
-assert.equal(pinTN.codEligible, true);
+assert.equal(pinTN.codEligible, false);
 
 const pinNorth = checkPincodeServiceability("110001");
 assert.equal(pinNorth.serviceable, true);
