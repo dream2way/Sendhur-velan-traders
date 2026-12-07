@@ -177,6 +177,12 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     await expect(page.getByRole("heading", { name: /Thank You for Choosing/i })).toBeVisible();
     await expect(page.getByText(/Order ID #SVT-2026-\d+/i)).toBeVisible();
 
+    const [invoiceDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: /Download invoice/i }).click(),
+    ]);
+    expect(invoiceDownload.suggestedFilename()).toMatch(/^SVT-2026-\d+-invoice\.pdf$/);
+
     await page.getByRole("link", { name: /Track shipment/i }).click();
     await expect(page).toHaveURL(/\/orders\/track/);
     await expect(page.getByRole("heading", { name: "Karthik Sundaram" })).toBeVisible();
