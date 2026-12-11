@@ -18,11 +18,11 @@ export default function PrivacyPolicyPage() {
       sections={[
         {
           heading: "Information Collected",
-          body: "We collect only the details necessary to tailor your mattress, arrange scheduled delivery, issue GST invoices, and honor warranty claims: name, phone number, email, shipping address, and bedframe measurements.",
+          body: "We collect only the details necessary to tailor your mattress, arrange scheduled delivery, and issue GST invoices: name, phone number, email, shipping address, and bedframe measurements.",
         },
         {
           heading: "Order & Concierge Records",
-          body: "Bespoke dimension notes, order updates, and customer review submissions are stored strictly for fulfillment, warranty verification, and concierge support.",
+          body: "Bespoke dimension notes, order updates, and customer review submissions are stored strictly for fulfillment and concierge support.",
         },
         {
           heading: "Newsletter & Preferences",

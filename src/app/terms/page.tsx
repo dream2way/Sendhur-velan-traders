@@ -13,7 +13,7 @@ export default function TermsPage() {
     <PolicyPage
       eyebrow="Atelier Governance"
       title="Terms of Service"
-      summary="Terms governing mattress customization, pricing, delivery scheduling, warranty coverage, and use of the Sendhur Velan Traders storefront."
+      summary="Terms governing mattress customization, pricing, delivery scheduling, and use of the Sendhur Velan Traders storefront."
       updated="December 2026"
       sections={[
         {

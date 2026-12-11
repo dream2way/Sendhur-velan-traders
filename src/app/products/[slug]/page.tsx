@@ -23,7 +23,7 @@ export async function generateMetadata({
   }
 
   const imagePath = product.images[0] || "/images/bed-main.jpg";
-  const description = `${product.description} Starting from ₹${product.price.toLocaleString("en-IN")}. ${product.warranty} with 100-night sleep trial.`;
+  const description = `${product.description} Starting from ₹${product.price.toLocaleString("en-IN")}.`;
 
   return {
     title: `${product.name} — ${product.category}`,

@@ -162,7 +162,7 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     await page.getByLabel("Full name").fill("Karthik Sundaram");
     await page.getByLabel("Mobile number").fill("9840012345");
     await page
-      .getByLabel("Email address (for tax invoice & warranty)")
+      .getByLabel("Email address (for tax invoice & updates)")
       .fill("karthik.test@example.com");
     await page.getByLabel("PIN code").fill("600001");
     await page.getByLabel("House / flat no. & estate name").fill("12 Lotus Enclave");
@@ -273,7 +273,7 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     await page.getByLabel("Full name").fill("Ananya Krishnan");
     await page.getByLabel("Mobile number").fill("9884047459");
     await page
-      .getByLabel("Email address (for tax invoice & warranty)")
+      .getByLabel("Email address (for tax invoice & updates)")
       .fill("ananya.test@example.com");
     await page.getByLabel("PIN code").fill("600001");
     await page.getByLabel("House / flat no. & estate name").fill("42 Cathedral Road");

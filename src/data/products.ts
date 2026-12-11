@@ -34,7 +34,7 @@ export type Product = {
   discountPercentage: number;
   rating: number;
   reviewCount: number;
-  warranty: string;
+  warranty?: string;
   architecture: string;
   firmness: string[];
   thicknesses: string[];
@@ -326,7 +326,6 @@ const productSeeds: ProductSeed[] = [
     originalPrice: 24999,
     rating: 4.8,
     reviewCount: 128,
-    warranty: "10-Year Warranty",
     architecture: "Natural Latex",
     firmness: ["Medium Soft 5/10", "Medium Firm 7/10", "Orthopedic 9/10"],
     thicknesses: ['4" Guest', '6" Standard', '8" Royal', '10" Emperor'],
@@ -356,7 +355,6 @@ const productSeeds: ProductSeed[] = [
     originalPrice: 19999,
     rating: 4.9,
     reviewCount: 94,
-    warranty: "8-Year Warranty",
     architecture: "Orthopedic Spine-Support",
     firmness: ["Medium Firm 7/10", "Orthopedic 9/10"],
     thicknesses: ['6" Standard', '8" Royal'],
@@ -376,7 +374,6 @@ const productSeeds: ProductSeed[] = [
     originalPrice: 21499,
     rating: 4.7,
     reviewCount: 86,
-    warranty: "7-Year Warranty",
     architecture: "Memory Foam Contouring",
     firmness: ["Medium Soft 5/10", "Medium Firm 7/10"],
     thicknesses: ['6" Standard', '8" Royal'],
@@ -396,7 +393,6 @@ const productSeeds: ProductSeed[] = [
     originalPrice: 13999,
     rating: 4.6,
     reviewCount: 62,
-    warranty: "5-Year Warranty",
     architecture: "Premium High-Resilience",
     firmness: ["Medium Soft 5/10", "Orthopedic Firm 9/10"],
     thicknesses: ['6" Standard', '8" Royal'],
@@ -416,7 +412,6 @@ const productSeeds: ProductSeed[] = [
     originalPrice: 36999,
     rating: 5,
     reviewCount: 43,
-    warranty: "10-Year Warranty",
     architecture: "Royal Euro-Top Hybrid",
     firmness: ["Medium Firm 7/10", "Orthopedic 9/10"],
     thicknesses: ['8" Royal', '10" Emperor'],
@@ -441,7 +436,6 @@ const productSeeds: ProductSeed[] = [
     originalPrice: 10499,
     rating: 5,
     reviewCount: 43,
-    warranty: "5-Year Warranty",
     architecture: "Natural Latex",
     firmness: ["Medium Soft 5/10", "Medium Firm 7/10"],
     thicknesses: ['4" Guest', '6" Standard'],
@@ -461,7 +455,6 @@ const productSeeds: ProductSeed[] = [
     originalPrice: 25999,
     rating: 4.8,
     reviewCount: 51,
-    warranty: "10-Year Warranty",
     architecture: "Orthopedic Spine-Support",
     firmness: ["Medium Firm 7/10", "Orthopedic 9/10"],
     thicknesses: ['8" Royal', '10" Emperor'],
@@ -481,7 +474,6 @@ const productSeeds: ProductSeed[] = [
     originalPrice: 29999,
     rating: 4.9,
     reviewCount: 77,
-    warranty: "8-Year Warranty",
     architecture: "Royal Euro-Top Hybrid",
     firmness: ["Medium Firm 7/10"],
     thicknesses: ['8" Royal', '10" Emperor'],
@@ -501,7 +493,6 @@ const productSeeds: ProductSeed[] = [
     originalPrice: 12000,
     rating: 4.5,
     reviewCount: 31,
-    warranty: "5-Year Warranty",
     architecture: "Premium High-Resilience",
     firmness: ["Medium Soft 5/10"],
     thicknesses: ['6" Standard'],
@@ -521,7 +512,6 @@ const productSeeds: ProductSeed[] = [
     originalPrice: 4999,
     rating: 4.9,
     reviewCount: 112,
-    warranty: "2-Year Warranty",
     architecture: "Pillows & Bedding",
     firmness: ["Medium Soft 5/10"],
     thicknesses: ["Standard"],
@@ -541,7 +531,6 @@ const productSeeds: ProductSeed[] = [
     originalPrice: 45000,
     rating: 4.9,
     reviewCount: 27,
-    warranty: "10-Year Warranty",
     architecture: "Royal Euro-Top Hybrid",
     firmness: ["Medium Firm 7/10", "Orthopedic 9/10"],
     thicknesses: ['10" Emperor'],
@@ -561,7 +550,6 @@ const productSeeds: ProductSeed[] = [
     originalPrice: 16000,
     rating: 4.8,
     reviewCount: 65,
-    warranty: "7-Year Warranty",
     architecture: "Orthopedic Spine-Support",
     firmness: ["Orthopedic 9/10"],
     thicknesses: ['6" Standard', '8" Royal'],
@@ -577,7 +565,6 @@ export function buildProductSpecifications(
 ) {
   return {
     architecture: product.architecture,
-    warranty: product.warranty,
     availability: product.stock,
     availableSizes: product.sizes.join(", "),
     comfortOptions: product.firmness.join(", "),

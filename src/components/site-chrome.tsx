@@ -374,8 +374,7 @@ export function Footer() {
             Track Order
           </Link>
           <Link href="/account">My Account</Link>
-          <Link href="/shipping-returns">100-Night Sleep Trial</Link>
-          <Link href="/warranty">10-Year Warranty</Link>
+          <Link href="/shipping-returns">Shipping &amp; Delivery</Link>
           <a href={`tel:${SITE_PHONE_PRIMARY.replace(/\s+/g, "")}`}>☎ {SITE_PHONE_PRIMARY}</a>
           <a href={`tel:${SITE_PHONE_SECONDARY.replace(/\s+/g, "")}`}>☎ {SITE_PHONE_SECONDARY}</a>
           <a href={`mailto:${displayEmail}`}>{displayEmail}</a>
@@ -404,7 +403,7 @@ export function Footer() {
         <span>© 2026 {displayName}. All Rights Reserved. Luxury Sleep Systems.</span>
         <span>
           <Link href="/privacy-policy">Privacy</Link> · <Link href="/terms">Terms</Link> ·{" "}
-          <Link href="/shipping-returns">Delivery &amp; Trial</Link>
+          <Link href="/shipping-returns">Shipping &amp; Delivery</Link>
         </span>
       </div>
     </footer>

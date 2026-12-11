@@ -508,7 +508,7 @@ h3 {
 
 .benefits-strip {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 20px;
   padding-top: 33px;
   padding-bottom: 33px;
@@ -852,7 +852,7 @@ h3 {
 }
 .why-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 20px;
 }
 .why-card {
@@ -1133,7 +1133,7 @@ h3 {
 }
 .catalog-benefits {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 10px;
   padding: 13px;
   border: 1px solid #f2e0dd;
@@ -1825,7 +1825,7 @@ h3 {
 }
 .trust-cards {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   margin-top: 20px;
 }
 .trust-cards span {
@@ -2831,7 +2831,7 @@ h3 {
     min-height: 350px;
   }
   .benefits-strip {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(3, 1fr);
   }
   .section {
     padding: 65px 0;
@@ -2966,6 +2966,7 @@ h3 {
     gap: 10px;
     padding-top: 20px;
     padding-bottom: 20px;
+    grid-template-columns: 1fr;
   }
   .icon-tile {
     min-height: 155px;
@@ -3043,9 +3044,6 @@ h3 {
     font-size: 15px;
   }
   .catalog-grid .product-price s {
-    display: none;
-  }
-  .catalog-grid .warranty span {
     display: none;
   }
   .catalog-grid .product-card-actions {

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 export const metadata: Metadata = {
   title: "Compare Mattresses Side-by-Side",
   description:
-    "Compare firmness ratings, core density, layers, warranty duration, and starting prices across Sendhur Velan Traders mattresses.",
+    "Compare firmness ratings, core density, layers, and starting prices across Sendhur Velan Traders mattresses.",
   alternates: { canonical: "/compare" },
 };
 

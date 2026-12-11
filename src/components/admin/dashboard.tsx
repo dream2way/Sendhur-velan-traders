@@ -52,8 +52,8 @@ export function AdminDashboard() {
           <span>Today’s atelier pulse</span>
           <h2>Everything at a glance.</h2>
           <p>
-            Keep products, variant SKUs, orders, 100-night trial returns, enquiries, and storefront
-            settings in alignment.
+            Keep products, variant SKUs, orders, return requests, enquiries, and storefront settings
+            in alignment.
           </p>
         </div>
         <Link href="/admin/products">
@@ -163,7 +163,7 @@ export function AdminDashboard() {
               <b>{reviews.filter((review) => !review.approved).length} awaiting approval</b>
             </li>
             <li>
-              <span>Open trial returns / exchanges</span>
+              <span>Open return / exchange requests</span>
               <b>
                 {returns.filter((r) => r.status !== "Refunded" && r.status !== "Rejected").length}{" "}
                 active

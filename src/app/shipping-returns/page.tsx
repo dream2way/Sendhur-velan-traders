@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { PolicyPage } from "@/components/policy-page";
 
 export const metadata: Metadata = {
-  title: "Delivery & 100-Night Sleep Trial",
+  title: "Shipping & Delivery",
   description:
-    "White-glove delivery timelines across Tamil Nadu and pan-India plus details on our 100-night comfort adjustment trial.",
+    "White-glove delivery timelines across Tamil Nadu and pan-India from Sendhur Velan Traders.",
   alternates: { canonical: "/shipping-returns" },
 };
 
@@ -12,8 +12,8 @@ export default function ShippingReturnsPage() {
   return (
     <PolicyPage
       eyebrow="White-Glove Care"
-      title="Delivery & 100-Night Sleep Trial"
-      summary="Scheduled doorstep delivery across India and a 100-night comfort adjustment trial for complete peace of mind."
+      title="Shipping & Delivery"
+      summary="Scheduled doorstep delivery across India for complete peace of mind."
       updated="December 2026"
       sections={[
         {
@@ -25,12 +25,8 @@ export default function ShippingReturnsPage() {
           body: "Complimentary on orders meeting the store free-delivery threshold. Specialists deliver directly to your address within your selected time window.",
         },
         {
-          heading: "100-Night Sleep Trial",
-          body: "Sleep on your standard-size mattress for at least 21 adjustment nights. Within 100 nights of delivery, you may request a firmness swap, size exchange, or return directly from Your Account or Track Order.",
-        },
-        {
-          heading: "Return Eligibility & Custom Orders",
-          body: "Returned items must be clean and free of stains or structural tears with a waterproof protector used. Custom Bespoke dimensions and hygienic opened pillows are eligible for crafting rework rather than standard return.",
+          heading: "Size Exchanges & Custom Orders",
+          body: "Standard-size orders may request a size exchange or return review from Your Account or Track Order. Custom Bespoke dimensions and hygienic opened pillows are crafted to order and eligible for crafting rework rather than standard return.",
         },
       ]}
     />
