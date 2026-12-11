@@ -83,6 +83,7 @@ export function calculateVariantPricing(
 ) {
   const cleanSize = size.startsWith("Custom") ? "Custom Bespoke" : size;
   const override = product.variantPrices?.[variantKey(cleanSize, thickness)];
+  const overrideSku = override?.sku?.trim();
   if (override && override.price > 0) {
     const ratio = product.price > 0 ? product.originalPrice / product.price : 1.25;
     const price = Math.round(override.price);
@@ -90,7 +91,7 @@ export function calculateVariantPricing(
     const savings = Math.max(0, originalPrice - price);
     const discountPercentage =
       originalPrice > 0 ? Math.round((1 - price / originalPrice) * 100) : 0;
-    const sku = override.sku?.trim() || buildDefaultSku(product.id, cleanSize, thickness);
+    const sku = overrideSku || buildDefaultSku(product.id, cleanSize, thickness);
     return { price, originalPrice, savings, discountPercentage, sku, isOverride: true };
   }
 
@@ -106,7 +107,7 @@ export function calculateVariantPricing(
   const originalPrice = Math.max(price, Math.round(product.originalPrice * multiplier));
   const savings = Math.max(0, originalPrice - price);
   const discountPercentage = originalPrice > 0 ? Math.round((1 - price / originalPrice) * 100) : 0;
-  const sku = buildDefaultSku(product.id, cleanSize, thickness);
+  const sku = overrideSku || buildDefaultSku(product.id, cleanSize, thickness);
 
   return { price, originalPrice, savings, discountPercentage, sku, isOverride: false };
 }

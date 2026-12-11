@@ -28,6 +28,7 @@ export function FirebaseProvider() {
   const setSessionUser = useAuthStore((state) => state.setSessionUser);
   const setProducts = useProductStore((state) => state.setProducts);
   const setCustomCatalogsFromCloud = useProductStore((state) => state.setCustomCatalogsFromCloud);
+  const setRemovedCatalogsFromCloud = useProductStore((state) => state.setRemovedCatalogsFromCloud);
   const markCloudLoaded = useProductStore((state) => state.markCloudLoaded);
 
   const setOrders = useAdminStore((state) => state.setOrders);
@@ -39,11 +40,13 @@ export function FirebaseProvider() {
   const setSubscribers = useAdminStore((state) => state.setSubscribers);
   const setSettings = useAdminStore((state) => state.setSettings);
   const cloudCustomCatalogs = useAdminStore((state) => state.settings.customCatalogs);
+  const cloudRemovedCatalogs = useAdminStore((state) => state.settings.removedCatalogs);
 
   const cart = useCommerceStore((state) => state.cart);
   const wishlist = useCommerceStore((state) => state.wishlist);
   const mergeCloudCommerce = useCommerceStore((state) => state.mergeCloudCommerce);
   const commerceReadyUidRef = useRef<string | null>(null);
+  const lastSyncedCommerceRef = useRef<string>("");
 
   useEffect(() => {
     if (!isFirebaseConfigured) return;
@@ -70,6 +73,11 @@ export function FirebaseProvider() {
     setCustomCatalogsFromCloud(cloudCustomCatalogs);
   }, [cloudCustomCatalogs, setCustomCatalogsFromCloud]);
 
+  useEffect(() => {
+    if (!isFirebaseConfigured || !cloudRemovedCatalogs) return;
+    setRemovedCatalogsFromCloud(cloudRemovedCatalogs);
+  }, [cloudRemovedCatalogs, setRemovedCatalogsFromCloud]);
+
   // Subscribe to approved reviews publicly, or all reviews (including pending) for admins.
   useEffect(() => {
     if (!isFirebaseConfigured) return;
@@ -79,7 +87,14 @@ export function FirebaseProvider() {
 
   // Subscribe to role-scoped collections (full admin feeds vs customer's own orders/returns).
   useEffect(() => {
-    if (!isFirebaseConfigured || !user) return;
+    if (!isFirebaseConfigured) return;
+    if (!user) {
+      setCustomers([]);
+      setEnquiries([]);
+      setSubscribers([]);
+      setReturns([]);
+      return;
+    }
 
     if (user.role === "admin") {
       const unsubOrders = subscribeAllOrders(setOrders);
@@ -96,6 +111,9 @@ export function FirebaseProvider() {
       };
     }
 
+    setCustomers([]);
+    setEnquiries([]);
+    setSubscribers([]);
     const unsubUserOrders = subscribeUserOrders(user.email, setOrders);
     const unsubUserReturns = subscribeUserReturns(user.email, setReturns);
     return () => {
@@ -107,6 +125,7 @@ export function FirebaseProvider() {
   // Hydrate/merge signed-in user's saved cloud cart & wishlist before enabling write-back sync.
   useEffect(() => {
     commerceReadyUidRef.current = null;
+    lastSyncedCommerceRef.current = "";
     if (!isFirebaseConfigured || !user?.id) {
       return;
     }
@@ -118,9 +137,14 @@ export function FirebaseProvider() {
         mergeCloudCommerce(cloud.cart, cloud.wishlist);
         commerceReadyUidRef.current = activeUid;
         const latest = useCommerceStore.getState();
-        void updateUserCommerceInFirestore(activeUid, latest.cart, latest.wishlist).catch(
-          console.error,
-        );
+        const sig = JSON.stringify({ cart: latest.cart, wishlist: latest.wishlist });
+        const cloudSig = JSON.stringify({ cart: cloud.cart, wishlist: cloud.wishlist });
+        lastSyncedCommerceRef.current = sig;
+        if (sig !== cloudSig) {
+          void updateUserCommerceInFirestore(activeUid, latest.cart, latest.wishlist).catch(
+            console.error,
+          );
+        }
       })
       .catch((error) => {
         console.error(error);
@@ -136,6 +160,9 @@ export function FirebaseProvider() {
   // Sync signed-in customer's cart & wishlist to Firestore users/{uid}.
   useEffect(() => {
     if (!isFirebaseConfigured || !user?.id || commerceReadyUidRef.current !== user.id) return;
+    const sig = JSON.stringify({ cart, wishlist });
+    if (sig === lastSyncedCommerceRef.current) return;
+    lastSyncedCommerceRef.current = sig;
     void updateUserCommerceInFirestore(user.id, cart, wishlist).catch(console.error);
   }, [user?.id, cart, wishlist]);
 

@@ -32,7 +32,14 @@ export function MarketingManager() {
 
   function createCoupon() {
     const clean = code.trim().toUpperCase();
-    if (!clean || discount < 1 || discount > 90 || limit < 1) {
+    if (
+      !clean ||
+      !Number.isFinite(discount) ||
+      !Number.isFinite(limit) ||
+      discount < 1 ||
+      discount > 90 ||
+      limit < 1
+    ) {
       setToast("Enter a coupon code, discount (1–90%), and usage limit.");
       return;
     }
@@ -73,8 +80,11 @@ export function MarketingManager() {
                 type="number"
                 min="1"
                 max="90"
-                value={discount}
-                onChange={(event) => setDiscount(Number(event.target.value))}
+                value={discount || ""}
+                onChange={(event) => {
+                  const val = Number(event.target.value);
+                  setDiscount(Number.isFinite(val) ? val : 0);
+                }}
               />
             </label>
             <label>
@@ -83,8 +93,11 @@ export function MarketingManager() {
                 type="number"
                 min="1"
                 max="10000"
-                value={limit}
-                onChange={(event) => setLimit(Number(event.target.value))}
+                value={limit || ""}
+                onChange={(event) => {
+                  const val = Number(event.target.value);
+                  setLimit(Number.isFinite(val) ? val : 0);
+                }}
               />
             </label>
             <Button type="button" onClick={createCoupon}>
@@ -327,7 +340,7 @@ export function SettingsManager() {
   const saveSettings = useAdminStore((state) => state.saveSettings);
   const setToast = useCommerceStore((state) => state.setToast);
   const settingsKey = hydrated
-    ? `hydrated-${savedSettings.storeName}-${savedSettings.supportEmail}-${savedSettings.freeDeliveryThreshold}-${savedSettings.ordersEnabled}-${savedSettings.deliverySetupEnabled}-${savedSettings.orderNotice}`
+    ? `hydrated-${savedSettings.storeName}-${savedSettings.supportEmail}-${savedSettings.freeDeliveryThreshold}-${savedSettings.ordersEnabled}-${savedSettings.deliverySetupEnabled}-${savedSettings.orderNotice}-${JSON.stringify(savedSettings.hiddenCatalogs ?? [])}-${JSON.stringify(savedSettings.customCatalogs ?? [])}-${JSON.stringify(savedSettings.removedCatalogs ?? [])}`
     : "ssr";
 
   return (
@@ -398,9 +411,10 @@ function SettingsForm({
                 type="number"
                 min="0"
                 value={settings.freeDeliveryThreshold}
-                onChange={(event) =>
-                  update("freeDeliveryThreshold", Math.max(0, Number(event.target.value)))
-                }
+                onChange={(event) => {
+                  const val = Number(event.target.value);
+                  update("freeDeliveryThreshold", Number.isFinite(val) ? Math.max(0, val) : 0);
+                }}
               />
             </label>
             <label className="settings-switch">

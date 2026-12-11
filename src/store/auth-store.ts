@@ -37,17 +37,18 @@ export type RegisteredAccount = {
   name: string;
   email: string;
   phone: string;
-  password: string;
+  passwordHash: string;
   role: UserRole;
   addresses: SavedAddress[];
 };
 
-export type SessionUser = Omit<RegisteredAccount, "password">;
+export type SessionUser = Omit<RegisteredAccount, "passwordHash">;
 
 type AuthResult = { ok: boolean; error?: string; user?: SessionUser };
 
 type AuthState = {
   user: SessionUser | null;
+  authReady: boolean;
   accounts: RegisteredAccount[];
   setSessionUser: (user: SessionUser | null) => void;
   login: (email: string, password: string) => Promise<AuthResult>;
@@ -67,43 +68,64 @@ type AuthState = {
   setDefaultAddress: (addressId: string) => void;
 };
 
-const initialAccounts: RegisteredAccount[] = [
-  {
-    id: "acc-customer-1",
-    name: "Dr. Arvind Narayanan",
-    email: "arvind.narayanan@example.com",
-    phone: "+91 98401 54321",
-    password: "Welcome@123",
-    role: "customer",
-    addresses: [
+// Demo-only accounts for offline local preview when Firebase is not configured.
+const initialAccounts: RegisteredAccount[] = isFirebaseConfigured
+  ? []
+  : [
       {
-        id: "addr-1",
-        label: "Home · R.A. Puram",
-        fullName: "Dr. Arvind Narayanan",
-        mobile: "+91 98401 54321",
-        pin: "600028",
-        house: "Villa 4B, Royal Palms Enclave",
-        street: "Greenways Road, R.A. Puram",
-        landmark: "Near Chettinad Palace",
-        city: "Chennai",
-        state: "Tamil Nadu",
-        isDefault: true,
+        id: "acc-customer-1",
+        name: "Dr. Arvind Narayanan",
+        email: "arvind.narayanan@example.com",
+        phone: "+91 98401 54321",
+        passwordHash: "c75f28325cfa028ea13872f977a29e0e87c99a4f390fe260f24d7e1f05fb8d75",
+        role: "customer",
+        addresses: [
+          {
+            id: "addr-1",
+            label: "Home · R.A. Puram",
+            fullName: "Dr. Arvind Narayanan",
+            mobile: "+91 98401 54321",
+            pin: "600028",
+            house: "Villa 4B, Royal Palms Enclave",
+            street: "Greenways Road, R.A. Puram",
+            landmark: "Near Chettinad Palace",
+            city: "Chennai",
+            state: "Tamil Nadu",
+            isDefault: true,
+          },
+        ],
       },
-    ],
-  },
-  {
-    id: "acc-admin-1",
-    name: "Atelier Administrator",
-    email: "admin@sendhurvelantraders.com",
-    phone: "+91 98840 47459",
-    password: "Admin@123",
-    role: "admin",
-    addresses: [],
-  },
-];
+      {
+        id: "acc-admin-1",
+        name: "Atelier Administrator",
+        email: "admin@sendhurvelantraders.com",
+        phone: "+91 98840 47459",
+        passwordHash: "e86f78a8a3caf0b60d8e74e5942aa6d86dc150cd3c03338aef25b7d2d7e3acc7",
+        role: "admin",
+        addresses: [],
+      },
+    ];
 
-function stripPassword(account: RegisteredAccount): SessionUser {
-  const { password: _ignored, ...safe } = account;
+async function hashLocalPassword(secret: string): Promise<string> {
+  if (typeof globalThis.crypto?.subtle?.digest === "function") {
+    const data = new TextEncoder().encode(secret);
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", data);
+    return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < secret.length; i += 1) {
+    const ch = secret.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `${(h2 >>> 0).toString(16).padStart(8, "0")}${(h1 >>> 0).toString(16).padStart(8, "0")}`;
+}
+
+function stripPasswordHash(account: RegisteredAccount): SessionUser {
+  const { passwordHash: _ignored, ...safe } = account;
   void _ignored;
   return safe;
 }
@@ -112,24 +134,26 @@ export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
       user: null,
+      authReady: !isFirebaseConfigured,
       accounts: initialAccounts,
-      setSessionUser: (user) => set({ user }),
+      setSessionUser: (user) => set({ user, authReady: true }),
       login: async (email, password) => {
         if (isFirebaseConfigured) {
           const res = await firebaseSignIn(email, password);
           if (res.ok && res.user) {
-            set({ user: res.user });
+            set({ user: res.user, authReady: true });
           }
           return res;
         }
         const cleanEmail = email.trim().toLowerCase();
+        const passwordHash = await hashLocalPassword(password);
         const found = get().accounts.find(
-          (acc) => acc.email.toLowerCase() === cleanEmail && acc.password === password,
+          (acc) => acc.email.toLowerCase() === cleanEmail && acc.passwordHash === passwordHash,
         );
         if (!found) {
           return { ok: false, error: "Invalid email address or password." };
         }
-        const safe = stripPassword(found);
+        const safe = stripPasswordHash(found);
         set({ user: safe });
         return { ok: true, user: safe };
       },
@@ -142,7 +166,7 @@ export const useAuthStore = create<AuthState>()(
         }
         const res = await firebaseGoogleSignIn();
         if (res.ok && res.user) {
-          set({ user: res.user });
+          set({ user: res.user, authReady: true });
         }
         return res;
       },
@@ -150,7 +174,7 @@ export const useAuthStore = create<AuthState>()(
         if (isFirebaseConfigured) {
           const res = await firebaseRegister({ name, email, phone, password });
           if (res.ok && res.user) {
-            set({ user: res.user });
+            set({ user: res.user, authReady: true });
           }
           return res;
         }
@@ -158,16 +182,17 @@ export const useAuthStore = create<AuthState>()(
         if (get().accounts.some((acc) => acc.email.toLowerCase() === cleanEmail)) {
           return { ok: false, error: "An account with this email already exists." };
         }
+        const passwordHash = await hashLocalPassword(password);
         const created: RegisteredAccount = {
           id: `acc-${Date.now()}`,
           name: name.trim(),
           email: cleanEmail,
           phone: phone.trim(),
-          password,
+          passwordHash,
           role: "customer",
           addresses: [],
         };
-        const safe = stripPassword(created);
+        const safe = stripPasswordHash(created);
         set((state) => ({
           accounts: [...state.accounts, created],
           user: safe,
@@ -189,7 +214,7 @@ export const useAuthStore = create<AuthState>()(
       refreshSession: async () => {
         if (!isFirebaseConfigured) return get().user;
         const refreshed = await firebaseRefreshSessionUser();
-        set({ user: refreshed });
+        set({ user: refreshed, authReady: true });
         return refreshed;
       },
       logout: async () => {
@@ -197,6 +222,9 @@ export const useAuthStore = create<AuthState>()(
         if (isFirebaseConfigured) {
           useAdminStore.getState().setOrders([]);
           useAdminStore.getState().setReturns([]);
+          useAdminStore.getState().setCustomers([]);
+          useAdminStore.getState().setEnquiries([]);
+          useAdminStore.getState().setSubscribers([]);
           useCommerceStore.getState().clearSessionCommerce();
           await firebaseSignOut().catch(console.error);
         }
@@ -262,10 +290,40 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: "svt-auth",
-      partialize: (state) => ({
-        user: state.user,
-        accounts: state.accounts,
-      }),
+      partialize: (state) =>
+        isFirebaseConfigured
+          ? {}
+          : {
+              user: state.user,
+              accounts: state.accounts,
+            },
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState as Partial<AuthState> | undefined) ?? {};
+        const rawAccounts = isFirebaseConfigured
+          ? []
+          : Array.isArray(persisted.accounts)
+            ? persisted.accounts
+            : currentState.accounts;
+        const sanitizedAccounts = rawAccounts
+          .filter((acc) => typeof (acc as { passwordHash?: unknown }).passwordHash === "string")
+          .map((acc) => ({
+            id: acc.id,
+            name: acc.name,
+            email: acc.email,
+            phone: acc.phone,
+            passwordHash: acc.passwordHash,
+            role: acc.role,
+            addresses: Array.isArray(acc.addresses) ? acc.addresses : [],
+          }));
+        return {
+          ...currentState,
+          user: isFirebaseConfigured ? currentState.user : (persisted.user ?? currentState.user),
+          accounts:
+            !isFirebaseConfigured && sanitizedAccounts.length === 0
+              ? currentState.accounts
+              : sanitizedAccounts,
+        };
+      },
     },
   ),
 );

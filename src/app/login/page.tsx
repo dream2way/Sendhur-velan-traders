@@ -31,7 +31,11 @@ export default function LoginPage() {
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get("next");
+  const rawNext = searchParams.get("next");
+  const nextPath =
+    rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.startsWith("/\\")
+      ? rawNext
+      : null;
   const login = useAuthStore((state) => state.login);
   const loginWithGoogle = useAuthStore((state) => state.loginWithGoogle);
   const sendPasswordReset = useAuthStore((state) => state.sendPasswordReset);
@@ -118,7 +122,9 @@ function LoginContent() {
         <section className="auth-card">
           <span className="eyebrow">Private Client Portal</span>
           <h1>Sign In to Your Sanctuary</h1>
-          <p>Access saved delivery addresses, track orders, and manage 100-night trial requests.</p>
+          <p>
+            Access saved delivery addresses, track orders, and manage return or exchange requests.
+          </p>
 
           <form onSubmit={handleSubmit(onSubmit)} className="auth-form">
             <label>

@@ -10,7 +10,7 @@ type AdminSection =
   "overview" | "products" | "orders" | "customers" | "marketing" | "reviews" | "settings";
 
 const configuration: Record<AdminSection, { title: string; eyebrow: string }> = {
-  overview: { title: "Good morning, administrator.", eyebrow: "Sendhur Velan operations" },
+  overview: { title: "Welcome back, administrator.", eyebrow: "Sendhur Velan operations" },
   products: { title: "Products & inventory", eyebrow: "Catalog atelier" },
   orders: { title: "Orders & fulfilment", eyebrow: "White-glove logistics" },
   customers: { title: "Customer relationships", eyebrow: "Private client records" },

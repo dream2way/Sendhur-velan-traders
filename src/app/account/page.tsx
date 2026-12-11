@@ -44,6 +44,7 @@ type AddressInput = z.infer<typeof addressSchema>;
 export default function AccountPage() {
   const hydrated = useHydrated();
   const user = useAuthStore((state) => state.user);
+  const authReady = useAuthStore((state) => state.authReady);
   const logout = useAuthStore((state) => state.logout);
   const addAddress = useAuthStore((state) => state.addAddress);
   const removeAddress = useAuthStore((state) => state.removeAddress);
@@ -60,7 +61,7 @@ export default function AccountPage() {
 
   const [showAddressForm, setShowAddressForm] = useState(false);
   const [returnOrder, setReturnOrder] = useState<AdminOrder | null>(null);
-  const [returnType, setReturnType] = useState<ReturnRequest["type"]>("100-Night Trial Return");
+  const [returnType, setReturnType] = useState<ReturnRequest["type"]>("Size Exchange");
   const [returnReason, setReturnReason] = useState("");
 
   const activeUser = hydrated ? user : null;
@@ -70,9 +71,7 @@ export default function AccountPage() {
   const myOrders = useMemo(() => {
     if (!activeUser) return [];
     return orders.filter(
-      (order) =>
-        order.email?.toLowerCase() === activeUser.email.toLowerCase() ||
-        order.customer.toLowerCase() === activeUser.name.toLowerCase(),
+      (order) => order.email?.toLowerCase() === activeUser.email.toLowerCase(),
     );
   }, [activeUser, orders]);
 
@@ -103,8 +102,12 @@ export default function AccountPage() {
     setToast("Delivery address saved to your account.");
   }
 
-  function handleCancelOrder(order: AdminOrder) {
-    cancelOrder(order.id);
+  async function handleCancelOrder(order: AdminOrder) {
+    const cancelled = await cancelOrder(order.id);
+    if (!cancelled) {
+      setToast("Could not cancel this order online. Please contact Sleep Concierge.");
+      return;
+    }
     if (order.lineItems?.length) {
       adjustStock(
         order.lineItems
@@ -132,13 +135,13 @@ export default function AccountPage() {
     });
     setReturnOrder(null);
     setReturnReason("");
-    setToast("Trial return / exchange request submitted for review.");
+    setToast("Return / exchange request submitted for review.");
   }
 
   return (
     <SiteChrome>
       <main className="account-page shell">
-        {!hydrated ? (
+        {!hydrated || !authReady ? (
           <div className="empty-cart" aria-busy="true">
             <p>Loading your sanctuary account...</p>
           </div>
@@ -147,7 +150,7 @@ export default function AccountPage() {
             <h1>Sign in to view your sanctuary account</h1>
             <p>
               Manage saved addresses, download GST tax invoices, cancel recent orders, or request a
-              100-night comfort return.
+              return or size exchange.
             </p>
             <div className="empty-cart-actions">
               <Link href="/login">
@@ -256,16 +259,19 @@ export default function AccountPage() {
                               <X size={13} /> Cancel order
                             </Button>
                           )}
-                          {order.status === "Delivered" && (
-                            <Button
-                              type="button"
-                              variant="gold"
-                              className="button-small"
-                              onClick={() => setReturnOrder(order)}
-                            >
-                              <RotateCcw size={13} /> 100-Night Return / Exchange
-                            </Button>
-                          )}
+                          {order.status === "Delivered" &&
+                            !myReturns.some(
+                              (ret) => ret.orderId.toLowerCase() === order.id.toLowerCase(),
+                            ) && (
+                              <Button
+                                type="button"
+                                variant="gold"
+                                className="button-small"
+                                onClick={() => setReturnOrder(order)}
+                              >
+                                <RotateCcw size={13} /> Request Return / Exchange
+                              </Button>
+                            )}
                         </div>
                       </article>
                     ))}
@@ -279,7 +285,7 @@ export default function AccountPage() {
 
                 {myReturns.length > 0 && (
                   <div className="account-returns-box">
-                    <h3>Trial Return &amp; Warranty Requests</h3>
+                    <h3>Return &amp; Exchange Requests</h3>
                     {myReturns.map((ret) => (
                       <div key={ret.id} className="account-return-row">
                         <div>
@@ -371,6 +377,10 @@ export default function AccountPage() {
                         )}
                       </label>
                       <label>
+                        Landmark (optional)
+                        <input {...form.register("landmark")} placeholder="Near landmark" />
+                      </label>
+                      <label>
                         City
                         <input {...form.register("city")} />
                         {form.formState.errors.city && (
@@ -460,7 +470,7 @@ export default function AccountPage() {
             className="admin-modal-backdrop"
             role="dialog"
             aria-modal="true"
-            aria-label="Request trial return or exchange"
+            aria-label="Request return or exchange"
             onClick={() => setReturnOrder(null)}
           >
             <form
@@ -470,7 +480,7 @@ export default function AccountPage() {
             >
               <header>
                 <div>
-                  <span>100-Night Sleep Trial · Order #{returnOrder.id}</span>
+                  <span>Order #{returnOrder.id}</span>
                   <h2>Request Return or Size Exchange</h2>
                 </div>
                 <button type="button" onClick={() => setReturnOrder(null)} aria-label="Close modal">
@@ -484,9 +494,8 @@ export default function AccountPage() {
                     value={returnType}
                     onChange={(event) => setReturnType(event.target.value as ReturnRequest["type"])}
                   >
-                    <option value="100-Night Trial Return">100-Night Trial Return</option>
                     <option value="Size Exchange">Size Exchange</option>
-                    <option value="Warranty Claim">Warranty Claim</option>
+                    <option value="Return Request">Return Request</option>
                   </select>
                 </label>
                 <label className="full">

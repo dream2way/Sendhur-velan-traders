@@ -46,9 +46,12 @@ function TrackOrderShell() {
 function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
   const hydrated = useHydrated();
   const [query, setQuery] = useState(initialQuery);
-  const [selectedOrderId, setSelectedOrderId] = useState(initialQuery || "SVT-2026-8492");
+  const [selectedOrderId, setSelectedOrderId] = useState(
+    initialQuery || (isFirebaseConfigured ? "" : "SVT-2026-8492"),
+  );
   const [returnModalOpen, setReturnModalOpen] = useState(false);
-  const [returnType, setReturnType] = useState<ReturnRequest["type"]>("100-Night Trial Return");
+  const [returnType, setReturnType] = useState<ReturnRequest["type"]>("Size Exchange");
+  const [returnEmail, setReturnEmail] = useState("");
   const [returnReason, setReturnReason] = useState("");
 
   const orders = useAdminStore((state) => state.orders);
@@ -118,7 +121,7 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
         (matchedOrder.email && user.email.toLowerCase() === matchedOrder.email.toLowerCase())),
     );
 
-  function handleCancel() {
+  async function handleCancel() {
     if (!matchedOrder) return;
     if (!canCancelOnline) {
       setToast(
@@ -126,14 +129,18 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
       );
       return;
     }
-    cancelOrder(matchedOrder.id);
+    const cancelled = await cancelOrder(matchedOrder.id);
+    if (!cancelled) {
+      setToast("Could not cancel this order online. Please sign in or contact Sleep Concierge.");
+      return;
+    }
     setRemoteOrder((prev) =>
       prev && prev.id === matchedOrder.id ? { ...prev, status: "Cancelled" } : prev,
     );
     if (matchedOrder.lineItems?.length) {
       adjustStock(
         matchedOrder.lineItems
-          .filter((l) => l.unitPrice > 0)
+          .filter((l) => l.productId !== "complimentary-protector" && l.unitPrice > 0)
           .map((l) => ({ productId: l.productId, quantity: l.quantity })),
         1,
         { syncRemote: false },
@@ -144,20 +151,27 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
 
   function handleReturnSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!matchedOrder || returnReason.trim().length < 8) {
-      setToast("Enter at least 8 characters explaining your trial return or exchange request.");
+    const resolvedEmail = (matchedOrder?.email || user?.email || returnEmail).trim().toLowerCase();
+    if (!matchedOrder) return;
+    if (!resolvedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(resolvedEmail)) {
+      setToast("Enter a valid email address so we can send return updates.");
+      return;
+    }
+    if (returnReason.trim().length < 8) {
+      setToast("Enter at least 8 characters explaining your return or exchange request.");
       return;
     }
     requestReturn({
       orderId: matchedOrder.id,
       customer: matchedOrder.customer,
-      email: matchedOrder.email || "guest@sendhurvelantraders.com",
+      email: resolvedEmail,
       type: returnType,
       reason: returnReason.trim(),
     });
     setReturnModalOpen(false);
+    setReturnEmail("");
     setReturnReason("");
-    setToast("Return / exchange request submitted to Admin → Orders.");
+    setToast("Return / exchange request submitted. Our support team will review it shortly.");
   }
 
   const stepIndex = matchedOrder ? trackingSteps.indexOf(matchedOrder.status) : -1;
@@ -207,6 +221,18 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
 
         {!hydrated ? (
           <section className="track-card">Loading order records...</section>
+        ) : !selectedOrderId.trim() ? (
+          <section className="track-empty">
+            <PackageSearch size={34} />
+            <h2>Enter your Order ID above</h2>
+            <p>
+              Provide your Order ID (for example, <b>SVT-2026-XXXXXX</b>) to view live crafting and
+              white-glove delivery status.
+            </p>
+            <Link href="/catalog">
+              <Button>Browse mattresses</Button>
+            </Link>
+          </section>
         ) : matchedOrder ? (
           <section className="track-card">
             <div className="track-card-head">
@@ -279,13 +305,24 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
                   {matchedOrder.couponCode && (
                     <li>
                       <span>Privilege code</span>
-                      <b>{matchedOrder.couponCode}</b>
+                      <b>
+                        {matchedOrder.couponCode}
+                        {matchedOrder.discountAmount
+                          ? ` (-${formatPrice(matchedOrder.discountAmount)})`
+                          : ""}
+                      </b>
                     </li>
                   )}
                   {matchedOrder.paymentDiscount ? (
                     <li>
                       <span>Instant UPI rebate</span>
                       <b>-{formatPrice(matchedOrder.paymentDiscount)}</b>
+                    </li>
+                  ) : null}
+                  {matchedOrder.deliveryFee ? (
+                    <li>
+                      <span>Delivery</span>
+                      <b>{formatPrice(matchedOrder.deliveryFee)}</b>
                     </li>
                   ) : null}
                   <li>
@@ -356,7 +393,7 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
                   ))}
                 {matchedOrder.status === "Delivered" && !existingReturn && (
                   <Button type="button" variant="gold" onClick={() => setReturnModalOpen(true)}>
-                    <RotateCcw size={15} /> Request trial return
+                    <RotateCcw size={15} /> Request return / exchange
                   </Button>
                 )}
                 <Button
@@ -389,7 +426,7 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
             className="admin-modal-backdrop"
             role="dialog"
             aria-modal="true"
-            aria-label="Request trial return or exchange"
+            aria-label="Request return or exchange"
             onClick={() => setReturnModalOpen(false)}
           >
             <form
@@ -399,7 +436,7 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
             >
               <header>
                 <div>
-                  <span>100-Night Sleep Trial · Order #{matchedOrder.id}</span>
+                  <span>Order #{matchedOrder.id}</span>
                   <h2>Request Return or Size Exchange</h2>
                 </div>
                 <button
@@ -411,15 +448,26 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
                 </button>
               </header>
               <div className="admin-form-grid">
+                {!matchedOrder.email && !user?.email && (
+                  <label className="full">
+                    Email address for return updates
+                    <input
+                      type="email"
+                      value={returnEmail}
+                      onChange={(event) => setReturnEmail(event.target.value)}
+                      placeholder="you@example.com"
+                      required
+                    />
+                  </label>
+                )}
                 <label className="full">
                   Request type
                   <select
                     value={returnType}
                     onChange={(event) => setReturnType(event.target.value as ReturnRequest["type"])}
                   >
-                    <option value="100-Night Trial Return">100-Night Trial Return</option>
                     <option value="Size Exchange">Size Exchange</option>
-                    <option value="Warranty Claim">Warranty Claim</option>
+                    <option value="Return Request">Return Request</option>
                   </select>
                 </label>
                 <label className="full">

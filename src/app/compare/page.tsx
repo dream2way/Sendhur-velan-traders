@@ -23,10 +23,12 @@ export default function ComparePage() {
   const storeProducts = useProductStore((state) => state.products);
   const storeHiddenCatalogs = useAdminStore((state) => state.settings.hiddenCatalogs);
   const compareIds = useCommerceStore((state) => state.compareIds);
+  const cart = useCommerceStore((state) => state.cart);
   const toggleCompare = useCommerceStore((state) => state.toggleCompare);
   const clearCompare = useCommerceStore((state) => state.clearCompare);
   const addToCart = useCommerceStore((state) => state.addToCart);
   const startBuyNow = useCommerceStore((state) => state.startBuyNow);
+  const setToast = useCommerceStore((state) => state.setToast);
 
   const hiddenCatalogs = hydrated ? (storeHiddenCatalogs ?? []) : [];
   const products = (hydrated ? storeProducts : seedProducts).filter((p) =>
@@ -196,14 +198,6 @@ export default function ComparePage() {
                     ))}
                   </tr>
                   <tr>
-                    <td>Warranty</td>
-                    {compared.map((item) => (
-                      <td key={item.id}>
-                        <b>{item.warranty}</b>
-                      </td>
-                    ))}
-                  </tr>
-                  <tr>
                     <td>Availability</td>
                     {compared.map((item) => (
                       <td key={item.id}>
@@ -237,15 +231,26 @@ export default function ComparePage() {
                             type="button"
                             className="button-small"
                             disabled={item.stock === "Out of stock"}
-                            onClick={() =>
+                            onClick={() => {
+                              if (item.stock === "In stock" && item.stockCount !== undefined) {
+                                const inBagQty = cart
+                                  .filter((l) => l.productId === item.id)
+                                  .reduce((sum, l) => sum + l.quantity, 0);
+                                if (inBagQty + 1 > item.stockCount) {
+                                  setToast(
+                                    `Only ${item.stockCount} unit${item.stockCount === 1 ? "" : "s"} in stock.`,
+                                  );
+                                  return;
+                                }
+                              }
                               addToCart({
                                 productId: item.id,
                                 size: item.sizes[0] ?? "Standard",
                                 thickness: item.thicknesses[0] ?? "Standard",
                                 firmness: item.firmness[0] ?? "Medium Firm 7/10",
                                 quantity: 1,
-                              })
-                            }
+                              });
+                            }}
                           >
                             <ShoppingBag size={13} /> Add to cart
                           </Button>

@@ -100,14 +100,15 @@ export function OrderManager() {
   );
 
   function handleStatusChange(order: AdminOrder, nextStatus: OrderStatus) {
-    if (order.status !== "Cancelled" && nextStatus === "Cancelled" && order.lineItems?.length) {
-      adjustStock(
-        order.lineItems
-          .filter((l) => l.unitPrice > 0)
-          .map((l) => ({ productId: l.productId, quantity: l.quantity })),
-        1,
-        { syncRemote: false },
-      );
+    if (order.lineItems?.length) {
+      const items = order.lineItems
+        .filter((l) => l.unitPrice > 0)
+        .map((l) => ({ productId: l.productId, quantity: l.quantity }));
+      if (order.status !== "Cancelled" && nextStatus === "Cancelled") {
+        adjustStock(items, 1, { syncRemote: false });
+      } else if (order.status === "Cancelled" && nextStatus !== "Cancelled") {
+        adjustStock(items, -1, { syncRemote: false });
+      }
     }
     updateOrderStatus(order.id, nextStatus);
   }
@@ -118,8 +119,7 @@ export function OrderManager() {
         <div>
           <span className="admin-kicker">Fulfilment &amp; Returns Desk</span>
           <p>
-            Manage live orders, export CSV ledgers, and review 100-night sleep trial return
-            requests.
+            Manage live orders, export CSV ledgers, and review return and size exchange requests.
           </p>
         </div>
         <div className="admin-toolbar-right">
@@ -170,7 +170,7 @@ export function OrderManager() {
           className={tab === "returns" ? "active" : ""}
           onClick={() => setTab("returns")}
         >
-          Trial Returns &amp; Exchanges ({returns.length})
+          Returns &amp; Exchanges ({returns.length})
         </button>
       </div>
 
@@ -271,7 +271,7 @@ export function OrderManager() {
         <section className="admin-panel">
           <div className="admin-panel-title">
             <div>
-              <span>100-Night Trial &amp; Warranty</span>
+              <span>Returns &amp; Exchanges</span>
               <h2>{returns.length} return &amp; exchange requests</h2>
             </div>
             <RotateCcw size={20} />
@@ -326,7 +326,7 @@ export function OrderManager() {
       ) : (
         <AdminEmpty
           title="No return requests"
-          copy="Customer 100-night sleep trial returns and warranty requests appear here."
+          copy="Customer return and size exchange requests appear here."
         />
       )}
 
@@ -427,6 +427,11 @@ export function OrderManager() {
                     UPI Rebate: <b>-{formatPrice(inspectedOrder.paymentDiscount)}</b>
                   </span>
                 ) : null}
+                {inspectedOrder.deliveryFee ? (
+                  <span>
+                    Delivery: <b>{formatPrice(inspectedOrder.deliveryFee)}</b>
+                  </span>
+                ) : null}
                 <span>
                   Grand Total: <b>{formatPrice(inspectedOrder.total)}</b>
                 </span>
@@ -491,6 +496,11 @@ export function CustomerManager() {
     [enquiries, query],
   );
 
+  const matchingSubscribers = useMemo(
+    () => subscribers.filter((email) => email.toLowerCase().includes(query.toLowerCase())),
+    [subscribers, query],
+  );
+
   function exportCurrentTabCsv() {
     if (tab === "customers") {
       downloadCsv(
@@ -520,9 +530,9 @@ export function CustomerManager() {
       downloadCsv(
         "svt-subscribers.csv",
         ["Email"],
-        subscribers.map((email) => [email]),
+        matchingSubscribers.map((email) => [email]),
       );
-      setToast(`Exported ${subscribers.length} subscribers.`);
+      setToast(`Exported ${matchingSubscribers.length} subscribers.`);
     }
   }
 
@@ -554,7 +564,7 @@ export function CustomerManager() {
               sections: [
                 buildCustomersSection(matchingCustomers),
                 buildEnquiriesSection(matchingEnquiries),
-                buildSubscribersSection(subscribers),
+                buildSubscribersSection(matchingSubscribers),
               ],
             })}
           />
@@ -706,13 +716,13 @@ export function CustomerManager() {
           <div className="admin-panel-title">
             <div>
               <span>Private correspondence</span>
-              <h2>{subscribers.length} active email subscribers</h2>
+              <h2>{matchingSubscribers.length} matching email subscribers</h2>
             </div>
             <Mail size={20} />
           </div>
-          {subscribers.length ? (
+          {matchingSubscribers.length ? (
             <ul className="admin-checklist">
-              {subscribers.map((email) => (
+              {matchingSubscribers.map((email) => (
                 <li key={email}>
                   <span>{email}</span>
                   <b>Subscribed</b>
@@ -720,7 +730,9 @@ export function CustomerManager() {
               ))}
             </ul>
           ) : (
-            <p className="admin-note">No newsletter subscribers yet.</p>
+            <p className="admin-note">
+              {subscribers.length ? "No subscribers match your search." : "No newsletter subscribers yet."}
+            </p>
           )}
         </section>
       )}

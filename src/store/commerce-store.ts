@@ -96,12 +96,17 @@ export const useCommerceStore = create<CommerceState>()(
         })),
       clearBuyNow: () => set({ buyNowItem: null }),
       updateQuantity: (lineId, quantity) =>
-        set((state) => ({
-          cart:
-            quantity < 1
-              ? state.cart.filter((line) => line.lineId !== lineId)
-              : state.cart.map((line) => (line.lineId === lineId ? { ...line, quantity } : line)),
-        })),
+        set((state) => {
+          const safeQuantity = Number.isFinite(quantity) ? Math.floor(quantity) : 0;
+          return {
+            cart:
+              safeQuantity < 1
+                ? state.cart.filter((line) => line.lineId !== lineId)
+                : state.cart.map((line) =>
+                    line.lineId === lineId ? { ...line, quantity: safeQuantity } : line,
+                  ),
+          };
+        }),
       removeFromCart: (lineId) =>
         set((state) => ({
           cart: state.cart.filter((line) => line.lineId !== lineId),

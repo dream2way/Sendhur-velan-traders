@@ -36,9 +36,11 @@ type ProductStore = {
   products: Product[];
   catalogs: string[];
   customCatalogs: string[];
+  removedDefaultCatalogs: string[];
   cloudLoaded: boolean;
   setProducts: (products: Product[]) => void;
   setCustomCatalogsFromCloud: (cloudCatalogs: string[]) => void;
+  setRemovedCatalogsFromCloud: (removedCatalogs: string[]) => void;
   markCloudLoaded: () => void;
   addCatalog: (name: string) => void;
   removeCatalog: (name: string) => void;
@@ -59,23 +61,43 @@ export const useProductStore = create<ProductStore>()(
       products: seedProducts,
       catalogs: DEFAULT_CATALOGS,
       customCatalogs: [],
+      removedDefaultCatalogs: [],
       cloudLoaded: false,
       setProducts: (products) =>
-        set((state) => ({
-          products,
-          catalogs: mergeCatalogNames(DEFAULT_CATALOGS, [
-            ...state.customCatalogs,
-            ...products.map((p) => p.category),
-          ]),
-          cloudLoaded: true,
-        })),
+        set((state) => {
+          const removedSet = new Set(state.removedDefaultCatalogs.map((c) => c.toLowerCase()));
+          const activeDefaults = DEFAULT_CATALOGS.filter((c) => !removedSet.has(c.toLowerCase()));
+          return {
+            products,
+            catalogs: mergeCatalogNames(activeDefaults, [
+              ...state.customCatalogs,
+              ...products.map((p) => p.category),
+            ]),
+            cloudLoaded: true,
+          };
+        }),
       setCustomCatalogsFromCloud: (cloudCatalogs) =>
         set((state) => {
           const cleanCloud = mergeCatalogNames([], cloudCatalogs);
+          const removedSet = new Set(state.removedDefaultCatalogs.map((c) => c.toLowerCase()));
+          const activeDefaults = DEFAULT_CATALOGS.filter((c) => !removedSet.has(c.toLowerCase()));
           return {
             customCatalogs: cleanCloud,
-            catalogs: mergeCatalogNames(DEFAULT_CATALOGS, [
+            catalogs: mergeCatalogNames(activeDefaults, [
               ...cleanCloud,
+              ...state.products.map((p) => p.category),
+            ]),
+          };
+        }),
+      setRemovedCatalogsFromCloud: (removedCatalogs) =>
+        set((state) => {
+          const cleanRemoved = mergeCatalogNames([], removedCatalogs);
+          const removedSet = new Set(cleanRemoved.map((c) => c.toLowerCase()));
+          const activeDefaults = DEFAULT_CATALOGS.filter((c) => !removedSet.has(c.toLowerCase()));
+          return {
+            removedDefaultCatalogs: cleanRemoved,
+            catalogs: mergeCatalogNames(activeDefaults, [
+              ...state.customCatalogs,
               ...state.products.map((p) => p.category),
             ]),
           };
@@ -86,7 +108,12 @@ export const useProductStore = create<ProductStore>()(
         if (!clean) return;
         set((state) => ({
           catalogs: mergeCatalogNames(state.catalogs, [clean]),
-          customCatalogs: mergeCatalogNames(state.customCatalogs, [clean]),
+          customCatalogs: DEFAULT_CATALOGS.some((d) => d.toLowerCase() === clean.toLowerCase())
+            ? state.customCatalogs
+            : mergeCatalogNames(state.customCatalogs, [clean]),
+          removedDefaultCatalogs: state.removedDefaultCatalogs.filter(
+            (c) => c.toLowerCase() !== clean.toLowerCase(),
+          ),
         }));
       },
       removeCatalog: (name) => {
@@ -95,9 +122,13 @@ export const useProductStore = create<ProductStore>()(
         const removedProducts = get().products.filter(
           (product) => product.category.toLowerCase() === target,
         );
+        const defaultMatch = DEFAULT_CATALOGS.find((d) => d.toLowerCase() === target);
         set((state) => ({
           catalogs: state.catalogs.filter((c) => c.toLowerCase() !== target),
           customCatalogs: state.customCatalogs.filter((c) => c.toLowerCase() !== target),
+          removedDefaultCatalogs: defaultMatch
+            ? mergeCatalogNames(state.removedDefaultCatalogs, [defaultMatch])
+            : state.removedDefaultCatalogs,
           products: state.products.filter((product) => product.category.toLowerCase() !== target),
         }));
         if (isFirebaseConfigured && removedProducts.length > 0) {
@@ -112,12 +143,21 @@ export const useProductStore = create<ProductStore>()(
         }
       },
       saveProduct: (product) => {
+        const cleanCat = product.category.trim();
+        const isDefault = DEFAULT_CATALOGS.some(
+          (d) => d.toLowerCase() === cleanCat.toLowerCase(),
+        );
         set((state) => ({
           products: state.products.some((item) => item.id === product.id)
             ? state.products.map((item) => (item.id === product.id ? product : item))
             : [product, ...state.products],
-          catalogs: mergeCatalogNames(state.catalogs, [product.category]),
-          customCatalogs: mergeCatalogNames(state.customCatalogs, [product.category]),
+          catalogs: mergeCatalogNames(state.catalogs, [cleanCat]),
+          customCatalogs: isDefault
+            ? state.customCatalogs
+            : mergeCatalogNames(state.customCatalogs, [cleanCat]),
+          removedDefaultCatalogs: state.removedDefaultCatalogs.filter(
+            (c) => c.toLowerCase() !== cleanCat.toLowerCase(),
+          ),
         }));
         if (isFirebaseConfigured) {
           void upsertFirestoreProduct(product).catch((err) => {
@@ -186,7 +226,12 @@ export const useProductStore = create<ProductStore>()(
         }
       },
       resetProducts: () => {
-        set({ products: seedProducts, catalogs: DEFAULT_CATALOGS, customCatalogs: [] });
+        set({
+          products: seedProducts,
+          catalogs: DEFAULT_CATALOGS,
+          customCatalogs: [],
+          removedDefaultCatalogs: [],
+        });
         if (isFirebaseConfigured) {
           void resetFirestoreProducts(seedProducts).catch(console.error);
         }
@@ -198,6 +243,7 @@ export const useProductStore = create<ProductStore>()(
         products: state.products,
         catalogs: state.catalogs,
         customCatalogs: state.customCatalogs,
+        removedDefaultCatalogs: state.removedDefaultCatalogs,
       }),
       merge: (persistedState, currentState) => {
         const persisted = (persistedState as Partial<ProductStore> | undefined) ?? {};
@@ -205,9 +251,14 @@ export const useProductStore = create<ProductStore>()(
         const customCatalogs = Array.isArray(persisted.customCatalogs)
           ? persisted.customCatalogs
           : [];
+        const removedDefaultCatalogs = Array.isArray(persisted.removedDefaultCatalogs)
+          ? persisted.removedDefaultCatalogs
+          : [];
+        const removedSet = new Set(removedDefaultCatalogs.map((c) => c.toLowerCase()));
+        const activeDefaults = DEFAULT_CATALOGS.filter((c) => !removedSet.has(c.toLowerCase()));
         const catalogs = Array.isArray(persisted.catalogs)
           ? persisted.catalogs
-          : mergeCatalogNames(DEFAULT_CATALOGS, [
+          : mergeCatalogNames(activeDefaults, [
               ...customCatalogs,
               ...list.map((p) => p.category),
             ]);
@@ -216,6 +267,7 @@ export const useProductStore = create<ProductStore>()(
           ...persisted,
           catalogs,
           customCatalogs,
+          removedDefaultCatalogs,
           products: list.map((p) => {
             const seed = seedProducts.find((s) => s.id === p.id);
             return {

@@ -12,12 +12,14 @@ import { useCommerceStore } from "@/store/commerce-store";
 export function ProductCard({ product }: { product: Product }) {
   const router = useRouter();
   const hydrated = useHydrated();
+  const cart = useCommerceStore((state) => state.cart);
   const wishlist = useCommerceStore((state) => state.wishlist);
   const compareIds = useCommerceStore((state) => state.compareIds);
   const toggleWishlist = useCommerceStore((state) => state.toggleWishlist);
   const toggleCompare = useCommerceStore((state) => state.toggleCompare);
   const addToCart = useCommerceStore((state) => state.addToCart);
   const startBuyNow = useCommerceStore((state) => state.startBuyNow);
+  const setToast = useCommerceStore((state) => state.setToast);
 
   const saved = hydrated && wishlist.includes(product.id);
   const inCompare = hydrated && compareIds.includes(product.id);
@@ -45,8 +47,26 @@ export function ProductCard({ product }: { product: Product }) {
     quantity: 1,
   };
 
+  function handleAddToCart() {
+    if (isOutOfStock) return;
+    if (product.stock === "In stock" && stockCount !== undefined) {
+      const inBagQty = cart
+        .filter((line) => line.productId === product.id)
+        .reduce((sum, line) => sum + line.quantity, 0);
+      if (inBagQty + 1 > stockCount) {
+        setToast(`Only ${stockCount} unit${stockCount === 1 ? "" : "s"} in stock.`);
+        return;
+      }
+    }
+    addToCart(defaultVariant);
+  }
+
   function handleBuyNow() {
     if (isOutOfStock) return;
+    if (product.stock === "In stock" && stockCount !== undefined && stockCount < 1) {
+      setToast("This item is currently out of stock.");
+      return;
+    }
     startBuyNow(defaultVariant);
     router.push("/cart?mode=buy-now");
   }
@@ -98,7 +118,7 @@ export function ProductCard({ product }: { product: Product }) {
           <em>{discount}% off</em>
         </div>
         <div className="warranty">
-          {product.warranty} <span>{stockCue}</span>
+          <span>{stockCue}</span>
         </div>
         {isOutOfStock ? (
           <button type="button" className="add-bag" disabled>
@@ -106,7 +126,7 @@ export function ProductCard({ product }: { product: Product }) {
           </button>
         ) : (
           <div className="product-card-actions">
-            <button type="button" className="add-bag" onClick={() => addToCart(defaultVariant)}>
+            <button type="button" className="add-bag" onClick={handleAddToCart}>
               <ShoppingBag size={14} /> Add to cart
             </button>
             <button type="button" className="buy-now" onClick={handleBuyNow}>

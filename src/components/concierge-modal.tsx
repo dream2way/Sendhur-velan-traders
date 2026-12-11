@@ -114,8 +114,7 @@ function ConciergeModalContent({ topic, onClose }: { topic: string; onClose: () 
             <h3>Enquiry Recorded Successfully</h3>
             <p>
               Our Coimbatore master craftsmen and sleep advisors have received your note and will
-              reach out shortly. You can also view this enquiry under Admin → Customers &amp;
-              enquiries.
+              reach out shortly.
             </p>
             <div className="concierge-success-actions">
               <a

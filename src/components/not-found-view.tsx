@@ -1,8 +1,35 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect } from "react";
 import { SiteChrome } from "@/components/site-chrome";
 import { Button } from "@/components/ui";
 
 export function NotFoundView() {
+  useEffect(() => {
+    const prevTitle = document.title;
+    document.title = "Sleep System Not Found | Sendhur Velan Traders";
+    const existingMeta = document.querySelector('meta[name="robots"]');
+    const prevContent = existingMeta?.getAttribute("content") ?? null;
+    const robotsMeta = existingMeta ?? document.createElement("meta");
+    if (!existingMeta) {
+      robotsMeta.setAttribute("name", "robots");
+      document.head.appendChild(robotsMeta);
+    }
+    robotsMeta.setAttribute("content", "noindex, follow");
+
+    return () => {
+      document.title = prevTitle;
+      if (!existingMeta) {
+        robotsMeta.remove();
+      } else if (prevContent !== null) {
+        existingMeta.setAttribute("content", prevContent);
+      } else {
+        existingMeta.removeAttribute("content");
+      }
+    };
+  }, []);
+
   return (
     <SiteChrome>
       <main className="not-found-page shell">

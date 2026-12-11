@@ -1,14 +1,12 @@
 "use client";
 
 import {
-  BedDouble,
   Check,
   Grid2X2,
   Heart,
   Leaf,
   List,
   RotateCcw,
-  ShieldCheck,
   SlidersHorizontal,
   Truck,
   X,
@@ -31,7 +29,6 @@ type Filters = {
   dimensions: string[];
   firmness: string[];
   depth: string[];
-  warranty: string[];
   availability: string[];
 };
 
@@ -41,7 +38,6 @@ const emptyFilters: Filters = {
   dimensions: [],
   firmness: [],
   depth: [],
-  warranty: [],
   availability: [],
 };
 
@@ -86,7 +82,7 @@ const groups: Array<{ key: keyof Filters; label: string; options: Array<[string,
     options: [
       ["Medium Soft", "Medium Soft · 5/10"],
       ["Medium Firm", "Medium Firm (Doctor Rec.) · 7/10"],
-      ["Orthopedic", "Firm (Orthopedic) · 9/10"],
+      ["Orthopedic Firm", "Firm (Orthopedic) · 9/10"],
     ],
   },
   {
@@ -97,15 +93,6 @@ const groups: Array<{ key: keyof Filters; label: string; options: Array<[string,
       ["6", "6 Inches (Standard Luxury)"],
       ["8", "8 Inches (Royal Deep Comfort)"],
       ["10", "10–12 Inches (Grand Suite)"],
-    ],
-  },
-  {
-    key: "warranty",
-    label: "Craft warranty",
-    options: [
-      ["5", "5-Year Coverage"],
-      ["7", "7–8-Year Orthopedic"],
-      ["10", "10-Year Comprehensive"],
     ],
   },
   {
@@ -159,11 +146,16 @@ function CatalogContent() {
   const wishlist = useCommerceStore((state) => state.wishlist);
   const storeProducts = useProductStore((state) => state.products);
   const customCatalogs = useProductStore((state) => state.customCatalogs);
+  const removedDefaultCatalogs = useProductStore((state) => state.removedDefaultCatalogs);
   const storeHiddenCatalogs = useAdminStore((state) => state.settings.hiddenCatalogs);
 
   const hiddenCatalogs = useMemo(
     () => (hydrated ? (storeHiddenCatalogs ?? []) : []),
     [hydrated, storeHiddenCatalogs],
+  );
+  const removedCatalogs = useMemo(
+    () => (hydrated ? removedDefaultCatalogs : []),
+    [hydrated, removedDefaultCatalogs],
   );
   const products = useMemo(
     () =>
@@ -234,7 +226,7 @@ function CatalogContent() {
           !filters.firmness.length ||
           filters.firmness.some((filter) =>
             product.firmness.some((firmness) =>
-              filter === "Orthopedic"
+              filter === "Orthopedic Firm"
                 ? firmness.includes("Orthopedic") || firmness.startsWith("Firm")
                 : firmness.startsWith(filter),
             ),
@@ -243,13 +235,6 @@ function CatalogContent() {
           !filters.depth.length ||
           filters.depth.some((filter) =>
             product.thicknesses.some((thickness) => thickness.startsWith(`${filter}"`)),
-          ),
-        warranty:
-          !filters.warranty.length ||
-          filters.warranty.some((filter) =>
-            filter === "7"
-              ? product.warranty.startsWith("7") || product.warranty.startsWith("8")
-              : product.warranty.startsWith(filter),
           ),
         availability: !filters.availability.length || filters.availability.includes(product.stock),
       };
@@ -306,6 +291,13 @@ function CatalogContent() {
   }
 
   const totalFilters = Object.values(filters).flat().length;
+  const headingCategory =
+    filters.architecture.length === 1 && !searchParam && !showWishlist
+      ? filters.architecture[0]
+      : "";
+  const activeFilterChips = groups.flatMap((group) =>
+    filters[group.key].map((value) => ({ groupKey: group.key, value })),
+  );
 
   return (
     <SiteChrome>
@@ -317,8 +309,8 @@ function CatalogContent() {
           <h1>
             {showWishlist
               ? "Your Saved Sanctuary Wishlist."
-              : categoryParam
-                ? `${categoryParam} Collection.`
+              : headingCategory
+                ? `${headingCategory} Collection.`
                 : "Find Your Perfect Mattress."}
           </h1>
           <p>
@@ -342,20 +334,12 @@ function CatalogContent() {
           </p>
           <div className="catalog-benefits">
             <span>
-              <ShieldCheck /> <b>10-Year Warranty</b>
-              <small>Non-prorated assurance</small>
-            </span>
-            <span>
               <Leaf /> <b>100% Organic Latex</b>
               <small>Zero synthetic fillers</small>
             </span>
             <span>
               <Truck /> <b>White Glove Delivery</b>
               <small>Complimentary setup</small>
-            </span>
-            <span>
-              <BedDouble /> <b>100-Night Trial</b>
-              <small>Risk-free sleep retreat</small>
             </span>
           </div>
         </section>
@@ -377,6 +361,7 @@ function CatalogContent() {
             onConcierge={() => openConcierge("Mattress & Firmness Consultation")}
             extraCategories={extraCategories}
             hiddenCatalogs={hiddenCatalogs}
+            removedCatalogs={removedCatalogs}
             className="desktop-filters"
           />
           {drawer && (
@@ -408,6 +393,7 @@ function CatalogContent() {
                   }}
                   extraCategories={extraCategories}
                   hiddenCatalogs={hiddenCatalogs}
+                  removedCatalogs={removedCatalogs}
                 />
               </aside>
             </div>
@@ -426,23 +412,15 @@ function CatalogContent() {
                 </span>
                 {(totalFilters > 0 || searchParam || showWishlist) && (
                   <div className="filter-tags">
-                    {Object.values(filters)
-                      .flat()
-                      .map((filter) => (
-                        <button
-                          type="button"
-                          key={filter}
-                          onClick={() => {
-                            for (const group of groups) {
-                              if (filters[group.key].includes(filter)) {
-                                toggle(group.key, filter);
-                              }
-                            }
-                          }}
-                        >
-                          {filter} <X size={11} />
-                        </button>
-                      ))}
+                    {activeFilterChips.map(({ groupKey, value }) => (
+                      <button
+                        type="button"
+                        key={`${groupKey}-${value}`}
+                        onClick={() => toggle(groupKey, value)}
+                      >
+                        {value} <X size={11} />
+                      </button>
+                    ))}
                     <button type="button" onClick={reset}>
                       Clear all
                     </button>
@@ -515,37 +493,39 @@ function CatalogContent() {
               </div>
             )}
 
-            <div className="pagination">
-              <span>
-                Page {safePage} of {pages} ({filtered.length} total items)
-              </span>
-              <div>
-                <button
-                  type="button"
-                  disabled={safePage === 1}
-                  onClick={() => setPage(safePage - 1)}
-                >
-                  Previous
-                </button>
-                {Array.from({ length: pages }, (_, index) => (
+            {filtered.length > 0 && (
+              <div className="pagination">
+                <span>
+                  Page {safePage} of {pages} ({filtered.length} total items)
+                </span>
+                <div>
                   <button
                     type="button"
-                    className={safePage === index + 1 ? "selected" : ""}
-                    key={index}
-                    onClick={() => setPage(index + 1)}
+                    disabled={safePage === 1}
+                    onClick={() => setPage(safePage - 1)}
                   >
-                    {index + 1}
+                    Previous
                   </button>
-                ))}
-                <button
-                  type="button"
-                  disabled={safePage === pages}
-                  onClick={() => setPage(safePage + 1)}
-                >
-                  Next
-                </button>
+                  {Array.from({ length: pages }, (_, index) => (
+                    <button
+                      type="button"
+                      className={safePage === index + 1 ? "selected" : ""}
+                      key={index}
+                      onClick={() => setPage(index + 1)}
+                    >
+                      {index + 1}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    disabled={safePage === pages}
+                    onClick={() => setPage(safePage + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </section>
 
@@ -585,6 +565,7 @@ function FilterPanel({
   onConcierge,
   extraCategories = [],
   hiddenCatalogs = [],
+  removedCatalogs = [],
   className = "",
 }: {
   filters: Filters;
@@ -594,17 +575,21 @@ function FilterPanel({
   onConcierge: () => void;
   extraCategories?: string[];
   hiddenCatalogs?: string[];
+  removedCatalogs?: string[];
   className?: string;
 }) {
-  const hiddenSet = new Set(hiddenCatalogs.map((c) => c.toLowerCase()));
+  const excludedSet = new Set([
+    ...hiddenCatalogs.map((c) => c.toLowerCase()),
+    ...removedCatalogs.map((c) => c.toLowerCase()),
+  ]);
   const dynamicGroups = groups.map((group) =>
     group.key === "architecture"
       ? {
           ...group,
           options: [
-            ...group.options.filter(([value]) => !hiddenSet.has(value.toLowerCase())),
+            ...group.options.filter(([value]) => !excludedSet.has(value.toLowerCase())),
             ...extraCategories
-              .filter((cat) => !hiddenSet.has(cat.toLowerCase()))
+              .filter((cat) => !excludedSet.has(cat.toLowerCase()))
               .map((cat): [string, string] => [cat, cat]),
           ],
         }

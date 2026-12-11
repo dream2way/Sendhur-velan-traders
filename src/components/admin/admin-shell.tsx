@@ -50,6 +50,7 @@ export function AdminShell({
   const pathname = usePathname();
   const hydrated = useHydrated();
   const user = useAuthStore((state) => state.user);
+  const authReady = useAuthStore((state) => state.authReady);
   const login = useAuthStore((state) => state.login);
   const loginWithGoogle = useAuthStore((state) => state.loginWithGoogle);
   const resendVerification = useAuthStore((state) => state.resendVerification);
@@ -108,7 +109,7 @@ export function AdminShell({
     setToast(`Signed in to Atelier Control Room as ${res.user.name}.`);
   }
 
-  if (!hydrated) {
+  if (!hydrated || !authReady) {
     return (
       <div className="admin-gate">
         <div className="admin-gate-card">
@@ -190,7 +191,7 @@ export function AdminShell({
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              placeholder="admin@sendhurvelantraders.com"
+              placeholder="senthurvelantradersofficial@gmail.com"
               required
             />
           </label>

@@ -136,7 +136,7 @@ async function exportPdfReport(input: ReportDocumentInput) {
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(16);
-  doc.text(`${SITE_NAME} — ${input.title}`, marginX, 28);
+  doc.text(formatPdfCell(`${SITE_NAME} — ${input.title}`), marginX, 28);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.text(
@@ -146,7 +146,7 @@ async function exportPdfReport(input: ReportDocumentInput) {
   );
   if (input.subtitle) {
     doc.setFontSize(8);
-    doc.text(input.subtitle, marginX, 59);
+    doc.text(formatPdfCell(input.subtitle), marginX, 59);
   }
 
   let cursorY = 86;
@@ -455,7 +455,6 @@ export function buildProductsSection(
       "Discount %",
       "Stock Status",
       "Stock Qty",
-      "Warranty",
     ],
     rows: products.map((p) => [
       p.id,
@@ -467,7 +466,6 @@ export function buildProductsSection(
       p.discountPercentage,
       p.stock,
       p.stockCount ?? "-",
-      p.warranty,
     ]),
   };
 }
@@ -580,7 +578,7 @@ export function buildCompleteStoreReport(data: {
         value: `${data.products.length} (${lowStock} low stock)`,
       },
       { label: "Registered / Buying Customers", value: data.customers.length },
-      { label: "Trial Return & Exchange Requests", value: data.returns.length },
+      { label: "Return & Exchange Requests", value: data.returns.length },
       { label: "Sleep Concierge Enquiries", value: data.enquiries.length },
       {
         label: "Reviews (Approved)",

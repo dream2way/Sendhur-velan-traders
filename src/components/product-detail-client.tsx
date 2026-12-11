@@ -60,7 +60,9 @@ export function ProductDetailClient() {
   const rawPath = hydrated && typeof window !== "undefined" ? window.location.pathname : pathname;
   const pathSlug =
     hydrated && rawPath?.startsWith("/products/")
-      ? decodeURIComponent(rawPath.replace(/^\/products\//, "").split("/")[0] ?? "")
+      ? decodeURIComponent(
+          (rawPath.replace(/^\/products\//, "").split("/")[0] ?? "").replace(/\.html$/i, ""),
+        )
       : "";
   const activeSlug = pathSlug || params?.slug || "";
 
@@ -99,15 +101,24 @@ function ProductDetailContent({ product, products }: { product: Product; product
   const hospitalityNote = product.hospitalityNote ?? profile.hospitalityNote;
 
   const [activeImage, setActiveImage] = useState(0);
-  const [size, setSize] = useState(product.sizes[Math.min(2, product.sizes.length - 1)] ?? "Queen");
+  const [sizeState, setSize] = useState(
+    product.sizes[Math.min(2, product.sizes.length - 1)] ?? "Queen",
+  );
   const [customSize, setCustomSize] = useState("");
   const [customError, setCustomError] = useState("");
-  const [thickness, setThickness] = useState(
+  const [thicknessState, setThickness] = useState(
     product.thicknesses[Math.min(1, product.thicknesses.length - 1)] ?? '6" Standard',
   );
-  const [firmness, setFirmness] = useState(
+  const [firmnessState, setFirmness] = useState(
     product.firmness[Math.min(1, product.firmness.length - 1)] ?? "Medium Firm 7/10",
   );
+  const size = product.sizes.includes(sizeState) ? sizeState : (product.sizes[0] ?? "Standard");
+  const thickness = product.thicknesses.includes(thicknessState)
+    ? thicknessState
+    : (product.thicknesses[0] ?? "Standard");
+  const firmness = product.firmness.includes(firmnessState)
+    ? firmnessState
+    : (product.firmness[0] ?? "Medium Firm 7/10");
   const [quantity, setQuantity] = useState(1);
   const [pincode, setPincode] = useState("600001");
   const [pinResult, setPinResult] = useState<ReturnType<typeof checkPincodeServiceability> | null>(
@@ -132,7 +143,9 @@ function ProductDetailContent({ product, products }: { product: Product; product
 
   const savedInWishlist = hydrated && wishlist.includes(product.id);
   const inCompare = hydrated && compareIds.includes(product.id);
-  const isOutOfStock = product.stock === "Out of stock";
+  const isOutOfStock =
+    product.stock === "Out of stock" ||
+    (product.stock === "In stock" && product.stockCount !== undefined && product.stockCount <= 0);
   const maxQty =
     product.stock === "In stock" && product.stockCount !== undefined
       ? Math.max(1, product.stockCount)
@@ -152,13 +165,21 @@ function ProductDetailContent({ product, products }: { product: Product; product
     [allReviews, hydrated, product.id, product.name],
   );
 
-  const effectiveRating = useMemo(() => {
-    if (!productReviews.length) return product.rating;
-    const sum = productReviews.reduce((acc, r) => acc + r.rating, 0);
-    return Number(((product.rating * 3 + sum) / (3 + productReviews.length)).toFixed(1));
-  }, [product.rating, productReviews]);
+  const extraReviews = useMemo(
+    () => productReviews.filter((review) => !/^review-[1-5]$/.test(review.id)),
+    [productReviews],
+  );
 
-  const effectiveReviewCount = product.reviewCount + productReviews.length;
+  const effectiveRating = useMemo(() => {
+    if (!extraReviews.length) return product.rating;
+    const baseWeight = Math.max(1, product.reviewCount);
+    const sum = extraReviews.reduce((acc, r) => acc + r.rating, 0);
+    return Number(
+      ((product.rating * baseWeight + sum) / (baseWeight + extraReviews.length)).toFixed(1),
+    );
+  }, [product.rating, product.reviewCount, extraReviews]);
+
+  const effectiveReviewCount = product.reviewCount + extraReviews.length;
 
   const starDistribution = useMemo(() => {
     if (!productReviews.length) {
@@ -205,12 +226,8 @@ function ProductDetailContent({ product, products }: { product: Product; product
       `Standard options: ${product.sizes.map((s) => (SIZE_DIMENSION_LABELS[s] ? `${s} (${SIZE_DIMENSION_LABELS[s]})` : s)).join(", ")}. Measure inner bed frame width and length before finalizing.`,
     ],
     [
-      "Warranty & Claim Procedure",
-      `Covered by ${product.warranty} against structural sagging (>1.5 inches) and manufacturing defects. Keep your Order ID for doorstep inspection and repair/replacement support.`,
-    ],
-    [
-      "White Glove Delivery & Returns",
-      "Complimentary doorstep delivery on qualifying orders. Includes a 100-night comfort adjustment trial with concierge guidance.",
+      "White Glove Delivery",
+      "Complimentary doorstep delivery on qualifying orders, scheduled directly with our logistics team.",
     ],
   ];
 
@@ -219,9 +236,14 @@ function ProductDetailContent({ product, products }: { product: Product; product
 
   function addAndGo(checkout = false) {
     if (isOutOfStock) return;
-    if (size === "Custom Bespoke" && !customSize.trim()) {
-      setCustomError("Please enter your bed frame measurements (e.g. 78 × 72 in).");
-      return;
+    if (size === "Custom Bespoke") {
+      const match = customSize.trim().match(/(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)/i);
+      const len = match ? Number(match[1]) : 0;
+      const wid = match ? Number(match[2]) : 0;
+      if (!match || len < 24 || len > 120 || wid < 24 || wid > 120) {
+        setCustomError("Enter valid length × width measurements between 24 and 120 in (e.g. 78 × 72 in).");
+        return;
+      }
     }
     if (product.stock === "In stock" && product.stockCount !== undefined) {
       if (checkout) {
@@ -276,7 +298,7 @@ function ProductDetailContent({ product, products }: { product: Product; product
     reviewForm.reset();
     setReviewRating(5);
     setReviewModalOpen(false);
-    setToast("Review submitted! Approve it in Admin → Reviews to publish.");
+    setToast("Thank you! Your review has been submitted for moderation.");
   }
 
   const stockDisplay =
@@ -312,7 +334,6 @@ function ProductDetailContent({ product, products }: { product: Product; product
                 unoptimized={activeImgSrc.startsWith("data:image/")}
                 sizes="(max-width: 950px) 96vw, 52vw"
               />
-              <span className="gallery-warranty">♥ {product.warranty} non-prorated</span>
               <span className="micro-view">⌕ {stockDisplay}</span>
             </div>
             <div className="thumbnails">
@@ -511,14 +532,6 @@ function ProductDetailContent({ product, products }: { product: Product; product
 
             <div className="trust-cards">
               <span>
-                ☾<b>100 nights</b>
-                <small>Sleep trial</small>
-              </span>
-              <span>
-                ♢<b>{product.warranty}</b>
-                <small>Coverage</small>
-              </span>
-              <span>
                 ♧<b>{hospitalityTag}</b>
                 <small>Verified build</small>
               </span>
@@ -588,7 +601,6 @@ function ProductDetailContent({ product, products }: { product: Product; product
               ["Firmness index", firmness],
               ["Craft origin", origin],
               ["Certifications", certifications],
-              ["Warranty coverage", product.warranty],
             ].map(([key, value]) => (
               <div key={key}>
                 <span>{key}</span>
@@ -922,21 +934,30 @@ function OptionGroup({
           ))}
       </div>
       <div className="option-buttons">
-        {options.map((option) => (
-          <button
-            type="button"
-            onClick={() => onSelect(option)}
-            className={selected === option ? "selected" : ""}
-            key={option}
-          >
-            <b>{option.split(" ").slice(0, 2).join(" ")}</b>
-            <small>
-              {sublabelResolver
-                ? sublabelResolver(option)
-                : option.split(" ").slice(2).join(" ") || "Selected option"}
-            </small>
-          </button>
-        ))}
+        {options.map((option) => {
+          const tokens = option.trim().split(/\s+/);
+          const primaryLabel = sublabelResolver
+            ? option
+            : tokens.length > 1
+              ? tokens.slice(0, -1).join(" ")
+              : option;
+          const secondaryLabel = sublabelResolver
+            ? sublabelResolver(option)
+            : tokens.length > 1
+              ? tokens[tokens.length - 1]
+              : "Standard profile";
+          return (
+            <button
+              type="button"
+              onClick={() => onSelect(option)}
+              className={selected === option ? "selected" : ""}
+              key={option}
+            >
+              <b>{primaryLabel}</b>
+              <small>{secondaryLabel}</small>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

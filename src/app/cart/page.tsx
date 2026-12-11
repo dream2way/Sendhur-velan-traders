@@ -21,11 +21,13 @@ import { type UseFormReturn, useForm } from "react-hook-form";
 import { z } from "zod";
 import { SiteChrome } from "@/components/site-chrome";
 import { Button, QuantitySelector } from "@/components/ui";
-import { formatPrice, products as seedProducts } from "@/data/products";
+import { formatPrice, isProductVisible, products as seedProducts } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { downloadOrderInvoice } from "@/lib/invoice";
 import { calculateVariantPricing, checkPincodeServiceability } from "@/lib/pricing";
 import {
+  createHandoverServerOrder,
   createRazorpayServerOrder,
   isRazorpayConfigured,
   loadRazorpayCheckoutScript,
@@ -40,7 +42,12 @@ const addressSchema = z.object({
   fullName: z.string().min(2, "Enter your full name"),
   mobile: z.string().regex(/^[0-9+ -]{8,16}$/, "Enter a valid mobile number"),
   email: z.string().email("Enter a valid email address"),
-  pin: z.string().regex(/^\d{6}$/, "Enter a six digit PIN code"),
+  pin: z
+    .string()
+    .regex(/^\d{6}$/, "Enter a six digit PIN code")
+    .refine((val) => checkPincodeServiceability(val).valid, {
+      message: "Enter a valid six-digit Indian PIN code (e.g. 600001).",
+    }),
   house: z.string().min(2, "Enter house or flat details"),
   street: z.string().min(2, "Enter your street address"),
   landmark: z.string().optional(),
@@ -115,9 +122,9 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
   const recordConfirmedOrder = useAdminStore((state) => state.recordConfirmedOrder);
 
   const products = hydrated ? storeProducts : seedProducts;
-  const isBuyNowMode = hydrated && mode === "buy-now" && Boolean(buyNowItem);
+  const isBuyNowMode = hydrated && mode === "buy-now";
   const activeCart = useMemo(
-    () => (hydrated ? (isBuyNowMode && buyNowItem ? [buyNowItem] : cart) : []),
+    () => (hydrated ? (isBuyNowMode ? (buyNowItem ? [buyNowItem] : []) : cart) : []),
     [hydrated, isBuyNowMode, buyNowItem, cart],
   );
   const activeCoupons = useMemo(() => (hydrated ? coupons : []), [hydrated, coupons]);
@@ -136,7 +143,7 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
       activeCart
         .map((line) => {
           const product = products.find((item) => item.id === line.productId);
-          if (!product) return null;
+          if (!product || !isProductVisible(product, settings.hiddenCatalogs ?? [])) return null;
           const variantPricing = calculateVariantPricing(
             product,
             line.size,
@@ -154,7 +161,14 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
             variantPricing: ReturnType<typeof calculateVariantPricing>;
           } => Boolean(entry),
         ),
-    [activeCart, products],
+    [activeCart, products, settings.hiddenCatalogs],
+  );
+  const unavailableLineIds = useMemo(
+    () =>
+      activeCart
+        .filter((line) => !lines.some((entry) => entry.line.lineId === line.lineId))
+        .map((line) => line.lineId),
+    [activeCart, lines],
   );
 
   const subtotal = lines.reduce(
@@ -187,7 +201,7 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
       : delivery === "white-glove"
         ? 499
         : 299;
-  const payable = Math.max(0, afterCoupon - paymentDiscount + deliveryFee);
+  const payable = Math.max(subtotal > 0 ? 1 : 0, afterCoupon - paymentDiscount + deliveryFee);
 
   const form = useForm<AddressForm>({
     resolver: zodResolver(addressSchema),
@@ -274,6 +288,33 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
     if (lines.length === 0 || isProcessingPayment) return;
 
     const pinServiceability = checkPincodeServiceability(values.pin);
+    if (!pinServiceability.valid || !pinServiceability.serviceable) {
+      setToast(pinServiceability.message);
+      return;
+    }
+
+    const requestedByProduct = new Map<string, number>();
+    for (const { line, product } of lines) {
+      requestedByProduct.set(
+        product.id,
+        (requestedByProduct.get(product.id) ?? 0) + line.quantity,
+      );
+    }
+    for (const [productId, totalQty] of requestedByProduct.entries()) {
+      const product = products.find((p) => p.id === productId);
+      if (
+        product &&
+        product.stock === "In stock" &&
+        product.stockCount !== undefined &&
+        totalQty > product.stockCount
+      ) {
+        setToast(
+          `Only ${product.stockCount} unit${product.stockCount === 1 ? "" : "s"} of ${product.name} remain in stock.`,
+        );
+        return;
+      }
+    }
+
     const estimatedDelivery = `Estimated delivery: ${pinServiceability.eta}`;
     const fulfillmentLabel = deliverySetupEnabled
       ? delivery === "white-glove"
@@ -358,7 +399,10 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
               setConfirmedOrder(verifiedOrder);
               setToast(`Payment verified! Order ${verifiedOrder.id} confirmed.`);
             } catch (err) {
-              setToast(err instanceof Error ? err.message : "Payment verification failed.");
+              const reason = err instanceof Error ? err.message : "Payment verification failed.";
+              setToast(
+                `Order ${serverOrder.orderId}: ${reason} Check Order Tracking if payment was debited.`,
+              );
             } finally {
               setIsProcessingPayment(false);
             }
@@ -377,6 +421,53 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
         setToast(err instanceof Error ? err.message : "Unable to start Razorpay checkout.");
         return;
       }
+    }
+
+    if (isFirebaseConfigured) {
+      setIsProcessingPayment(true);
+      try {
+        const handoverOrder = await createHandoverServerOrder({
+          items: lines.map(({ line }) => ({
+            productId: line.productId,
+            size: line.size,
+            thickness: line.thickness,
+            firmness: line.firmness,
+            quantity: line.quantity,
+          })),
+          customer: values.fullName.trim(),
+          email: values.email.trim(),
+          mobile: values.mobile.trim(),
+          pin: values.pin.trim(),
+          house: values.house.trim(),
+          street: values.street.trim(),
+          landmark: values.landmark?.trim(),
+          city: values.city.trim(),
+          state: values.state.trim(),
+          delivery: delivery === "express" ? "express" : "white-glove",
+          deliverySlot: estimatedDelivery,
+          payment: payment === "card" || payment === "netbanking" ? payment : "upi",
+          paymentMethodLabel,
+          couponCode: appliedCoupon?.code,
+        });
+        recordConfirmedOrder(handoverOrder);
+        adjustStock(
+          lines.map(({ line }) => ({ productId: line.productId, quantity: line.quantity })),
+          -1,
+          { syncRemote: false },
+        );
+        if (isBuyNowMode) {
+          clearBuyNow();
+        } else {
+          clearCart();
+        }
+        setConfirmedOrder(handoverOrder);
+        setToast(`Order ${handoverOrder.id} confirmed!`);
+      } catch (err) {
+        setToast(err instanceof Error ? err.message : "Unable to place order.");
+      } finally {
+        setIsProcessingPayment(false);
+      }
+      return;
     }
 
     const orderItems = lines.map(({ line, product, variantPricing }) => ({
@@ -461,10 +552,66 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
               onConcierge={() => openConcierge(`Order assistance for ${confirmedOrder.id}`)}
             />
           ) : lines.length === 0 ? (
-            <EmptyCart />
+            unavailableLineIds.length > 0 ? (
+              <section className="empty-cart">
+                <span>♧</span>
+                <h1>Saved items are currently unavailable.</h1>
+                <p>
+                  {unavailableLineIds.length} item{unavailableLineIds.length > 1 ? "s" : ""} in your
+                  bag {unavailableLineIds.length > 1 ? "were" : "was"} removed or hidden from the
+                  catalog.
+                </p>
+                <div className="empty-cart-actions">
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      if (isBuyNowMode) {
+                        clearBuyNow();
+                        router.replace("/cart");
+                      } else {
+                        for (const id of unavailableLineIds) {
+                          removeFromCart(id);
+                        }
+                      }
+                    }}
+                  >
+                    Clear unavailable items
+                  </Button>
+                  <Link href="/catalog">
+                    <Button variant="gold">Explore mattresses</Button>
+                  </Link>
+                </div>
+              </section>
+            ) : (
+              <EmptyCart />
+            )
           ) : (
             <div className="checkout-layout">
               <div className="checkout-main">
+                {unavailableLineIds.length > 0 && (
+                  <div className="store-paused-banner" role="alert">
+                    <AlertTriangle size={18} />
+                    <div>
+                      <b>
+                        {unavailableLineIds.length} unavailable item
+                        {unavailableLineIds.length > 1 ? "s" : ""} removed from checkout
+                      </b>
+                      <p>Some previously saved items are no longer available in the catalog.</p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="button-small"
+                      onClick={() => {
+                        for (const id of unavailableLineIds) {
+                          removeFromCart(id);
+                        }
+                      }}
+                    >
+                      Dismiss
+                    </Button>
+                  </div>
+                )}
                 {!settings.ordersEnabled && (
                   <div className="store-paused-banner" role="alert">
                     <AlertTriangle size={18} />
@@ -487,9 +634,15 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
                   </div>
                   {lines.map(({ line, product, variantPricing }) => {
                     const imgSrc = product.images[0] || "/images/mattress-1.jpg";
+                    const otherLinesQty = lines
+                      .filter(
+                        (entry) =>
+                          entry.product.id === product.id && entry.line.lineId !== line.lineId,
+                      )
+                      .reduce((sum, entry) => sum + entry.line.quantity, 0);
                     const maxLineQty =
                       product.stock === "In stock" && product.stockCount !== undefined
-                        ? Math.max(1, product.stockCount)
+                        ? Math.max(1, product.stockCount - otherLinesQty)
                         : 20;
                     return (
                       <article className="cart-line" key={line.lineId}>
@@ -787,7 +940,7 @@ function AddressSection({
   const fields: Array<[keyof Omit<AddressForm, "terms">, string, string]> = [
     ["fullName", "Full name", "Dr. Arvind Narayanan"],
     ["mobile", "Mobile number", "+91 98401 54321"],
-    ["email", "Email address (for tax invoice & warranty)", "arvind@example.com"],
+    ["email", "Email address (for tax invoice & updates)", "arvind@example.com"],
     ["pin", "PIN code", "600028"],
     ["house", "House / flat no. & estate name", "Villa 4B, Royal Palms Enclave"],
     ["street", "Street address & colony", "Greenways Road, R.A. Puram"],
@@ -967,8 +1120,8 @@ function BookingConfirmation({
       <h2>Thank You for Choosing {storeName.toUpperCase()}.</h2>
       <p>
         We have recorded your order for <b>{order.customer}</b> ({order.location}) totaling{" "}
-        <b>{formatPrice(order.total)}</b>. Your order is now visible in Order Tracking and Admin →
-        Orders.
+        <b>{formatPrice(order.total)}</b>. You can follow live crafting and delivery updates anytime
+        from Order Tracking.
       </p>
       {order.lineItems && order.lineItems.length > 0 && (
         <ul className="confirmed-items-list">

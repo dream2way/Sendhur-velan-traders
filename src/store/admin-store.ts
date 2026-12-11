@@ -39,7 +39,7 @@ export type ReturnRequest = {
   orderId: string;
   customer: string;
   email: string;
-  type: "100-Night Trial Return" | "Size Exchange" | "Warranty Claim";
+  type: "Return Request" | "Size Exchange";
   reason: string;
   status: ReturnStatus;
   createdAt: string;
@@ -123,6 +123,7 @@ export type StoreSettings = {
   deliverySetupEnabled: boolean;
   hiddenCatalogs?: string[];
   customCatalogs?: string[];
+  removedCatalogs?: string[];
 };
 
 type PlaceOrderPayload = {
@@ -163,7 +164,7 @@ type AdminState = {
   placeOrder: (payload: PlaceOrderPayload) => AdminOrder;
   recordConfirmedOrder: (order: AdminOrder) => void;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
-  cancelOrder: (orderId: string) => void;
+  cancelOrder: (orderId: string) => Promise<boolean>;
   requestReturn: (payload: Omit<ReturnRequest, "id" | "status" | "createdAt">) => ReturnRequest;
   updateReturnStatus: (returnId: string, status: ReturnStatus) => void;
   toggleCoupon: (couponId: string) => void;
@@ -361,41 +362,43 @@ const initialEnquiries: Enquiry[] = [
 export const useAdminStore = create<AdminState>()(
   persist(
     (set, get) => ({
-      orders: initialOrders,
-      customers: [
-        {
-          id: "customer-1",
-          name: "Dr. Arvind Narayanan",
-          email: "arvind.narayanan@example.com",
-          orders: 3,
-          spent: 61497,
-          segment: "Royal",
-        },
-        {
-          id: "customer-2",
-          name: "Meenakshi Sundaram",
-          email: "meenakshi.s@example.com",
-          orders: 2,
-          spent: 43498,
-          segment: "Returning",
-        },
-        {
-          id: "customer-3",
-          name: "Karthik Subramanian",
-          email: "karthik.sub@example.com",
-          orders: 1,
-          spent: 14999,
-          segment: "New",
-        },
-        {
-          id: "customer-4",
-          name: "Lakshmi Menon",
-          email: "lakshmi.menon@example.com",
-          orders: 4,
-          spent: 81246,
-          segment: "Royal",
-        },
-      ],
+      orders: isFirebaseConfigured ? [] : initialOrders,
+      customers: isFirebaseConfigured
+        ? []
+        : [
+            {
+              id: "customer-1",
+              name: "Dr. Arvind Narayanan",
+              email: "arvind.narayanan@example.com",
+              orders: 3,
+              spent: 61497,
+              segment: "Royal",
+            },
+            {
+              id: "customer-2",
+              name: "Meenakshi Sundaram",
+              email: "meenakshi.s@example.com",
+              orders: 2,
+              spent: 43498,
+              segment: "Returning",
+            },
+            {
+              id: "customer-3",
+              name: "Karthik Subramanian",
+              email: "karthik.sub@example.com",
+              orders: 1,
+              spent: 14999,
+              segment: "New",
+            },
+            {
+              id: "customer-4",
+              name: "Lakshmi Menon",
+              email: "lakshmi.menon@example.com",
+              orders: 4,
+              spent: 81246,
+              segment: "Royal",
+            },
+          ],
       coupons: [
         {
           id: "coupon-royalrest",
@@ -416,20 +419,24 @@ export const useAdminStore = create<AdminState>()(
         { id: "coupon-suite", code: "SUITE15", discount: 15, active: false, uses: 50, limit: 50 },
       ],
       reviews: initialReviews,
-      enquiries: initialEnquiries,
-      returns: [
-        {
-          id: "RET-2026-301",
-          orderId: "SVT-2026-8481",
-          customer: "Lakshmi Menon",
-          email: "lakshmi.menon@example.com",
-          type: "Size Exchange",
-          reason: "Upgrading guest room Single mattress to Queen size under 100-night trial.",
-          status: "Approved",
-          createdAt: "Yesterday",
-        },
-      ],
-      subscribers: ["arvind.narayanan@example.com", "meenakshi.s@example.com"],
+      enquiries: isFirebaseConfigured ? [] : initialEnquiries,
+      returns: isFirebaseConfigured
+        ? []
+        : [
+            {
+              id: "RET-2026-301",
+              orderId: "SVT-2026-8481",
+              customer: "Lakshmi Menon",
+              email: "lakshmi.menon@example.com",
+              type: "Size Exchange",
+              reason: "Upgrading guest room Single mattress to Queen size.",
+              status: "Approved",
+              createdAt: "Yesterday",
+            },
+          ],
+      subscribers: isFirebaseConfigured
+        ? []
+        : ["arvind.narayanan@example.com", "meenakshi.s@example.com"],
       settings: {
         storeName: "Sendhur Velan Traders",
         supportEmail: "senthurvelantradersofficial@gmail.com",
@@ -440,6 +447,7 @@ export const useAdminStore = create<AdminState>()(
         deliverySetupEnabled: true,
         hiddenCatalogs: [],
         customCatalogs: [],
+        removedCatalogs: [],
       },
       setOrders: (orders) => set({ orders }),
       setCustomers: (customers) => set({ customers }),
@@ -455,10 +463,15 @@ export const useAdminStore = create<AdminState>()(
             deliverySetupEnabled: settings.deliverySetupEnabled !== false,
             hiddenCatalogs: Array.isArray(settings.hiddenCatalogs) ? settings.hiddenCatalogs : [],
             customCatalogs: Array.isArray(settings.customCatalogs) ? settings.customCatalogs : [],
+            removedCatalogs: Array.isArray(settings.removedCatalogs) ? settings.removedCatalogs : [],
           },
         }),
       placeOrder: (payload) => {
-        const orderId = `SVT-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+        const stateBefore = get();
+        let orderId = `SVT-2026-${Math.floor(100000 + Math.random() * 900000)}`;
+        while (stateBefore.orders.some((o) => o.id === orderId)) {
+          orderId = `SVT-2026-${Math.floor(100000 + Math.random() * 900000)}`;
+        }
         const itemCount = payload.lineItems
           .filter((item) => item.unitPrice > 0)
           .reduce((sum, item) => sum + item.quantity, 0);
@@ -472,6 +485,7 @@ export const useAdminStore = create<AdminState>()(
           fulfillmentMethod: payload.fulfillmentMethod,
           deliverySlot: payload.deliverySlot,
           paymentMethod: payload.paymentMethod,
+          paymentStatus: "Handover",
           couponCode: payload.couponCode,
           subtotal: payload.subtotal,
           discountAmount: payload.discountAmount,
@@ -484,7 +498,6 @@ export const useAdminStore = create<AdminState>()(
           lineItems: payload.lineItems,
         };
 
-        const stateBefore = get();
         const existingCustomer = stateBefore.customers.find(
           (c) => c.email.toLowerCase() === payload.email.trim().toLowerCase(),
         );
@@ -561,7 +574,17 @@ export const useAdminStore = create<AdminState>()(
           void updateFirestoreOrderStatus(orderId, status).catch(console.error);
         }
       },
-      cancelOrder: (orderId) => {
+      cancelOrder: async (orderId) => {
+        const prevOrder = get().orders.find((o) => o.id === orderId);
+        const prevStatus = prevOrder?.status;
+        if (isFirebaseConfigured) {
+          try {
+            await updateFirestoreOrderStatus(orderId, "Cancelled");
+          } catch (error) {
+            console.error(error);
+            return false;
+          }
+        }
         set((state) => ({
           orders: state.orders.map((order) =>
             order.id === orderId && (order.status === "New" || order.status === "Confirmed")
@@ -569,9 +592,7 @@ export const useAdminStore = create<AdminState>()(
               : order,
           ),
         }));
-        if (isFirebaseConfigured) {
-          void updateFirestoreOrderStatus(orderId, "Cancelled").catch(console.error);
-        }
+        return prevStatus === undefined || prevStatus === "New" || prevStatus === "Confirmed";
       },
       requestReturn: (payload) => {
         const created: ReturnRequest = {
@@ -752,6 +773,9 @@ export const useAdminStore = create<AdminState>()(
                   : [],
                 customCatalogs: Array.isArray(persisted.settings.customCatalogs)
                   ? persisted.settings.customCatalogs
+                  : [],
+                removedCatalogs: Array.isArray(persisted.settings.removedCatalogs)
+                  ? persisted.settings.removedCatalogs
                   : [],
               }
             : currentState.settings,

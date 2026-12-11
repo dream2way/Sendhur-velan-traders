@@ -5,7 +5,7 @@ import { absoluteUrl } from "@/lib/site";
 export const dynamic = "force-static";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const lastModified = new Date("2026-12-02T00:00:00.000Z");
+  const lastModified = new Date();
 
   const staticRoutes: Array<{
     path: string;
@@ -16,7 +16,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/catalog", changeFrequency: "daily", priority: 0.9 },
     { path: "/compare", changeFrequency: "weekly", priority: 0.7 },
     { path: "/orders/track", changeFrequency: "monthly", priority: 0.5 },
-    { path: "/warranty", changeFrequency: "monthly", priority: 0.5 },
     { path: "/shipping-returns", changeFrequency: "monthly", priority: 0.5 },
     { path: "/privacy-policy", changeFrequency: "yearly", priority: 0.3 },
     { path: "/terms", changeFrequency: "yearly", priority: 0.3 },

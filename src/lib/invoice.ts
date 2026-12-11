@@ -55,7 +55,9 @@ export async function buildOrderInvoicePdf(
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
-  doc.text("TAX INVOICE", pageWidth - marginX, 30, { align: "right" });
+  doc.text(order.status === "Cancelled" ? "CANCELLED INVOICE" : "TAX INVOICE", pageWidth - marginX, 30, {
+    align: "right",
+  });
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.text(`Order ID: ${order.id}`, pageWidth - marginX, 46, { align: "right" });

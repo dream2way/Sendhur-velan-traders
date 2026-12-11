@@ -1,8 +1,9 @@
 import type { AdminOrder } from "@/store/admin-store";
 
 function escapeCsvCell(value: string | number | undefined): string {
-  const str = String(value ?? "");
-  if (/[",\n]/.test(str)) {
+  const raw = String(value ?? "");
+  const str = typeof value === "string" && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  if (/[",\n\r]/.test(str)) {
     return `"${str.replaceAll('"', '""')}"`;
   }
   return str;

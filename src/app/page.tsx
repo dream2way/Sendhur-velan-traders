@@ -12,14 +12,13 @@ import {
   Medal,
   MoveRight,
   Ruler,
-  ShieldCheck,
   Sparkles,
 } from "lucide-react";
 import { useState } from "react";
 import { ProductCard } from "@/components/product-card";
 import { Newsletter, SiteChrome } from "@/components/site-chrome";
 import { Button, IconTile } from "@/components/ui";
-import { isProductVisible, products as seedProducts } from "@/data/products";
+import { formatPrice, isProductVisible, products as seedProducts } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useAdminStore } from "@/store/admin-store";
 import { useCommerceStore } from "@/store/commerce-store";
@@ -84,10 +83,6 @@ const faqs = [
     "Yes. Select Custom Bespoke on any supported mattress page or submit dimensions through our Sleep Concierge to have your bed handcrafted to exact inch specifications.",
   ],
   [
-    "What warranty is offered on your mattresses?",
-    "Coverage ranges from 2 years on ergonomic accessories up to 10 years non-prorated structural warranty on flagship Natural Latex, Orthopedic, and Luxury Hybrid suites.",
-  ],
-  [
     "How does scheduled delivery work?",
     "Our logistics specialists deliver directly to your residence in 2–5 business days across priority corridors within your chosen time slot.",
   ],
@@ -105,6 +100,8 @@ export default function HomePage() {
   const visibleProducts = (hydrated ? products : seedProducts).filter((p) =>
     isProductVisible(p, visibleHiddenCatalogs),
   );
+  const heroProduct =
+    visibleProducts.find((p) => p.id === "natural-latex") ?? visibleProducts[0] ?? seedProducts[0];
   const visibleCollections = collectionCards.filter(
     ([, , , , category]) =>
       !visibleHiddenCatalogs.some((c) => c.toLowerCase() === category.toLowerCase()),
@@ -116,6 +113,7 @@ export default function HomePage() {
   const fallbackTestimonials = [
     {
       id: "fallback-1",
+      rating: 5,
       title: "Supportive, cool, and genuinely buoyant",
       comment:
         "Switched from synthetic foam after years of lower-back stiffness. The pin-core latex stays breathable even through humid Chennai nights.",
@@ -124,6 +122,7 @@ export default function HomePage() {
     },
     {
       id: "fallback-2",
+      rating: 5,
       title: "Zero partner disturbance and hotel-grade finish",
       comment:
         "The bamboo quilt feels cool on contact and edge stability is remarkably firm. White-glove placement took under ten minutes.",
@@ -132,6 +131,7 @@ export default function HomePage() {
     },
     {
       id: "fallback-3",
+      rating: 5,
       title: "Doctor-recommended posture support that works",
       comment:
         "Firm without feeling harsh on shoulders. Within a week of sleeping on the 8-inch Royal profile my morning back soreness eased noticeably.",
@@ -176,14 +176,6 @@ export default function HomePage() {
               </div>
               <div className="hero-stat-row">
                 <span>
-                  ▣ <b>100-Night</b>
-                  <small>Risk-free sleep trial</small>
-                </span>
-                <span>
-                  ♢ <b>10-Year</b>
-                  <small>Comprehensive warranty</small>
-                </span>
-                <span>
                   ◉ <b>100%</b>
                   <small>Organic certified latex</small>
                 </span>
@@ -202,11 +194,11 @@ export default function HomePage() {
                 priority
                 sizes="(max-width: 900px) 94vw, 48vw"
               />
-              <Link href="/products/natural-latex-mattress" className="hero-product-overlay">
+              <Link href={`/products/${heroProduct.slug}`} className="hero-product-overlay">
                 <span>Master signature</span>
-                <b>Natural Latex Mattress</b>
+                <b>{heroProduct.name}</b>
                 <p>
-                  Hand-tufted with 100% Ceylon & Kerala Latex <strong>from ₹18,999</strong>
+                  {heroProduct.badge} · <strong>from {formatPrice(heroProduct.price)}</strong>
                 </p>
               </Link>
             </motion.div>
@@ -223,11 +215,6 @@ export default function HomePage() {
             icon={<Ruler />}
             title="Custom Size Options"
             text="Handcrafted millimeter-perfect dimensions to honor antique beds and custom royal architecture."
-          />
-          <IconTile
-            icon={<ShieldCheck />}
-            title="Warranty Support"
-            text="Up to 10 years of steadfast manufacturer guarantee against structural fatigue."
           />
           <IconTile
             icon={<Headphones />}
@@ -364,11 +351,6 @@ export default function HomePage() {
                   "From royal emperor dimensions to custom round or heirloom teak bed dimensions, every inch is tailored.",
                 ],
                 [
-                  ShieldCheck,
-                  "Product Warranty Guarantee",
-                  "Our mattresses are engineered to endure with direct-from-factory repair and replacement support.",
-                ],
-                [
                   Headphones,
                   "Sleep Concierge Support",
                   "Speak directly with our sleep specialists to compare latex, memory foam, and orthopedic firmness.",
@@ -417,15 +399,21 @@ export default function HomePage() {
             <p>Approved reflections from Sendhur Velan Traders sleepers across India.</p>
           </div>
           <div className="testimonial-grid">
-            {displayTestimonials.map((item) => (
-              <article className="testimonial" key={item.id}>
-                <div className="stars">★★★★★</div>
-                <p>“{item.comment || item.title}”</p>
-                <hr />
-                <b>{item.customer}</b>
-                <small>Verified owner · {item.product}</small>
-              </article>
-            ))}
+            {displayTestimonials.map((item) => {
+              const stars = Math.max(1, Math.min(5, Math.round(item.rating ?? 5)));
+              return (
+                <article className="testimonial" key={item.id}>
+                  <div className="stars">
+                    {"★".repeat(stars)}
+                    {"☆".repeat(5 - stars)}
+                  </div>
+                  <p>“{item.comment || item.title}”</p>
+                  <hr />
+                  <b>{item.customer}</b>
+                  <small>Verified owner · {item.product}</small>
+                </article>
+              );
+            })}
           </div>
         </section>
 

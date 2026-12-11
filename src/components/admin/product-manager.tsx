@@ -49,7 +49,6 @@ type EditorState = {
   stock: Product["stock"];
   stockCount: number;
   hidden: boolean;
-  warranty: string;
   architecture: string;
   images: string[];
   sizes: string[];
@@ -125,7 +124,6 @@ function makeEditor(product?: Product, defaultCategory = "Natural Latex"): Edito
       stock: product.stock,
       stockCount: product.stockCount ?? 10,
       hidden: Boolean(product.hidden),
-      warranty: product.warranty,
       architecture: product.architecture,
       images: product.images.length ? product.images : ["/images/mattress-1.jpg"],
       sizes: product.sizes,
@@ -147,7 +145,6 @@ function makeEditor(product?: Product, defaultCategory = "Natural Latex"): Edito
     stock: "In stock",
     stockCount: 12,
     hidden: false,
-    warranty: "10-Year Warranty",
     architecture: defaultCategory,
     images: ["/images/mattress-12.jpg"],
     sizes: ["Single", "Double", "Queen", "King"],
@@ -219,7 +216,9 @@ export function ProductManager() {
   const filtered = useMemo(
     () =>
       products.filter((product) => {
-        const matchesCatalog = activeCatalog === "All" || product.category === activeCatalog;
+        const matchesCatalog =
+          activeCatalog === "All" ||
+          product.category.trim().toLowerCase() === activeCatalog.trim().toLowerCase();
         const matchesSearch = `${product.name} ${product.category} ${product.architecture}`
           .toLowerCase()
           .includes(search.toLowerCase());
@@ -229,7 +228,8 @@ export function ProductManager() {
   );
 
   function syncCatalogSettings(removedCatalog?: string) {
-    const nextCustomCatalogs = useProductStore.getState().customCatalogs;
+    const { customCatalogs: nextCustomCatalogs, removedDefaultCatalogs: nextRemovedCatalogs } =
+      useProductStore.getState();
     const nextHiddenCatalogs = removedCatalog
       ? (settings.hiddenCatalogs ?? []).filter(
           (c) => c.toLowerCase() !== removedCatalog.trim().toLowerCase(),
@@ -239,6 +239,7 @@ export function ProductManager() {
       ...settings,
       customCatalogs: nextCustomCatalogs,
       hiddenCatalogs: nextHiddenCatalogs,
+      removedCatalogs: nextRemovedCatalogs,
     });
   }
 
@@ -246,12 +247,13 @@ export function ProductManager() {
     event.preventDefault();
     const clean = newCatalogName.trim();
     if (!clean) return;
+    const existing = allCatalogs.find((c) => c.toLowerCase() === clean.toLowerCase());
     addCatalog(clean);
     syncCatalogSettings();
-    setActiveCatalog(clean);
+    setActiveCatalog(existing ?? clean);
     setNewCatalogName("");
     setNewCatalogOpen(false);
-    setToast(`Catalog "${clean}" created.`);
+    setToast(`Catalog "${existing ?? clean}" ${existing ? "selected" : "created"}.`);
   }
 
   function requestRemoveCatalog(catalogName: string) {
@@ -341,7 +343,8 @@ export function ProductManager() {
     const category = editor.category.trim();
     const price = Math.round(Number(editor.price));
     const originalPrice = Math.round(Number(editor.originalPrice));
-    const stockCount = Math.max(0, Math.round(Number(editor.stockCount)));
+    const rawStockCount = Number(editor.stockCount);
+    const stockCount = Number.isFinite(rawStockCount) ? Math.max(0, Math.round(rawStockCount)) : -1;
 
     if (!name) {
       setError("Product name is required.");
@@ -349,6 +352,10 @@ export function ProductManager() {
     }
     if (!category) {
       setError("Catalog / collection name is required.");
+      return;
+    }
+    if (stockCount < 0) {
+      setError("Inventory units must be a valid non-negative number.");
       return;
     }
     if (
@@ -376,12 +383,11 @@ export function ProductManager() {
       return;
     }
 
-    const slug =
-      editor.slug.trim() ||
-      name
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/(^-|-$)/g, "");
+    const normalizedSlug = (editor.slug.trim() || name)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "");
+    const slug = normalizedSlug || `sleep-system-${Date.now()}`;
 
     const slugCollision = products.some(
       (item) => item.slug.toLowerCase() === slug.toLowerCase() && item.id !== editor.id,
@@ -396,6 +402,8 @@ export function ProductManager() {
 
     const existing = products.find((product) => product.id === editor.id);
     const profile = getCategoryProfile(category);
+    const sameCategory =
+      existing && existing.category.trim().toLowerCase() === category.trim().toLowerCase();
     const parsedFeatures = editor.featuresText
       .split(",")
       .map((s) => s.trim())
@@ -413,7 +421,7 @@ export function ProductManager() {
       originalPrice,
       rating: existing?.rating ?? 4.8,
       reviewCount: existing?.reviewCount ?? 0,
-      warranty: editor.warranty.trim() || "10-Year Warranty",
+      ...(existing?.warranty ? { warranty: existing.warranty } : {}),
       architecture: editor.architecture.trim() || category,
       firmness: editor.firmness,
       thicknesses: editor.thicknesses,
@@ -424,14 +432,17 @@ export function ProductManager() {
       stockCount,
       hidden: editor.hidden,
       variantPrices: editor.variantPrices,
-      coreMaterial: profile.coreMaterial,
-      coreDensity: profile.coreDensity,
-      upholstery: profile.upholstery,
-      origin: profile.origin,
-      certifications: profile.certifications,
-      hospitalityTag: profile.hospitalityTag,
-      hospitalityNote: profile.hospitalityNote,
-      layers: profile.layers,
+      coreMaterial: (sameCategory ? existing.coreMaterial : undefined) ?? profile.coreMaterial,
+      coreDensity: (sameCategory ? existing.coreDensity : undefined) ?? profile.coreDensity,
+      upholstery: (sameCategory ? existing.upholstery : undefined) ?? profile.upholstery,
+      origin: (sameCategory ? existing.origin : undefined) ?? profile.origin,
+      certifications:
+        (sameCategory ? existing.certifications : undefined) ?? profile.certifications,
+      hospitalityTag:
+        (sameCategory ? existing.hospitalityTag : undefined) ?? profile.hospitalityTag,
+      hospitalityNote:
+        (sameCategory ? existing.hospitalityNote : undefined) ?? profile.hospitalityNote,
+      layers: (sameCategory ? existing.layers : undefined) ?? profile.layers,
     };
 
     const item: Product = {
@@ -479,7 +490,12 @@ export function ProductManager() {
             variant="ghost"
             onClick={() => {
               resetProducts();
-              saveSettings({ ...settings, customCatalogs: [], hiddenCatalogs: [] });
+              saveSettings({
+                ...settings,
+                customCatalogs: [],
+                hiddenCatalogs: [],
+                removedCatalogs: [],
+              });
               setActiveCatalog("All");
               setToast("Catalog reset to the original 12-product collection.");
             }}
@@ -575,13 +591,16 @@ export function ProductManager() {
           All Catalogs <span>{products.length}</span>
         </button>
         {allCatalogs.map((cat) => {
-          const count = products.filter((p) => p.category === cat).length;
+          const count = products.filter(
+            (p) => p.category.trim().toLowerCase() === cat.trim().toLowerCase(),
+          ).length;
           const catHidden = isCatalogHidden(cat);
+          const isSelected = activeCatalog.trim().toLowerCase() === cat.trim().toLowerCase();
           return (
             <button
               type="button"
               key={cat}
-              className={`${activeCatalog === cat ? "selected" : ""} ${catHidden ? "is-hidden-tab" : ""}`.trim()}
+              className={`${isSelected ? "selected" : ""} ${catHidden ? "is-hidden-tab" : ""}`.trim()}
               onClick={() => setActiveCatalog(cat)}
             >
               {catHidden && <EyeOff size={12} aria-hidden="true" />}
@@ -1050,17 +1069,10 @@ export function ProductManager() {
                   type="number"
                   min="0"
                   value={editor.stockCount}
-                  onChange={(event) =>
-                    setEditor({ ...editor, stockCount: Number(event.target.value) })
-                  }
-                />
-              </label>
-              <label className="full">
-                Warranty
-                <input
-                  value={editor.warranty}
-                  onChange={(event) => setEditor({ ...editor, warranty: event.target.value })}
-                  placeholder="e.g. 10-Year Warranty"
+                  onChange={(event) => {
+                    const val = Number(event.target.value);
+                    setEditor({ ...editor, stockCount: Number.isFinite(val) ? Math.max(0, val) : 0 });
+                  }}
                 />
               </label>
               <label className="full settings-switch">
@@ -1205,7 +1217,7 @@ export function ProductManager() {
                       </tr>
                     </thead>
                     <tbody>
-                      {variantPairs.slice(0, 12).map(({ size, thickness, key }) => {
+                      {variantPairs.map(({ size, thickness, key }) => {
                         const val = editor.variantPrices[key];
                         return (
                           <tr key={key}>
