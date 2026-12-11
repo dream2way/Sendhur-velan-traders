@@ -76,6 +76,12 @@ export async function sendOrderConfirmationEmail(
     auth: { user, pass },
   });
 
+  const siteUrl = (process.env.SITE_URL?.trim() || "https://senthurvelantraders.com").replace(
+    /\/+$/,
+    "",
+  );
+  const trackingUrl = `${siteUrl}/orders/track?orderId=${encodeURIComponent(order.id)}`;
+
   const items = order.lineItems ?? [];
   const itemRowsHtml = items
     .map(
@@ -137,7 +143,7 @@ export async function sendOrderConfirmationEmail(
       </div>
 
       <p style="font-family:Arial,sans-serif;font-size:12px;color:#6d5659;margin-top:20px;">
-        Track your shipment anytime at https://senthurvelantraders.com/orders/track?orderId=${encodeURIComponent(order.id)}
+        Track your shipment anytime at ${escapeHtml(trackingUrl)}
       </p>
     </div>`;
 
@@ -153,7 +159,7 @@ export async function sendOrderConfirmationEmail(
     `Payment: ${order.paymentMethod || "Confirmed"}${order.razorpayPaymentId ? ` (Ref: ${order.razorpayPaymentId})` : ""}`,
     `Delivery: ${order.fulfillmentMethod || "White-Glove Scheduled Delivery"} (${order.deliverySlot || "Scheduled"})`,
     `Address: ${order.addressSummary || order.location}`,
-    `Track order: https://senthurvelantraders.com/orders/track?orderId=${encodeURIComponent(order.id)}`,
+    `Track order: ${trackingUrl}`,
   ].join("\n");
 
   try {

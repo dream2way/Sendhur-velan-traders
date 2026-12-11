@@ -13,6 +13,7 @@ export type ProductPricingDoc = {
   originalPrice: number;
   sizes?: string[];
   thicknesses?: string[];
+  firmness?: string[];
   stock?: string;
   stockCount?: number;
   variantPrices?: Record<string, VariantOverride>;
@@ -73,6 +74,31 @@ export function extractCustomDimensions(sizeLabel: string): string | undefined {
 }
 
 /**
+ * Validates whether an Indian 6-digit PIN code is valid and serviceable for checkout.
+ */
+export function checkServerPincodeServiceability(pin: string): {
+  valid: boolean;
+  serviceable: boolean;
+  eta: string;
+} {
+  const clean = pin.trim();
+  if (!/^\d{6}$/.test(clean) || clean.startsWith("0")) {
+    return { valid: false, serviceable: false, eta: "" };
+  }
+  const prefix = Number(clean.slice(0, 2));
+  if (prefix >= 60 && prefix <= 64) {
+    return { valid: true, serviceable: true, eta: "2–3 business days" };
+  }
+  if ((prefix >= 50 && prefix <= 59) || (prefix >= 67 && prefix <= 69)) {
+    return { valid: true, serviceable: true, eta: "3–5 business days" };
+  }
+  if (prefix >= 11 && prefix <= 85) {
+    return { valid: true, serviceable: true, eta: "5–7 business days" };
+  }
+  return { valid: true, serviceable: false, eta: "" };
+}
+
+/**
  * Computes authoritative unit price, MRP, and SKU for a product variant on the server.
  */
 export function computeServerVariantPrice(
@@ -83,11 +109,12 @@ export function computeServerVariantPrice(
 ): { price: number; originalPrice: number; sku: string } {
   const cleanSize = size.startsWith("Custom") ? "Custom Bespoke" : size;
   const override = product.variantPrices?.[`${cleanSize}|${thickness}`];
+  const overrideSku = override?.sku?.trim();
   if (override && typeof override.price === "number" && override.price > 0) {
     const ratio = product.price > 0 ? product.originalPrice / product.price : 1.25;
     const price = Math.round(override.price);
     const originalPrice = Math.max(price, Math.round(override.originalPrice ?? price * ratio));
-    const sku = override.sku?.trim() || buildDefaultSku(product.id, cleanSize, thickness);
+    const sku = overrideSku || buildDefaultSku(product.id, cleanSize, thickness);
     return { price, originalPrice, sku };
   }
 
@@ -100,6 +127,6 @@ export function computeServerVariantPrice(
 
   const price = Math.round(product.price * multiplier);
   const originalPrice = Math.max(price, Math.round(product.originalPrice * multiplier));
-  const sku = buildDefaultSku(product.id, cleanSize, thickness);
+  const sku = overrideSku || buildDefaultSku(product.id, cleanSize, thickness);
   return { price, originalPrice, sku };
 }

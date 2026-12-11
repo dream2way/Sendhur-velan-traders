@@ -62,7 +62,9 @@ export function getFirebaseEnvChecklist(): FirebaseEnvItem[] {
 }
 
 export function isConfiguredAdminEmail(email: string): boolean {
-  const raw = process.env.NEXT_PUBLIC_ADMIN_EMAILS ?? "admin@sendhurvelantraders.com";
+  const raw =
+    process.env.NEXT_PUBLIC_ADMIN_EMAILS ??
+    "dream2waydigitalinnovation@gmail.com,senthurvelantradersofficial@gmail.com";
   const allowlist = raw
     .split(",")
     .map((entry) => entry.trim().toLowerCase())

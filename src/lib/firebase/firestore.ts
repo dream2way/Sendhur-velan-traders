@@ -60,11 +60,16 @@ export function subscribeProducts(
     onLoaded?.();
     return () => {};
   }
+  let hasSeenNonEmpty = false;
   return onSnapshot(
     collection(services.db, "products"),
     (snap) => {
       onLoaded?.();
-      if (snap.empty) return;
+      if (snap.empty) {
+        if (hasSeenNonEmpty) onData([]);
+        return;
+      }
+      hasSeenNonEmpty = true;
       const list = snap.docs.map((d) => ({ ...(d.data() as Product), id: d.id }));
       onData(list);
     },
@@ -77,8 +82,13 @@ export function subscribeProducts(
 export function subscribeCoupons(onData: (coupons: Coupon[]) => void): Unsubscribe {
   const services = getFirebaseServices();
   if (!services) return () => {};
+  let hasSeenNonEmpty = false;
   return onSnapshot(collection(services.db, "coupons"), (snap) => {
-    if (snap.empty) return;
+    if (snap.empty) {
+      if (hasSeenNonEmpty) onData([]);
+      return;
+    }
+    hasSeenNonEmpty = true;
     onData(snap.docs.map((d) => ({ ...(d.data() as Coupon), id: d.id })));
   });
 }
@@ -89,13 +99,18 @@ export function subscribeReviews(
 ): Unsubscribe {
   const services = getFirebaseServices();
   if (!services) return () => {};
+  let hasSeenNonEmpty = false;
   const source = includePending
     ? collection(services.db, "reviews")
     : query(collection(services.db, "reviews"), where("approved", "==", true));
   return onSnapshot(
     source,
     (snap) => {
-      if (snap.empty) return;
+      if (snap.empty) {
+        if (hasSeenNonEmpty) onData([]);
+        return;
+      }
+      hasSeenNonEmpty = true;
       onData(snap.docs.map((d) => ({ ...(d.data() as Review), id: d.id })));
     },
     (error) => {
@@ -125,6 +140,7 @@ export function subscribeStoreSettings(onData: (settings: StoreSettings) => void
       deliverySetupEnabled: data.deliverySetupEnabled !== false,
       hiddenCatalogs: Array.isArray(data.hiddenCatalogs) ? data.hiddenCatalogs : [],
       customCatalogs: Array.isArray(data.customCatalogs) ? data.customCatalogs : [],
+      removedCatalogs: Array.isArray(data.removedCatalogs) ? data.removedCatalogs : [],
     });
   });
 }
@@ -222,7 +238,14 @@ export async function deleteFirestoreProduct(productId: string) {
 export async function resetFirestoreProducts(products: Product[]) {
   const services = getFirebaseServices();
   if (!services) return;
+  const existing = await getDocs(collection(services.db, "products"));
+  const seedIds = new Set(products.map((p) => p.id));
   const batch = writeBatch(services.db);
+  for (const existingDoc of existing.docs) {
+    if (!seedIds.has(existingDoc.id)) {
+      batch.delete(existingDoc.ref);
+    }
+  }
   for (const product of products) {
     batch.set(doc(services.db, "products", product.id), stripUndefined(product));
   }
@@ -263,10 +286,24 @@ export async function adjustFirestoreStock(
 
 export async function fetchFirestoreOrderById(orderId: string): Promise<AdminOrder | null> {
   const services = getFirebaseServices();
-  if (!services || !orderId.trim()) return null;
-  const snap = await getDoc(doc(services.db, "orders", orderId.trim().toUpperCase()));
-  if (!snap.exists()) return null;
-  return { ...(snap.data() as AdminOrder), id: snap.id };
+  const cleanId = orderId.trim().toUpperCase();
+  if (!services || !cleanId || cleanId.includes("/")) return null;
+  try {
+    const snap = await getDoc(doc(services.db, "orders", cleanId));
+    if (snap.exists()) {
+      return { ...(snap.data() as AdminOrder), id: snap.id };
+    }
+  } catch {
+    // Unauthenticated guests fall back to the sanitized Cloud Function tracking endpoint.
+  }
+  try {
+    const res = await fetch(`/api/orders/track?orderId=${encodeURIComponent(cleanId)}`);
+    if (!res.ok) return null;
+    const data = (await res.json()) as { order?: AdminOrder };
+    return data.order ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function persistOrderToFirestore(
@@ -374,10 +411,18 @@ export async function addFirestoreSubscriber(email: string) {
   const services = getFirebaseServices();
   if (!services) return;
   const clean = email.trim().toLowerCase();
-  await setDoc(doc(services.db, "subscribers", docKeyFromEmail(clean)), {
-    email: clean,
-    createdAt: new Date().toISOString(),
-  });
+  try {
+    await setDoc(doc(services.db, "subscribers", docKeyFromEmail(clean)), {
+      email: clean,
+      createdAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    const code = (err as { code?: string })?.code ?? "";
+    // Existing subscriber doc cannot be overwritten by public clients; treat as already subscribed.
+    if (!code.includes("permission-denied")) {
+      throw err;
+    }
+  }
 }
 
 export async function saveFirestoreStoreSettings(settings: StoreSettings) {

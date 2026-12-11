@@ -5,7 +5,10 @@ service firebase.storage {
     function isAdmin() {
       return request.auth != null && (
         (request.auth.token.email_verified == true &&
-          request.auth.token.email == "dream2waydigitalinnovation@gmail.com") ||
+          request.auth.token.email in [
+            "dream2waydigitalinnovation@gmail.com",
+            "senthurvelantradersofficial@gmail.com"
+          ]) ||
         (firestore.exists(/databases/(default)/documents/users/$(request.auth.uid)) &&
           firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "admin")
       );

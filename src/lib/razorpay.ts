@@ -135,3 +135,21 @@ export async function verifyRazorpayServerOrder(
   }
   return data.order;
 }
+
+/**
+ * Submits a server-validated handover order when Razorpay is not configured in Firebase mode.
+ */
+export async function createHandoverServerOrder(
+  payload: CreateServerOrderPayload,
+): Promise<AdminOrder> {
+  const res = await fetch("/api/orders/handover", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = (await res.json()) as { ok?: boolean; order?: AdminOrder; error?: string };
+  if (!res.ok || !data.ok || !data.order) {
+    throw new Error(data.error || "Unable to place handover order on the server.");
+  }
+  return data.order;
+}

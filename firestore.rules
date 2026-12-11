@@ -9,7 +9,10 @@ service cloud.firestore {
     function isAdminEmail() {
       return isSignedIn() &&
         request.auth.token.email_verified == true &&
-        request.auth.token.email == "dream2waydigitalinnovation@gmail.com";
+        request.auth.token.email in [
+          "dream2waydigitalinnovation@gmail.com",
+          "senthurvelantradersofficial@gmail.com"
+        ];
     }
 
     function isAdmin() {
@@ -32,12 +35,7 @@ service cloud.firestore {
 
     match /coupons/{couponId} {
       allow read: if true;
-      allow create, delete: if isAdmin();
-      allow update: if isAdmin() || (
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(["uses"]) &&
-        request.resource.data.uses == resource.data.uses + 1 &&
-        request.resource.data.uses <= resource.data.limit
-      );
+      allow create, update, delete: if isAdmin();
     }
 
     match /reviews/{reviewId} {
@@ -47,9 +45,9 @@ service cloud.firestore {
     }
 
     match /orders/{orderId} {
-      allow get: if true;
+      allow get: if isAdmin() || (isSignedIn() && resource.data.email == request.auth.token.email);
       allow list: if isAdmin() || (isSignedIn() && resource.data.email == request.auth.token.email);
-      allow create: if isAdmin() || (request.resource.data.status == "Confirmed" && request.resource.data.total >= 0);
+      allow create: if isAdmin();
       allow update: if isAdmin() || (
         isSignedIn() &&
         resource.data.email == request.auth.token.email &&
@@ -61,24 +59,30 @@ service cloud.firestore {
     }
 
     match /customers/{customerId} {
-      allow read, delete: if isAdmin();
-      allow create, update: if isAdmin() || request.resource.data.keys().hasAll(["name", "email", "orders", "spent", "segment"]);
+      allow read, write: if isAdmin();
     }
 
     match /enquiries/{enquiryId} {
       allow read, update, delete: if isAdmin();
-      allow create: if isAdmin() || request.resource.data.status == "Pending";
+      allow create: if isAdmin() || (
+        request.resource.data.status == "Pending" &&
+        request.resource.data.keys().hasAll(["name", "phone", "email", "topic", "notes", "status"])
+      );
     }
 
     match /returns/{returnId} {
       allow read: if isAdmin() || (isSignedIn() && resource.data.email == request.auth.token.email);
-      allow create: if isAdmin() || request.resource.data.status == "Requested";
+      allow create: if isAdmin() || (
+        request.resource.data.status == "Requested" &&
+        request.resource.data.keys().hasAll(["orderId", "customer", "email", "type", "reason", "status"])
+      );
       allow update, delete: if isAdmin();
     }
 
     match /subscribers/{subscriberId} {
-      allow read, delete: if isAdmin();
-      allow create, update: if request.resource.data.keys().hasAll(["email"]);
+      allow read, update, delete: if isAdmin();
+      allow create: if request.resource.data.keys().hasOnly(["email", "createdAt"]) &&
+        request.resource.data.email is string;
     }
 
     match /users/{userId} {

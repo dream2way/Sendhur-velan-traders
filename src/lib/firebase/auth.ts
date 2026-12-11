@@ -15,6 +15,8 @@ import { getFirebaseServices, isConfiguredAdminEmail } from "@/lib/firebase/conf
 import { getOrCreateUserDoc } from "@/lib/firebase/firestore";
 import type { SessionUser } from "@/store/auth-store";
 
+let registrationBarrier: Promise<void> | null = null;
+
 async function toSessionUser(firebaseUser: User, extraPhone = ""): Promise<SessionUser> {
   const email = firebaseUser.email ?? "";
   const canClaimAdminByEmail = isConfiguredAdminEmail(email) && firebaseUser.emailVerified;
@@ -88,6 +90,11 @@ export async function firebaseRegister({
   const services = getFirebaseServices();
   if (!services) return { ok: false, error: "Firebase is not configured." };
 
+  let resolveBarrier: () => void = () => {};
+  registrationBarrier = new Promise<void>((resolve) => {
+    resolveBarrier = resolve;
+  });
+
   try {
     const credential = await createUserWithEmailAndPassword(services.auth, email.trim(), password);
     await updateProfile(credential.user, { displayName: name.trim() });
@@ -98,6 +105,9 @@ export async function firebaseRegister({
     return { ok: true, user };
   } catch (error) {
     return { ok: false, error: mapFirebaseAuthError(error) };
+  } finally {
+    registrationBarrier = null;
+    resolveBarrier();
   }
 }
 
@@ -165,6 +175,9 @@ export function subscribeFirebaseAuth(
   const services = getFirebaseServices();
   if (!services) return () => {};
   return onAuthStateChanged(services.auth, async (firebaseUser) => {
+    if (registrationBarrier) {
+      await registrationBarrier;
+    }
     if (!firebaseUser) {
       onUserChange(null);
       return;
