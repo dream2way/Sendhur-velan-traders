@@ -6122,61 +6122,21 @@ h3 {
 .admin-gallery-card {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   padding: 5px;
   border: 1px solid var(--line);
   border-radius: 4px;
   background: white;
-  cursor: grab;
+  cursor: pointer;
+  user-select: none;
 }
-.admin-gallery-card.is-paintable {
-  cursor: crosshair;
-  border-color: #d3b2b6;
-}
-.admin-gallery-card.is-paintable:hover {
-  border-color: var(--wine);
+.admin-gallery-card.is-selected {
+  border: 2px solid var(--wine);
+  background: #fff7f8;
 }
 .admin-gallery-card.is-dragging {
   opacity: 0.55;
   border-color: var(--wine);
-}
-.admin-gallery-order-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.admin-gallery-order-row button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 24px;
-  padding: 0 6px;
-  border: 1px solid #e7d5d2;
-  border-radius: 3px;
-  color: var(--wine);
-  background: var(--cream);
-  font-size: 10px;
-  font-weight: 800;
-}
-.admin-gallery-order-row button:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-.admin-gallery-order-row .admin-gallery-make-main {
-  margin-left: auto;
-  border-color: var(--wine);
-  color: var(--wine);
-  background: var(--blush);
-}
-.admin-gallery-main-tag {
-  margin-left: auto;
-  padding: 2px 6px;
-  border-radius: 3px;
-  color: white;
-  background: var(--wine);
-  font-size: 9px;
-  font-weight: 800;
-  text-transform: uppercase;
 }
 .admin-gallery-thumb {
   position: relative;
@@ -6190,6 +6150,23 @@ h3 {
 .admin-gallery-thumb img {
   object-fit: contain;
   padding: 2px;
+}
+.admin-gallery-select-check {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid rgba(101, 10, 25, 0.45);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.9);
+  color: white;
+}
+.admin-gallery-select-check.checked {
+  border-color: var(--wine);
+  background: var(--wine);
 }
 .admin-gallery-thumb em {
   position: absolute;
@@ -6205,8 +6182,8 @@ h3 {
 }
 .admin-gallery-thumb button {
   position: absolute;
-  top: 2px;
-  right: 2px;
+  top: 3px;
+  right: 3px;
   width: 18px;
   height: 18px;
   border: 0;
@@ -6217,10 +6194,20 @@ h3 {
   place-items: center;
   padding: 0;
 }
-.admin-gallery-color-select {
+.admin-gallery-color-pill {
   display: flex;
   align-items: center;
   gap: 5px;
+  padding: 2px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+  overflow: hidden;
+}
+.admin-gallery-color-pill span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .admin-color-dot {
   width: 12px;
@@ -6228,27 +6215,6 @@ h3 {
   border-radius: 50%;
   border: 1px solid rgba(0, 0, 0, 0.25);
   flex-shrink: 0;
-}
-.admin-gallery-color-select select {
-  margin-top: 0;
-  padding: 5px 6px;
-  font-size: 11px;
-}
-.admin-gallery-custom-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.admin-gallery-custom-row input[type="text"] {
-  flex: 1;
-  min-width: 0;
-  margin-top: 0;
-  padding: 5px 6px;
-  font-size: 11px;
-}
-.admin-gallery-custom-row input[type="color"] {
-  width: 28px;
-  height: 28px;
 }
 .admin-variant-table-wrap {
   overflow-x: auto;
