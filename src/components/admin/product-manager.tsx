@@ -278,6 +278,7 @@ export function ProductManager() {
   const [uploadColorMode, setUploadColorMode] = useState<string>("");
   const [uploadCustomColorName, setUploadCustomColorName] = useState("");
   const [uploadCustomColorHex, setUploadCustomColorHex] = useState("#d96b27");
+  const [paintColorMode, setPaintColorMode] = useState(false);
   const [dragGalleryIndex, setDragGalleryIndex] = useState<number | null>(null);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [error, setError] = useState("");
@@ -588,6 +589,23 @@ export function ProductManager() {
       colorHex: preset?.hex ?? "#d6c3a5",
       customColor: !preset,
     };
+  }
+
+  function applyActiveColorToAll() {
+    const assigned = getActiveUploadColor();
+    setEditor((prev) =>
+      prev
+        ? {
+            ...prev,
+            gallery: prev.gallery.map((item) => ({
+              ...item,
+              colorName: assigned.colorName,
+              colorHex: assigned.colorHex,
+              customColor: assigned.customColor,
+            })),
+          }
+        : null,
+    );
   }
 
   function updateGalleryItem(index: number, patch: Partial<GalleryImageItem>) {
@@ -1572,28 +1590,78 @@ export function ProductManager() {
                   </label>
                 </div>
                 <div className="admin-upload-color-bar">
-                  <label>
-                    Color for uploaded images
-                    <select
-                      value={uploadColorMode}
-                      onChange={(event) => setUploadColorMode(event.target.value)}
+                  <div className="admin-color-chips-head">
+                    <span>
+                      Upload / Paint Color:{" "}
+                      <b>
+                        {uploadColorMode === "__custom__"
+                          ? uploadCustomColorName.trim() || "Custom"
+                          : uploadColorMode || "Single / Default"}
+                      </b>
+                    </span>
+                    <div className="admin-color-chip-actions">
+                      <button
+                        type="button"
+                        className={`admin-paint-btn ${paintColorMode ? "active" : ""}`}
+                        onClick={() => setPaintColorMode((v) => !v)}
+                        title="Toggle 1-click painting: click any photo below to assign the active color"
+                      >
+                        {paintColorMode ? "Painting ON (click photos)" : "1-Click Paint"}
+                      </button>
+                      {editor.gallery.length > 0 && (
+                        <button
+                          type="button"
+                          className="admin-paint-btn"
+                          onClick={applyActiveColorToAll}
+                          title="Assign the selected color to all gallery photos"
+                        >
+                          Apply to all
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="admin-color-chips" role="group" aria-label="Active upload color">
+                    <button
+                      type="button"
+                      className={`admin-color-chip admin-color-chip-none ${uploadColorMode === "" ? "active" : ""}`}
+                      onClick={() => setUploadColorMode("")}
+                      title="Single / Default (no color tag)"
+                      aria-pressed={uploadColorMode === ""}
                     >
-                      <option value="">Single / Default color</option>
-                      {PRODUCT_COLOR_PRESETS.map((preset) => (
-                        <option key={preset.name} value={preset.name}>
-                          {preset.name}
-                        </option>
-                      ))}
-                      <option value="__custom__">+ Custom color...</option>
-                    </select>
-                  </label>
+                      Single
+                    </button>
+                    {PRODUCT_COLOR_PRESETS.map((preset) => {
+                      const isSelected = uploadColorMode === preset.name;
+                      return (
+                        <button
+                          type="button"
+                          key={preset.name}
+                          className={`admin-color-chip ${isSelected ? "active" : ""}`}
+                          style={{ backgroundColor: preset.hex }}
+                          onClick={() => setUploadColorMode(preset.name)}
+                          title={preset.name}
+                          aria-label={preset.name}
+                          aria-pressed={isSelected}
+                        />
+                      );
+                    })}
+                    <button
+                      type="button"
+                      className={`admin-color-chip admin-color-chip-custom ${uploadColorMode === "__custom__" ? "active" : ""}`}
+                      onClick={() => setUploadColorMode("__custom__")}
+                      title="Custom color"
+                      aria-pressed={uploadColorMode === "__custom__"}
+                    >
+                      + Custom
+                    </button>
+                  </div>
                   {uploadColorMode === "__custom__" && (
                     <div className="admin-custom-color-inputs">
                       <input
                         type="text"
                         value={uploadCustomColorName}
                         onChange={(event) => setUploadCustomColorName(event.target.value)}
-                        placeholder="Color name (e.g. Floral Pink)"
+                        placeholder="Custom color name (e.g. Floral Pink)"
                         aria-label="Custom upload color name"
                       />
                       <input
@@ -1611,9 +1679,9 @@ export function ProductManager() {
                       const selectValue = item.customColor ? "__custom__" : item.colorName || "";
                       return (
                         <div
-                          className={`admin-gallery-card ${dragGalleryIndex === index ? "is-dragging" : ""}`}
+                          className={`admin-gallery-card ${dragGalleryIndex === index ? "is-dragging" : ""} ${paintColorMode ? "is-paintable" : ""}`}
                           key={`${item.url.slice(0, 30)}-${index}`}
-                          draggable={editor.gallery.length > 1}
+                          draggable={editor.gallery.length > 1 && !paintColorMode}
                           onDragStart={() => setDragGalleryIndex(index)}
                           onDragOver={(event) => {
                             if (dragGalleryIndex !== null && dragGalleryIndex !== index) {
@@ -1629,7 +1697,18 @@ export function ProductManager() {
                           }}
                           onDragEnd={() => setDragGalleryIndex(null)}
                         >
-                          <div className="admin-gallery-thumb">
+                          <div
+                            className="admin-gallery-thumb"
+                            onClick={() => {
+                              if (!paintColorMode) return;
+                              const assigned = getActiveUploadColor();
+                              updateGalleryItem(index, {
+                                colorName: assigned.colorName,
+                                colorHex: assigned.colorHex,
+                                customColor: assigned.customColor,
+                              });
+                            }}
+                          >
                             <Image
                               src={item.url}
                               alt={`Gallery ${index + 1}`}
