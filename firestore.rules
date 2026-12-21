@@ -40,7 +40,23 @@ service cloud.firestore {
 
     match /reviews/{reviewId} {
       allow read: if resource.data.approved == true || isAdmin();
-      allow create: if isAdmin() || request.resource.data.approved == false;
+      allow create: if isAdmin() || (
+        request.resource.data.approved == false &&
+        request.resource.data.keys().hasAll(["id", "productId", "product", "customer", "rating", "title", "comment", "approved", "createdAt"]) &&
+        request.resource.data.keys().hasOnly(["id", "productId", "product", "customer", "rating", "title", "comment", "approved", "createdAt"]) &&
+        request.resource.data.rating is number &&
+        request.resource.data.rating >= 1 &&
+        request.resource.data.rating <= 5 &&
+        request.resource.data.customer is string &&
+        request.resource.data.customer.size() >= 2 &&
+        request.resource.data.customer.size() <= 100 &&
+        request.resource.data.title is string &&
+        request.resource.data.title.size() >= 2 &&
+        request.resource.data.title.size() <= 150 &&
+        request.resource.data.comment is string &&
+        request.resource.data.comment.size() >= 5 &&
+        request.resource.data.comment.size() <= 2000
+      );
       allow update, delete: if isAdmin();
     }
 
@@ -66,7 +82,20 @@ service cloud.firestore {
       allow read, update, delete: if isAdmin();
       allow create: if isAdmin() || (
         request.resource.data.status == "Pending" &&
-        request.resource.data.keys().hasAll(["name", "phone", "email", "topic", "notes", "status"])
+        request.resource.data.keys().hasAll(["id", "name", "phone", "email", "topic", "dimensions", "notes", "status", "createdAt"]) &&
+        request.resource.data.keys().hasOnly(["id", "name", "phone", "email", "topic", "dimensions", "notes", "status", "createdAt"]) &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() >= 2 &&
+        request.resource.data.name.size() <= 100 &&
+        request.resource.data.phone is string &&
+        request.resource.data.phone.size() >= 6 &&
+        request.resource.data.phone.size() <= 30 &&
+        request.resource.data.email is string &&
+        request.resource.data.email.size() >= 3 &&
+        request.resource.data.email.size() <= 150 &&
+        request.resource.data.notes is string &&
+        request.resource.data.notes.size() >= 2 &&
+        request.resource.data.notes.size() <= 2000
       );
     }
 
@@ -74,7 +103,15 @@ service cloud.firestore {
       allow read: if isAdmin() || (isSignedIn() && resource.data.email == request.auth.token.email);
       allow create: if isAdmin() || (
         request.resource.data.status == "Requested" &&
-        request.resource.data.keys().hasAll(["orderId", "customer", "email", "type", "reason", "status"])
+        request.resource.data.keys().hasAll(["id", "orderId", "customer", "email", "type", "reason", "status", "createdAt"]) &&
+        request.resource.data.keys().hasOnly(["id", "orderId", "customer", "email", "type", "reason", "status", "createdAt"]) &&
+        request.resource.data.type in ["Return Request", "Size Exchange"] &&
+        request.resource.data.reason is string &&
+        request.resource.data.reason.size() >= 8 &&
+        request.resource.data.reason.size() <= 2000 &&
+        exists(/databases/$(database)/documents/orders/$(request.resource.data.orderId)) &&
+        get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.status == "Delivered" &&
+        get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.email == request.resource.data.email
       );
       allow update, delete: if isAdmin();
     }

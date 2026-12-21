@@ -15,6 +15,7 @@ export type CartLine = {
 type Toast = { id: number; message: string } | null;
 
 type CommerceState = {
+  ownerUid: string | null;
   cart: CartLine[];
   buyNowItem: CartLine | null;
   wishlist: string[];
@@ -29,10 +30,10 @@ type CommerceState = {
   updateQuantity: (lineId: string, quantity: number) => void;
   removeFromCart: (lineId: string) => void;
   clearCart: () => void;
-  mergeCloudCommerce: (cloudCart?: CartLine[], cloudWishlist?: string[]) => void;
+  hydrateCloudCommerce: (uid: string, cloudCart?: CartLine[], cloudWishlist?: string[]) => void;
   clearSessionCommerce: () => void;
   toggleWishlist: (productId: string) => void;
-  toggleCompare: (productId: string) => void;
+  toggleCompare: (productId: string, validProductIds?: string[]) => void;
   clearCompare: () => void;
   setToast: (message: string) => void;
   dismissToast: () => void;
@@ -43,6 +44,7 @@ type CommerceState = {
 export const useCommerceStore = create<CommerceState>()(
   persist(
     (set) => ({
+      ownerUid: null,
       cart: [],
       buyNowItem: null,
       wishlist: [],
@@ -113,8 +115,18 @@ export const useCommerceStore = create<CommerceState>()(
           toast: { id: Date.now(), message: "Item removed from your bag." },
         })),
       clearCart: () => set({ cart: [] }),
-      mergeCloudCommerce: (cloudCart = [], cloudWishlist = []) =>
+      hydrateCloudCommerce: (uid, cloudCart = [], cloudWishlist = []) =>
         set((state) => {
+          // Only merge local guest items when transitioning from an anonymous session (!ownerUid).
+          // If ownerUid already matches (same user on another device) or belonged to another user,
+          // treat cloud state as authoritative so deletions sync and accounts never leak.
+          if (state.ownerUid !== null) {
+            return {
+              ownerUid: uid,
+              cart: cloudCart,
+              wishlist: cloudWishlist,
+            };
+          }
           const mergedCart = [...state.cart];
           for (const remote of cloudCart) {
             const matchIdx = mergedCart.findIndex(
@@ -135,11 +147,12 @@ export const useCommerceStore = create<CommerceState>()(
           }
           const mergedWishlist = Array.from(new Set([...state.wishlist, ...cloudWishlist]));
           return {
+            ownerUid: uid,
             cart: mergedCart,
             wishlist: mergedWishlist,
           };
         }),
-      clearSessionCommerce: () => set({ cart: [], buyNowItem: null, wishlist: [] }),
+      clearSessionCommerce: () => set({ ownerUid: null, cart: [], buyNowItem: null, wishlist: [] }),
       toggleWishlist: (productId) =>
         set((state) => {
           const saved = state.wishlist.includes(productId);
@@ -153,22 +166,26 @@ export const useCommerceStore = create<CommerceState>()(
             },
           };
         }),
-      toggleCompare: (productId) =>
+      toggleCompare: (productId, validProductIds) =>
         set((state) => {
-          const exists = state.compareIds.includes(productId);
+          const baseCompare = validProductIds
+            ? state.compareIds.filter((id) => validProductIds.includes(id))
+            : state.compareIds;
+          const exists = baseCompare.includes(productId);
           if (exists) {
             return {
-              compareIds: state.compareIds.filter((id) => id !== productId),
+              compareIds: baseCompare.filter((id) => id !== productId),
               toast: { id: Date.now(), message: "Removed from mattress comparison." },
             };
           }
-          if (state.compareIds.length >= 3) {
+          if (baseCompare.length >= 3) {
             return {
+              compareIds: baseCompare,
               toast: { id: Date.now(), message: "You can compare up to 3 sleep systems at once." },
             };
           }
           return {
-            compareIds: [...state.compareIds, productId],
+            compareIds: [...baseCompare, productId],
             toast: { id: Date.now(), message: "Added to mattress comparison." },
           };
         }),
@@ -182,6 +199,7 @@ export const useCommerceStore = create<CommerceState>()(
     {
       name: "svt-commerce",
       partialize: (state) => ({
+        ownerUid: state.ownerUid ?? null,
         cart: Array.isArray(state.cart) ? state.cart : [],
         buyNowItem: state.buyNowItem ?? null,
         wishlist: Array.isArray(state.wishlist) ? state.wishlist : [],

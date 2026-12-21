@@ -28,8 +28,16 @@ export async function uploadProductImageToStorage(
       ),
     ]);
     return await getDownloadURL(snapshot.ref);
-  } catch {
-    storageUnavailableForSession = true;
+  } catch (err) {
+    const code = (err as { code?: string })?.code ?? "";
+    const message = err instanceof Error ? err.message : "";
+    if (
+      message === "storage-upload-timeout" ||
+      code.includes("bucket-not-found") ||
+      code.includes("project-not-found")
+    ) {
+      storageUnavailableForSession = true;
+    }
     return null;
   }
 }

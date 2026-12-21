@@ -13,7 +13,12 @@ import {
 } from "@/lib/firebase/config";
 import { seedFirestoreIfNeeded } from "@/lib/firebase/firestore";
 import { buildCouponsSection, buildReviewsSection } from "@/lib/report-export";
-import { type StoreSettings, useAdminStore } from "@/store/admin-store";
+import {
+  initialCoupons,
+  initialReviews,
+  type StoreSettings,
+  useAdminStore,
+} from "@/store/admin-store";
 import { useCommerceStore } from "@/store/commerce-store";
 import { useProductStore } from "@/store/product-store";
 
@@ -32,22 +37,24 @@ export function MarketingManager() {
 
   function createCoupon() {
     const clean = code.trim().toUpperCase();
+    const intDiscount = Math.round(discount);
+    const intLimit = Math.round(limit);
     if (
-      !clean ||
-      !Number.isFinite(discount) ||
-      !Number.isFinite(limit) ||
-      discount < 1 ||
-      discount > 90 ||
-      limit < 1
+      !/^[A-Z0-9_-]{3,20}$/.test(clean) ||
+      !Number.isInteger(discount) ||
+      !Number.isInteger(limit) ||
+      intDiscount < 1 ||
+      intDiscount > 90 ||
+      intLimit < 1
     ) {
-      setToast("Enter a coupon code, discount (1–90%), and usage limit.");
+      setToast("Enter an alphanumeric coupon code (3–20 chars), whole discount (1–90%), and cap.");
       return;
     }
     if (coupons.some((c) => c.code.toUpperCase() === clean)) {
       setToast(`Coupon ${clean} already exists.`);
       return;
     }
-    addCoupon({ code: clean, discount, active: true, limit });
+    addCoupon({ code: clean, discount: intDiscount, active: true, limit: intLimit });
     setCode("");
     setDiscount(10);
     setLimit(100);
@@ -272,57 +279,60 @@ export function ReviewManager() {
 
       {visibleReviews.length ? (
         <section className="admin-review-grid">
-          {visibleReviews.map((review) => (
-            <article className="admin-review-card" key={review.id}>
-              <div className="review-stars">
-                {"★".repeat(review.rating)}
-                {"☆".repeat(5 - review.rating)}
-              </div>
-              <h2>{review.title}</h2>
-              <p className="review-product-tag">
-                {review.product} · {review.createdAt}
-              </p>
-              {review.comment && <p className="review-comment-body">{review.comment}</p>}
-              <footer>
-                <span>{review.customer}</span>
-                <div className="review-card-actions">
-                  <Button
-                    type="button"
-                    className="button-small"
-                    variant={review.approved ? "ghost" : "wine"}
-                    onClick={() => {
-                      toggleReview(review.id);
-                      setToast(
-                        review.approved
-                          ? "Review hidden from storefront."
-                          : "Review approved and published to storefront.",
-                      );
-                    }}
-                  >
-                    {review.approved ? (
-                      "Hide"
-                    ) : (
-                      <>
-                        <Check size={13} />
-                        Approve
-                      </>
-                    )}
-                  </Button>
-                  <button
-                    type="button"
-                    className="admin-inline-button danger"
-                    aria-label={`Delete review by ${review.customer}`}
-                    onClick={() => {
-                      deleteReview(review.id);
-                      setToast("Review deleted.");
-                    }}
-                  >
-                    <Trash2 size={13} />
-                  </button>
+          {visibleReviews.map((review) => {
+            const stars = Math.max(1, Math.min(5, Math.round(review.rating ?? 5)));
+            return (
+              <article className="admin-review-card" key={review.id}>
+                <div className="review-stars">
+                  {"★".repeat(stars)}
+                  {"☆".repeat(5 - stars)}
                 </div>
-              </footer>
-            </article>
-          ))}
+                <h2>{review.title}</h2>
+                <p className="review-product-tag">
+                  {review.product} · {review.createdAt}
+                </p>
+                {review.comment && <p className="review-comment-body">{review.comment}</p>}
+                <footer>
+                  <span>{review.customer}</span>
+                  <div className="review-card-actions">
+                    <Button
+                      type="button"
+                      className="button-small"
+                      variant={review.approved ? "ghost" : "wine"}
+                      onClick={() => {
+                        toggleReview(review.id);
+                        setToast(
+                          review.approved
+                            ? "Review hidden from storefront."
+                            : "Review approved and published to storefront.",
+                        );
+                      }}
+                    >
+                      {review.approved ? (
+                        "Hide"
+                      ) : (
+                        <>
+                          <Check size={13} />
+                          Approve
+                        </>
+                      )}
+                    </Button>
+                    <button
+                      type="button"
+                      className="admin-inline-button danger"
+                      aria-label={`Delete review by ${review.customer}`}
+                      onClick={() => {
+                        deleteReview(review.id);
+                        setToast("Review deleted.");
+                      }}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </footer>
+              </article>
+            );
+          })}
         </section>
       ) : (
         <AdminEmpty
@@ -372,10 +382,30 @@ function SettingsForm({
   onToggleDeliverySetup: (settings: StoreSettings) => void;
   onSave: (settings: StoreSettings) => void;
 }) {
+  const setToast = useCommerceStore((state) => state.setToast);
   const [settings, setSettings] = useState<StoreSettings>(savedSettings);
 
   function update<K extends keyof StoreSettings>(key: K, value: StoreSettings[K]) {
     setSettings((current) => ({ ...current, [key]: value }));
+  }
+
+  function handleSaveClick() {
+    const storeName = settings.storeName.trim();
+    const supportEmail = settings.supportEmail.trim();
+    if (storeName.length < 2) {
+      setToast("Store name must be at least 2 characters.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supportEmail)) {
+      setToast("Enter a valid support email address.");
+      return;
+    }
+    onSave({
+      ...settings,
+      storeName,
+      supportEmail,
+      orderNotice: settings.orderNotice.trim(),
+    });
   }
 
   return (
@@ -459,7 +489,7 @@ function SettingsForm({
               />
             </label>
           </div>
-          <Button type="button" onClick={() => onSave(settings)}>
+          <Button type="button" onClick={handleSaveClick}>
             <Save size={16} />
             Save settings
           </Button>
@@ -509,19 +539,21 @@ function FirebaseStatusPanel() {
     setSeeding(true);
     setSyncMessage(null);
     try {
+      const seedCoupons = coupons.length ? coupons : initialCoupons;
+      const seedReviews = reviews.length ? reviews : initialReviews;
       const res = await seedFirestoreIfNeeded({
         products,
         orders,
         customers,
-        coupons,
-        reviews,
+        coupons: seedCoupons,
+        reviews: seedReviews,
         enquiries,
         returns,
         subscribers,
         settings,
         force: true,
       });
-      const text = `Synced ${res.count} products, ${coupons.length} coupons, ${reviews.length} reviews, and store settings to Firestore.`;
+      const text = `Synced ${res.count} products, ${seedCoupons.length} coupons, ${seedReviews.length} reviews, and store settings to Firestore.`;
       setSyncMessage({ ok: true, text });
       setToast(text);
     } catch (error) {

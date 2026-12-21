@@ -47,6 +47,9 @@ const addressSchema = z.object({
     .regex(/^\d{6}$/, "Enter a six digit PIN code")
     .refine((val) => checkPincodeServiceability(val).valid, {
       message: "Enter a valid six-digit Indian PIN code (e.g. 600001).",
+    })
+    .refine((val) => checkPincodeServiceability(val).serviceable, {
+      message: "This PIN requires concierge freight confirmation. Contact Sleep Concierge.",
     }),
   house: z.string().min(2, "Enter house or flat details"),
   street: z.string().min(2, "Enter your street address"),
@@ -115,6 +118,7 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
 
   const user = useAuthStore((state) => state.user);
   const storeProducts = useProductStore((state) => state.products);
+  const cloudLoaded = useProductStore((state) => state.cloudLoaded);
   const adjustStock = useProductStore((state) => state.adjustStock);
   const coupons = useAdminStore((state) => state.coupons);
   const settings = useAdminStore((state) => state.settings);
@@ -136,6 +140,7 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
   const [delivery, setDelivery] = useState("white-glove");
   const [payment, setPayment] = useState("upi");
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [paymentNotice, setPaymentNotice] = useState("");
   const [confirmedOrder, setConfirmedOrder] = useState<AdminOrder | null>(null);
 
   const lines = useMemo(
@@ -180,6 +185,11 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
     0,
   );
   const saving = mrp - subtotal;
+  const hasOutOfStockItem = lines.some(
+    ({ product }) =>
+      product.stock === "Out of stock" ||
+      (product.stock === "In stock" && product.stockCount !== undefined && product.stockCount <= 0),
+  );
 
   const appliedCoupon = useMemo(() => {
     if (!appliedCouponCode) return null;
@@ -293,25 +303,31 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
       return;
     }
 
+    for (const { line } of lines) {
+      if (line.quantity < 1 || line.quantity > 20) {
+        setToast("Each cart line must have between 1 and 20 units.");
+        return;
+      }
+    }
     const requestedByProduct = new Map<string, number>();
     for (const { line, product } of lines) {
-      requestedByProduct.set(
-        product.id,
-        (requestedByProduct.get(product.id) ?? 0) + line.quantity,
-      );
+      requestedByProduct.set(product.id, (requestedByProduct.get(product.id) ?? 0) + line.quantity);
     }
     for (const [productId, totalQty] of requestedByProduct.entries()) {
       const product = products.find((p) => p.id === productId);
-      if (
-        product &&
-        product.stock === "In stock" &&
-        product.stockCount !== undefined &&
-        totalQty > product.stockCount
-      ) {
-        setToast(
-          `Only ${product.stockCount} unit${product.stockCount === 1 ? "" : "s"} of ${product.name} remain in stock.`,
-        );
+      if (!product) continue;
+      if (product.stock === "Out of stock") {
+        setToast(`${product.name} is currently out of stock. Remove it to proceed.`);
         return;
+      }
+      if (product.stock === "In stock") {
+        const availableCount = product.stockCount ?? 10;
+        if (totalQty > availableCount) {
+          setToast(
+            `Only ${availableCount} unit${availableCount === 1 ? "" : "s"} of ${product.name} remain in stock.`,
+          );
+          return;
+        }
       }
     }
 
@@ -330,6 +346,7 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
 
     if (isRazorpayConfigured) {
       setIsProcessingPayment(true);
+      setPaymentNotice("");
       try {
         const scriptReady = await loadRazorpayCheckoutScript();
         if (!scriptReady || !window.Razorpay) {
@@ -386,11 +403,13 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
             try {
               const verifiedOrder = await verifyRazorpayServerOrder(response);
               recordConfirmedOrder(verifiedOrder);
-              adjustStock(
-                lines.map(({ line }) => ({ productId: line.productId, quantity: line.quantity })),
-                -1,
-                { syncRemote: false },
-              );
+              if (!isFirebaseConfigured) {
+                adjustStock(
+                  lines.map(({ line }) => ({ productId: line.productId, quantity: line.quantity })),
+                  -1,
+                  { syncRemote: false },
+                );
+              }
               if (isBuyNowMode) {
                 clearBuyNow();
               } else {
@@ -400,9 +419,9 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
               setToast(`Payment verified! Order ${verifiedOrder.id} confirmed.`);
             } catch (err) {
               const reason = err instanceof Error ? err.message : "Payment verification failed.";
-              setToast(
-                `Order ${serverOrder.orderId}: ${reason} Check Order Tracking if payment was debited.`,
-              );
+              const notice = `Order ${serverOrder.orderId}: ${reason} Check Order Tracking with ID ${serverOrder.orderId} if payment was debited.`;
+              setPaymentNotice(notice);
+              setToast(notice);
             } finally {
               setIsProcessingPayment(false);
             }
@@ -450,11 +469,6 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
           couponCode: appliedCoupon?.code,
         });
         recordConfirmedOrder(handoverOrder);
-        adjustStock(
-          lines.map(({ line }) => ({ productId: line.productId, quantity: line.quantity })),
-          -1,
-          { syncRemote: false },
-        );
         if (isBuyNowMode) {
           clearBuyNow();
         } else {
@@ -540,7 +554,11 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
         <div className="shell">
           <CheckoutStepper current={currentStep} />
 
-          {!hydrated ? (
+          {!hydrated ||
+          (isFirebaseConfigured &&
+            !cloudLoaded &&
+            activeCart.length > 0 &&
+            unavailableLineIds.length > 0) ? (
             <div className="empty-cart" aria-busy="true">
               <p>Loading your sanctuary bag...</p>
             </div>
@@ -612,6 +630,27 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
                     </Button>
                   </div>
                 )}
+                {hasOutOfStockItem && (
+                  <div className="store-paused-banner" role="alert">
+                    <AlertTriangle size={18} />
+                    <div>
+                      <b>Out-of-stock item in your bag</b>
+                      <p>
+                        One or more selected sleep systems are currently out of stock. Remove them
+                        to continue with checkout.
+                      </p>
+                    </div>
+                  </div>
+                )}
+                {paymentNotice && (
+                  <div className="store-paused-banner" role="alert">
+                    <AlertTriangle size={18} />
+                    <div>
+                      <b>Payment verification update</b>
+                      <p>{paymentNotice}</p>
+                    </div>
+                  </div>
+                )}
                 {!settings.ordersEnabled && (
                   <div className="store-paused-banner" role="alert">
                     <AlertTriangle size={18} />
@@ -642,7 +681,7 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
                       .reduce((sum, entry) => sum + entry.line.quantity, 0);
                     const maxLineQty =
                       product.stock === "In stock" && product.stockCount !== undefined
-                        ? Math.max(1, product.stockCount - otherLinesQty)
+                        ? Math.min(20, Math.max(1, product.stockCount - otherLinesQty))
                         : 20;
                     return (
                       <article className="cart-line" key={line.lineId}>
@@ -753,6 +792,7 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
                   setPayment={setPayment}
                   payable={payable}
                   ordersEnabled={settings.ordersEnabled}
+                  hasOutOfStockItem={hasOutOfStockItem}
                   isProcessingPayment={isProcessingPayment}
                   onPay={() => void form.handleSubmit(onPlaceOrder, onInvalidAddress)()}
                 />
@@ -851,14 +891,18 @@ function OrderSummary({
         <span>Items subtotal</span>
         <b>{formatPrice(subtotal)}</b>
       </p>
-      <p>
-        <span>Maximum Retail Price (MRP)</span>
-        <s>{formatPrice(mrp)}</s>
-      </p>
-      <p className="saving">
-        <span>♧ Instant Heritage Savings</span>
-        <b>-{formatPrice(saving)}</b>
-      </p>
+      {saving > 0 && (
+        <>
+          <p>
+            <span>Maximum Retail Price (MRP)</span>
+            <s>{formatPrice(mrp)}</s>
+          </p>
+          <p className="saving">
+            <span>♧ Instant Heritage Savings</span>
+            <b>-{formatPrice(saving)}</b>
+          </p>
+        </>
+      )}
       {paymentDiscount > 0 && (
         <p className="saving">
           <span>⚡ Instant UPI Rebate (2%)</span>
@@ -1028,6 +1072,7 @@ function PaymentSection({
   setPayment,
   payable,
   ordersEnabled,
+  hasOutOfStockItem,
   isProcessingPayment,
   onPay,
 }: {
@@ -1035,6 +1080,7 @@ function PaymentSection({
   setPayment: (value: string) => void;
   payable: number;
   ordersEnabled: boolean;
+  hasOutOfStockItem: boolean;
   isProcessingPayment: boolean;
   onPay: () => void;
 }) {
@@ -1046,11 +1092,13 @@ function PaymentSection({
 
   const ctaLabel = !ordersEnabled
     ? "Ordering temporarily paused"
-    : isProcessingPayment
-      ? "Processing payment..."
-      : isRazorpayConfigured
-        ? `Pay ${formatPrice(payable)}`
-        : `Place order · ${formatPrice(payable)}`;
+    : hasOutOfStockItem
+      ? "Remove out-of-stock item"
+      : isProcessingPayment
+        ? "Processing payment..."
+        : isRazorpayConfigured
+          ? `Pay ${formatPrice(payable)}`
+          : `Place order · ${formatPrice(payable)}`;
 
   return (
     <section className="checkout-card fk-pay-card" id="payment">
@@ -1087,7 +1135,7 @@ function PaymentSection({
           type="button"
           variant="gold"
           className="fk-pay-cta"
-          disabled={!ordersEnabled || isProcessingPayment}
+          disabled={!ordersEnabled || hasOutOfStockItem || isProcessingPayment}
           onClick={onPay}
         >
           {ctaLabel}

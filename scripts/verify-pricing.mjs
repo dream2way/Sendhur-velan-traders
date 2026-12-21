@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { products, getCategoryProfile, formatPrice } from "../src/data/products.ts";
 import {
+  calculateDiscountFromMrp,
+  calculateMrpFromDiscount,
   calculateVariantPricing,
   checkPincodeServiceability,
+  resolveAutoMrp,
   variantKey,
 } from "../src/lib/pricing.ts";
 
@@ -62,6 +65,23 @@ assert.equal(pinNorth.codEligible, false);
 const pinBad = checkPincodeServiceability("000000");
 assert.equal(pinBad.valid, false);
 assert.equal(pinBad.serviceable, false);
+
+assert.equal(calculateMrpFromDiscount(1000, 20), 1250, "1000 with 20% off -> 1250 MRP");
+assert.equal(calculateMrpFromDiscount(970, 25), 1293, "970 with 25% off -> 1293 MRP");
+assert.equal(calculateMrpFromDiscount(970, 0), 970, "0% discount keeps MRP equal to sale price");
+assert.equal(calculateMrpFromDiscount(1000, 120), 100000, "Clamps discount percentage at 99%");
+assert.equal(calculateMrpFromDiscount(0, 25), 0, "Non-positive sale price yields 0 MRP");
+
+assert.equal(calculateDiscountFromMrp(1000, 1250), 20, "1000/1250 -> 20% off");
+assert.equal(calculateDiscountFromMrp(15999, 20999), 24, "15999/20999 -> 24% off");
+assert.equal(calculateDiscountFromMrp(1000, 900), 0, "MRP below sale price clamps discount to 0%");
+
+assert.equal(resolveAutoMrp(1500, 20, 1000, 1250), 1875, "Uses explicit discount % when provided");
+assert.equal(
+  resolveAutoMrp(1500, "", 1000, 1250),
+  1875,
+  "Falls back to base MRP/sale ratio when discount % is blank",
+);
 
 console.log("VERIFICATION_PASSED:", {
   productsCount: products.length,

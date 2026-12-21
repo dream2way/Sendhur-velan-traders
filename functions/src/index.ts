@@ -109,8 +109,9 @@ function timingSafeHexEqual(expectedHex: string, actualHex: string): boolean {
 }
 
 function generateOrderId(): string {
+  const year = new Date().getFullYear();
   const suffix = crypto.randomInt(100000, 999999);
-  return `SVT-2026-${suffix}`;
+  return `SVT-${year}-${suffix}`;
 }
 
 function isValidCustomDimensions(dims: string | undefined): boolean {
@@ -135,7 +136,10 @@ function formatCreatedAtIst(): string {
 async function finalizeVerifiedOrder(
   razorpayOrderId: string,
   razorpayPaymentId: string,
-): Promise<Record<string, unknown>> {
+): Promise<
+  | { conflict: false; order: Record<string, unknown> }
+  | { conflict: true; productName: string }
+> {
   const intentRef = db.collection("payment_intents").doc(razorpayOrderId);
 
   return db.runTransaction(async (tx) => {
@@ -161,7 +165,7 @@ async function finalizeVerifiedOrder(
             verifiedAt: FieldValue.serverTimestamp(),
           });
         }
-        return { ...existingData, id: existingOrderSnap.id };
+        return { conflict: false, order: { ...existingData, id: existingOrderSnap.id } };
       }
       // Prevent overwriting an unrelated existing order in the rare event of an ID collision.
       let collisionGuard = 0;
@@ -190,6 +194,29 @@ async function finalizeVerifiedOrder(
     const customerSnap = await tx.get(customerRef);
     const couponRef = intent.couponId ? db.collection("coupons").doc(intent.couponId) : null;
     const couponSnap = couponRef ? await tx.get(couponRef) : null;
+
+    // Verify sufficient stock inside transaction before mutating anything to prevent overselling.
+    for (const [productId, snap] of productSnapshots.entries()) {
+      if (!snap.exists) continue;
+      const data = snap.data() as ProductPricingDoc;
+      if (data.stock === "Made to order") continue;
+
+      const qty = intent.orderPayload.lineItems
+        .filter((l) => l.productId === productId && l.unitPrice > 0)
+        .reduce((sum, l) => sum + l.quantity, 0);
+      if (qty <= 0) continue;
+
+      const currentCount = typeof data.stockCount === "number" ? data.stockCount : 10;
+      if (data.stock === "Out of stock" || currentCount < qty) {
+        tx.update(intentRef, {
+          status: "failed",
+          failureReason: "INSUFFICIENT_STOCK",
+          razorpayPaymentId,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        return { conflict: true, productName: data.name };
+      }
+    }
 
     // Decrement product stock atomically
     for (const [productId, snap] of productSnapshots.entries()) {
@@ -271,8 +298,42 @@ async function finalizeVerifiedOrder(
       verifiedAt: FieldValue.serverTimestamp(),
     });
 
-    return finalOrder;
+    return { conflict: false, order: finalOrder };
   });
+}
+
+async function initiateAutoRefund(
+  creds: { keyId: string; keySecret: string },
+  razorpayOrderId: string,
+  razorpayPaymentId: string,
+) {
+  try {
+    const razorpay = new Razorpay({ key_id: creds.keyId, key_secret: creds.keySecret });
+    const refund = await razorpay.payments.refund(razorpayPaymentId, {
+      notes: { reason: "insufficient_stock_race", razorpayOrderId },
+    });
+    await db.collection("payment_intents").doc(razorpayOrderId).set(
+      {
+        refundStatus: "refunded",
+        refundId: refund.id,
+        refundedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true },
+    );
+  } catch (err) {
+    logger.error("Automatic stock-conflict refund failed; manual review required", {
+      razorpayOrderId,
+      razorpayPaymentId,
+      err,
+    });
+    await db.collection("payment_intents").doc(razorpayOrderId).set(
+      {
+        refundStatus: "manual_review",
+        refundError: err instanceof Error ? err.message : String(err),
+      },
+      { merge: true },
+    );
+  }
 }
 
 async function prepareValidatedOrder(reqBody: CreateOrderRequestBody): Promise<
@@ -302,7 +363,15 @@ async function prepareValidatedOrder(reqBody: CreateOrderRequestBody): Promise<
   const state = reqBody.state?.trim() ?? "";
   const landmark = reqBody.landmark?.trim() ?? "";
 
-  if (!customerName || !customerEmail || !mobile || !city || !state) {
+  if (
+    !customerName ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail) ||
+    !/^[0-9+ -]{8,16}$/.test(mobile) ||
+    !house ||
+    !street ||
+    !city ||
+    !state
+  ) {
     return {
       ok: false,
       statusCode: 400,
@@ -368,10 +437,15 @@ async function prepareValidatedOrder(reqBody: CreateOrderRequestBody): Promise<
     if (!productId || productId.includes("/") || !size || !thickness || !firmness) {
       return { ok: false, statusCode: 400, body: { error: "Invalid cart item configuration." } };
     }
-    const qty = Math.max(1, Math.min(20, Math.round(Number(rawItem.quantity || 1))));
-    if (!Number.isFinite(qty) || qty < 1) {
-      return { ok: false, statusCode: 400, body: { error: "Invalid item quantity." } };
+    const rawQty = rawItem?.quantity === undefined ? 1 : Number(rawItem.quantity);
+    if (!Number.isFinite(rawQty) || rawQty < 1 || rawQty > 20) {
+      return {
+        ok: false,
+        statusCode: 400,
+        body: { error: "Item quantity must be between 1 and 20." },
+      };
     }
+    const qty = Math.round(rawQty);
     normalizedItems.push({ productId, size, thickness, firmness, quantity: qty });
     requestedQtyByProduct.set(productId, (requestedQtyByProduct.get(productId) ?? 0) + qty);
   }
@@ -399,16 +473,15 @@ async function prepareValidatedOrder(reqBody: CreateOrderRequestBody): Promise<
     if (product.stock === "Out of stock") {
       return { ok: false, statusCode: 409, body: { error: `${product.name} is currently out of stock.` } };
     }
-    if (
-      product.stock === "In stock" &&
-      typeof product.stockCount === "number" &&
-      product.stockCount < totalQty
-    ) {
-      return {
-        ok: false,
-        statusCode: 409,
-        body: { error: `Only ${product.stockCount} unit(s) of ${product.name} remain in stock.` },
-      };
+    if (product.stock === "In stock") {
+      const availableCount = typeof product.stockCount === "number" ? product.stockCount : 10;
+      if (availableCount < totalQty) {
+        return {
+          ok: false,
+          statusCode: 409,
+          body: { error: `Only ${availableCount} unit(s) of ${product.name} remain in stock.` },
+        };
+      }
     }
     productDocs.set(productId, product);
   }
@@ -529,9 +602,9 @@ async function prepareValidatedOrder(reqBody: CreateOrderRequestBody): Promise<
   const deliveryFee =
     !deliverySetupEnabled || subtotal === 0 || qualifiesFreeDelivery
       ? 0
-      : reqBody.delivery === "white-glove"
-        ? 499
-        : 299;
+      : reqBody.delivery === "express"
+        ? 299
+        : 499;
   const payable = Math.max(1, afterCoupon - paymentDiscount + deliveryFee);
   const amountPaise = payable * 100;
 
@@ -859,8 +932,15 @@ export const api = onRequest({ cors: true }, async (req, res) => {
       }
 
       try {
-        const order = await finalizeVerifiedOrder(razorpayOrderId, razorpayPaymentId);
-        res.status(200).json({ ok: true, order });
+        const result = await finalizeVerifiedOrder(razorpayOrderId, razorpayPaymentId);
+        if (result.conflict) {
+          await initiateAutoRefund(creds, razorpayOrderId, razorpayPaymentId);
+          res.status(409).json({
+            error: `${result.productName} just sold out before payment settled. An automatic refund has been initiated.`,
+          });
+          return;
+        }
+        res.status(200).json({ ok: true, order: result.order });
       } catch (verifyErr) {
         if (verifyErr instanceof Error && verifyErr.message === "PAYMENT_INTENT_NOT_FOUND") {
           res.status(404).json({ error: "Payment order record was not found." });
@@ -932,7 +1012,24 @@ export const api = onRequest({ cors: true }, async (req, res) => {
       const entity = event?.payload?.payment?.entity;
 
       if (event.event === "payment.captured" && entity?.order_id && entity?.id) {
-        await finalizeVerifiedOrder(entity.order_id, entity.id);
+        try {
+          const result = await finalizeVerifiedOrder(entity.order_id, entity.id);
+          if (result.conflict) {
+            const creds = getRazorpayCredentials();
+            if (creds) {
+              await initiateAutoRefund(creds, entity.order_id, entity.id);
+            }
+          }
+        } catch (webhookErr) {
+          if (webhookErr instanceof Error && webhookErr.message === "PAYMENT_INTENT_NOT_FOUND") {
+            logger.info("Ignoring webhook for unknown payment intent", {
+              razorpayOrderId: entity.order_id,
+            });
+            res.status(200).json({ received: true, ignored: "intent_not_found" });
+            return;
+          }
+          throw webhookErr;
+        }
       } else if (event.event === "payment.failed" && entity?.order_id) {
         const failedOrderId = entity.order_id;
         await db.runTransaction(async (tx) => {
@@ -1104,6 +1201,8 @@ export const onOrderCancelledRestoreStock = onDocumentUpdated("orders/{orderId}"
     qtyByProduct.set(pid, (qtyByProduct.get(pid) ?? 0) + Number(item.quantity ?? 0));
   }
 
+  let insufficientForReopen: string | null = null;
+
   await db.runTransaction(async (tx) => {
     const orderSnap = await tx.get(event.data!.after.ref);
     const currentOrder = orderSnap.data() as { stockRestored?: boolean } | undefined;
@@ -1113,6 +1212,22 @@ export const onOrderCancelledRestoreStock = onDocumentUpdated("orders/{orderId}"
     if (qtyByProduct.size > 0) {
       const refs = Array.from(qtyByProduct.keys()).map((pid) => db.collection("products").doc(pid));
       const snaps = await Promise.all(refs.map((ref) => tx.get(ref)));
+
+      if (shouldRededuct) {
+        for (const snap of snaps) {
+          if (!snap.exists) continue;
+          const data = snap.data() as ProductPricingDoc;
+          if (data.stock === "Made to order") continue;
+
+          const qty = qtyByProduct.get(snap.id) ?? 0;
+          const currentCount = typeof data.stockCount === "number" ? data.stockCount : 10;
+          if (qty > 0 && (data.stock === "Out of stock" || currentCount < qty)) {
+            insufficientForReopen = data.name;
+            tx.update(event.data!.after.ref, { status: "Cancelled", stockRestored: true });
+            return;
+          }
+        }
+      }
 
       for (const snap of snaps) {
         if (!snap.exists) continue;
@@ -1135,6 +1250,14 @@ export const onOrderCancelledRestoreStock = onDocumentUpdated("orders/{orderId}"
 
     tx.update(event.data!.after.ref, { stockRestored: shouldRestore });
   });
+
+  if (insufficientForReopen) {
+    logger.warn("Reverted reopening cancelled order due to insufficient stock", {
+      orderId: event.params.orderId,
+      product: insufficientForReopen,
+    });
+    return;
+  }
 
   logger.info(
     shouldRestore

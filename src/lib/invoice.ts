@@ -55,9 +55,14 @@ export async function buildOrderInvoicePdf(
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
-  doc.text(order.status === "Cancelled" ? "CANCELLED INVOICE" : "TAX INVOICE", pageWidth - marginX, 30, {
-    align: "right",
-  });
+  doc.text(
+    order.status === "Cancelled" ? "CANCELLED INVOICE" : "TAX INVOICE",
+    pageWidth - marginX,
+    30,
+    {
+      align: "right",
+    },
+  );
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.text(`Order ID: ${order.id}`, pageWidth - marginX, 46, { align: "right" });
@@ -112,7 +117,7 @@ export async function buildOrderInvoicePdf(
       })
     : [
         [
-          `Sleep System Order (${order.items} item${order.items > 1 ? "s" : ""})`,
+          `Sleep System Order (${order.items} item${order.items !== 1 ? "s" : ""})`,
           order.items,
           "-",
           formatPdfPrice(order.total),
@@ -202,7 +207,11 @@ export async function buildOrderInvoicePdf(
     .filter(Boolean)
     .join("  ·  ");
 
-  const noteY = Math.min(totalsEndY + 22, pageHeight - 52);
+  let noteY = totalsEndY + 22;
+  if (noteY > pageHeight - 44) {
+    doc.addPage();
+    noteY = 38;
+  }
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.5);
   doc.setTextColor(107, 83, 87);

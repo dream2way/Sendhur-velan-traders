@@ -172,11 +172,17 @@ export function AdminShell({
                 <button
                   type="button"
                   onClick={async () => {
-                    const refreshed = await refreshSession();
-                    if (refreshed?.role === "admin") {
-                      setToast("Email verified — admin workspace unlocked.");
-                    } else {
-                      setToast("Email still shows unverified. Confirm link in inbox first.");
+                    try {
+                      const refreshed = await refreshSession();
+                      if (refreshed?.role === "admin") {
+                        setToast("Email verified — admin workspace unlocked.");
+                      } else if (refreshed) {
+                        setToast("Email still shows unverified. Confirm link in inbox first.");
+                      } else {
+                        setToast("Could not verify status. Check your connection and try again.");
+                      }
+                    } catch {
+                      setToast("Could not check verification status. Please try again.");
                     }
                   }}
                 >

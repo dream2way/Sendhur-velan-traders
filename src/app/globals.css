@@ -2940,6 +2940,13 @@ h3 {
     display: none;
   }
 }
+@media (min-width: 621px) and (max-width: 1120px) {
+  .compare-bar {
+    left: 20px;
+    transform: none;
+    max-width: calc(100vw - 180px);
+  }
+}
 @media (max-width: 620px) {
   .shell {
     width: calc(100% - 30px);
@@ -4069,6 +4076,17 @@ h3 {
 .admin-form-grid .full {
   grid-column: span 2;
 }
+.admin-pricing-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.admin-pricing-hint {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
 .admin-form-error {
   margin: -8px 24px 14px;
   color: #a81931;
@@ -4494,6 +4512,9 @@ h3 {
   }
   .admin-form-grid .full {
     grid-column: auto;
+  }
+  .admin-pricing-row {
+    grid-template-columns: 1fr;
   }
   .admin-modal-backdrop {
     padding: 12px;
@@ -6193,6 +6214,13 @@ h3 {
   text-decoration: underline;
 }
 
+@media (min-width: 621px) and (max-width: 1120px) {
+  .compare-bar {
+    left: 20px;
+    transform: none;
+    max-width: calc(100vw - 180px);
+  }
+}
 @media (max-width: 620px) {
   .wa-bot-root {
     right: 14px;
@@ -6218,7 +6246,7 @@ h3 {
   }
   .toast {
     right: 14px;
-    bottom: 74px;
+    bottom: 144px;
   }
 }
 @media (max-width: 440px) {
@@ -6332,6 +6360,13 @@ h3 {
   box-shadow: none;
   border: 1px solid rgba(196, 154, 36, 0.55);
   background: rgba(255, 248, 246, 0.96);
+}
+@media (min-width: 621px) and (max-width: 1120px) {
+  .compare-bar {
+    left: 20px;
+    transform: none;
+    max-width: calc(100vw - 180px);
+  }
 }
 @media (max-width: 620px) {
   .brand-logo {

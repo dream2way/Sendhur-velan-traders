@@ -17,6 +17,19 @@ import type { SessionUser } from "@/store/auth-store";
 
 let registrationBarrier: Promise<void> | null = null;
 
+async function withAuthBarrier<T>(fn: () => Promise<T>): Promise<T> {
+  let resolveBarrier: () => void = () => {};
+  registrationBarrier = new Promise<void>((resolve) => {
+    resolveBarrier = resolve;
+  });
+  try {
+    return await fn();
+  } finally {
+    registrationBarrier = null;
+    resolveBarrier();
+  }
+}
+
 async function toSessionUser(firebaseUser: User, extraPhone = ""): Promise<SessionUser> {
   const email = firebaseUser.email ?? "";
   const canClaimAdminByEmail = isConfiguredAdminEmail(email) && firebaseUser.emailVerified;
@@ -90,25 +103,23 @@ export async function firebaseRegister({
   const services = getFirebaseServices();
   if (!services) return { ok: false, error: "Firebase is not configured." };
 
-  let resolveBarrier: () => void = () => {};
-  registrationBarrier = new Promise<void>((resolve) => {
-    resolveBarrier = resolve;
-  });
-
-  try {
-    const credential = await createUserWithEmailAndPassword(services.auth, email.trim(), password);
-    await updateProfile(credential.user, { displayName: name.trim() });
-    if (isConfiguredAdminEmail(email) && !credential.user.emailVerified) {
-      await sendEmailVerification(credential.user).catch(() => undefined);
+  return withAuthBarrier(async () => {
+    try {
+      const credential = await createUserWithEmailAndPassword(
+        services.auth,
+        email.trim(),
+        password,
+      );
+      await updateProfile(credential.user, { displayName: name.trim() });
+      if (isConfiguredAdminEmail(email) && !credential.user.emailVerified) {
+        await sendEmailVerification(credential.user).catch(() => undefined);
+      }
+      const user = await toSessionUser(credential.user, phone.trim());
+      return { ok: true, user };
+    } catch (error) {
+      return { ok: false, error: mapFirebaseAuthError(error) };
     }
-    const user = await toSessionUser(credential.user, phone.trim());
-    return { ok: true, user };
-  } catch (error) {
-    return { ok: false, error: mapFirebaseAuthError(error) };
-  } finally {
-    registrationBarrier = null;
-    resolveBarrier();
-  }
+  });
 }
 
 export async function firebaseSendVerificationEmail(): Promise<{ ok: boolean; error?: string }> {
@@ -127,9 +138,14 @@ export async function firebaseSendVerificationEmail(): Promise<{ ok: boolean; er
 export async function firebaseRefreshSessionUser(): Promise<SessionUser | null> {
   const services = getFirebaseServices();
   if (!services || !services.auth.currentUser) return null;
-  await services.auth.currentUser.reload();
-  await services.auth.currentUser.getIdToken(true);
-  return toSessionUser(services.auth.currentUser);
+  try {
+    await services.auth.currentUser.reload();
+    await services.auth.currentUser.getIdToken(true);
+    return await toSessionUser(services.auth.currentUser);
+  } catch (error) {
+    console.error("Failed to refresh Firebase session user:", error);
+    return null;
+  }
 }
 
 export async function firebaseGoogleSignIn(): Promise<{
@@ -140,14 +156,16 @@ export async function firebaseGoogleSignIn(): Promise<{
   const services = getFirebaseServices();
   if (!services) return { ok: false, error: "Firebase is not configured." };
 
-  try {
-    const provider = new GoogleAuthProvider();
-    const credential = await signInWithPopup(services.auth, provider);
-    const user = await toSessionUser(credential.user);
-    return { ok: true, user };
-  } catch (error) {
-    return { ok: false, error: mapFirebaseAuthError(error) };
-  }
+  return withAuthBarrier(async () => {
+    try {
+      const provider = new GoogleAuthProvider();
+      const credential = await signInWithPopup(services.auth, provider);
+      const user = await toSessionUser(credential.user);
+      return { ok: true, user };
+    } catch (error) {
+      return { ok: false, error: mapFirebaseAuthError(error) };
+    }
+  });
 }
 
 export async function firebaseSendPasswordReset(

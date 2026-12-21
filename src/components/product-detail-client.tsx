@@ -58,12 +58,18 @@ export function ProductDetailClient() {
   const storeHiddenCatalogs = useAdminStore((state) => state.settings.hiddenCatalogs);
 
   const rawPath = hydrated && typeof window !== "undefined" ? window.location.pathname : pathname;
-  const pathSlug =
-    hydrated && rawPath?.startsWith("/products/")
-      ? decodeURIComponent(
-          (rawPath.replace(/^\/products\//, "").split("/")[0] ?? "").replace(/\.html$/i, ""),
-        )
-      : "";
+  let pathSlug = "";
+  if (hydrated && rawPath?.startsWith("/products/")) {
+    const rawSegment = (rawPath.replace(/^\/products\//, "").split("/")[0] ?? "").replace(
+      /\.html$/i,
+      "",
+    );
+    try {
+      pathSlug = decodeURIComponent(rawSegment);
+    } catch {
+      pathSlug = rawSegment;
+    }
+  }
   const activeSlug = pathSlug || params?.slug || "";
 
   const hiddenCatalogs = hydrated ? (storeHiddenCatalogs ?? []) : [];
@@ -148,8 +154,9 @@ function ProductDetailContent({ product, products }: { product: Product; product
     (product.stock === "In stock" && product.stockCount !== undefined && product.stockCount <= 0);
   const maxQty =
     product.stock === "In stock" && product.stockCount !== undefined
-      ? Math.max(1, product.stockCount)
+      ? Math.min(20, Math.max(1, product.stockCount))
       : 20;
+  const effectiveQuantity = Math.max(1, Math.min(quantity, maxQty));
 
   const pricing = useMemo(
     () => calculateVariantPricing(product, size, thickness, customSize),
@@ -170,31 +177,42 @@ function ProductDetailContent({ product, products }: { product: Product; product
     [productReviews],
   );
 
+  const effectiveReviewCount = product.reviewCount + extraReviews.length;
+
   const effectiveRating = useMemo(() => {
+    if (product.reviewCount <= 0) {
+      if (!extraReviews.length) return "New";
+      const sum = extraReviews.reduce((acc, r) => acc + r.rating, 0);
+      return Number((sum / extraReviews.length).toFixed(1));
+    }
     if (!extraReviews.length) return product.rating;
-    const baseWeight = Math.max(1, product.reviewCount);
     const sum = extraReviews.reduce((acc, r) => acc + r.rating, 0);
     return Number(
-      ((product.rating * baseWeight + sum) / (baseWeight + extraReviews.length)).toFixed(1),
+      (
+        (product.rating * product.reviewCount + sum) /
+        (product.reviewCount + extraReviews.length)
+      ).toFixed(1),
     );
   }, [product.rating, product.reviewCount, extraReviews]);
 
-  const effectiveReviewCount = product.reviewCount + extraReviews.length;
-
   const starDistribution = useMemo(() => {
     if (!productReviews.length) {
-      return [84, 12, 4, 0, 0];
+      return effectiveReviewCount > 0 ? [84, 12, 4, 0, 0] : [0, 0, 0, 0, 0];
     }
     return [5, 4, 3, 2, 1].map((star) => {
-      const count = productReviews.filter((r) => r.rating === star).length;
+      const count = productReviews.filter((r) => Math.round(r.rating) === star).length;
       return Math.round((count / productReviews.length) * 100);
     });
-  }, [productReviews]);
+  }, [effectiveReviewCount, productReviews]);
 
   const reviewForm = useForm<ReviewForm>({
     resolver: zodResolver(reviewSchema),
     defaultValues: { customer: "", title: "", comment: "" },
   });
+
+  useEffect(() => {
+    document.title = `${product.name} — ${product.category} | Sendhur Velan Traders`;
+  }, [product.name, product.category]);
 
   useEffect(() => {
     if (!reviewModalOpen && !sizeGuideOpen) return;
@@ -241,13 +259,15 @@ function ProductDetailContent({ product, products }: { product: Product; product
       const len = match ? Number(match[1]) : 0;
       const wid = match ? Number(match[2]) : 0;
       if (!match || len < 24 || len > 120 || wid < 24 || wid > 120) {
-        setCustomError("Enter valid length × width measurements between 24 and 120 in (e.g. 78 × 72 in).");
+        setCustomError(
+          "Enter valid length × width measurements between 24 and 120 in (e.g. 78 × 72 in).",
+        );
         return;
       }
     }
     if (product.stock === "In stock" && product.stockCount !== undefined) {
       if (checkout) {
-        if (quantity > product.stockCount) {
+        if (effectiveQuantity > product.stockCount) {
           setToast(
             `Only ${product.stockCount} unit${product.stockCount === 1 ? "" : "s"} in stock.`,
           );
@@ -257,7 +277,7 @@ function ProductDetailContent({ product, products }: { product: Product; product
         const inBagQty = cart
           .filter((line) => line.productId === product.id)
           .reduce((sum, line) => sum + line.quantity, 0);
-        if (inBagQty + quantity > product.stockCount) {
+        if (inBagQty + effectiveQuantity > product.stockCount) {
           setToast(
             `Only ${product.stockCount} unit${product.stockCount === 1 ? "" : "s"} in stock (${inBagQty} already in your bag).`,
           );
@@ -272,7 +292,7 @@ function ProductDetailContent({ product, products }: { product: Product; product
       size: resolvedSize,
       thickness,
       firmness,
-      quantity,
+      quantity: effectiveQuantity,
     };
     if (checkout) {
       startBuyNow(line);
@@ -286,8 +306,8 @@ function ProductDetailContent({ product, products }: { product: Product; product
     setPinResult(checkPincodeServiceability(pincode));
   }
 
-  function submitReview(values: ReviewForm) {
-    addReview({
+  async function submitReview(values: ReviewForm) {
+    const ok = await addReview({
       productId: product.id,
       product: product.name,
       customer: values.customer.trim(),
@@ -295,6 +315,7 @@ function ProductDetailContent({ product, products }: { product: Product; product
       title: values.title.trim(),
       comment: values.comment.trim(),
     });
+    if (!ok) return;
     reviewForm.reset();
     setReviewRating(5);
     setReviewModalOpen(false);
@@ -374,7 +395,12 @@ function ProductDetailContent({ product, products }: { product: Product; product
                 <button
                   type="button"
                   className={`round-heart ${inCompare ? "saved" : ""}`}
-                  onClick={() => toggleCompare(product.id)}
+                  onClick={() =>
+                    toggleCompare(
+                      product.id,
+                      products.map((p) => p.id),
+                    )
+                  }
                   aria-label={inCompare ? "Remove from compare" : "Compare mattress"}
                   title="Compare"
                 >
@@ -473,7 +499,12 @@ function ProductDetailContent({ product, products }: { product: Product; product
             <div className="quantity-pin">
               <div>
                 <b>Quantity</b>
-                <QuantitySelector quantity={quantity} min={1} max={maxQty} onChange={setQuantity} />
+                <QuantitySelector
+                  quantity={effectiveQuantity}
+                  min={1}
+                  max={maxQty}
+                  onChange={setQuantity}
+                />
               </div>
               <div>
                 <b>Pincode serviceability</b>
@@ -510,7 +541,7 @@ function ProductDetailContent({ product, products }: { product: Product; product
                 <span>♧</span>{" "}
                 {isOutOfStock
                   ? "Out of stock"
-                  : `Add to bag · ${formatPrice(pricing.price * quantity)}`}
+                  : `Add to bag · ${formatPrice(pricing.price * effectiveQuantity)}`}
               </Button>
               <Button
                 type="button"
@@ -656,18 +687,21 @@ function ProductDetailContent({ product, products }: { product: Product; product
 
             {productReviews.length > 0 ? (
               <div className="review-cards">
-                {productReviews.map((review) => (
-                  <article key={review.id}>
-                    <div className="stars">
-                      {"★".repeat(review.rating)}
-                      {"☆".repeat(5 - review.rating)}
-                    </div>
-                    <h3>“{review.title}”</h3>
-                    <p>{review.comment}</p>
-                    <b>{review.customer}</b>
-                    <small className="review-date">{review.createdAt}</small>
-                  </article>
-                ))}
+                {productReviews.map((review) => {
+                  const stars = Math.max(1, Math.min(5, Math.round(review.rating ?? 5)));
+                  return (
+                    <article key={review.id}>
+                      <div className="stars">
+                        {"★".repeat(stars)}
+                        {"☆".repeat(5 - stars)}
+                      </div>
+                      <h3>“{review.title}”</h3>
+                      <p>{review.comment}</p>
+                      <b>{review.customer}</b>
+                      <small className="review-date">{review.createdAt}</small>
+                    </article>
+                  );
+                })}
               </div>
             ) : (
               <div className="review-empty">

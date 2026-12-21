@@ -83,14 +83,20 @@ export function subscribeCoupons(onData: (coupons: Coupon[]) => void): Unsubscri
   const services = getFirebaseServices();
   if (!services) return () => {};
   let hasSeenNonEmpty = false;
-  return onSnapshot(collection(services.db, "coupons"), (snap) => {
-    if (snap.empty) {
-      if (hasSeenNonEmpty) onData([]);
-      return;
-    }
-    hasSeenNonEmpty = true;
-    onData(snap.docs.map((d) => ({ ...(d.data() as Coupon), id: d.id })));
-  });
+  return onSnapshot(
+    collection(services.db, "coupons"),
+    (snap) => {
+      if (snap.empty) {
+        if (hasSeenNonEmpty || !snap.metadata.fromCache) onData([]);
+        return;
+      }
+      hasSeenNonEmpty = true;
+      onData(snap.docs.map((d) => ({ ...(d.data() as Coupon), id: d.id })));
+    },
+    (error) => {
+      console.error("Failed to subscribe to coupons:", error);
+    },
+  );
 }
 
 export function subscribeReviews(
@@ -107,7 +113,7 @@ export function subscribeReviews(
     source,
     (snap) => {
       if (snap.empty) {
-        if (hasSeenNonEmpty) onData([]);
+        if (hasSeenNonEmpty || !snap.metadata.fromCache) onData([]);
         return;
       }
       hasSeenNonEmpty = true;
@@ -122,37 +128,49 @@ export function subscribeReviews(
 export function subscribeStoreSettings(onData: (settings: StoreSettings) => void): Unsubscribe {
   const services = getFirebaseServices();
   if (!services) return () => {};
-  return onSnapshot(doc(services.db, "settings", "store"), (snap) => {
-    if (!snap.exists()) return;
-    const data = snap.data() as Partial<StoreSettings>;
-    onData({
-      storeName: data.storeName ?? "Sendhur Velan Traders",
-      supportEmail:
-        data.supportEmail && data.supportEmail !== "concierge@sendhurvelantraders.com"
-          ? data.supportEmail
-          : "senthurvelantradersofficial@gmail.com",
-      orderNotice:
-        data.orderNotice ??
-        "White-glove delivery scheduling is confirmed within 2 hours of order placement.",
-      freeDeliveryThreshold:
-        typeof data.freeDeliveryThreshold === "number" ? data.freeDeliveryThreshold : 10000,
-      ordersEnabled: data.ordersEnabled !== false,
-      deliverySetupEnabled: data.deliverySetupEnabled !== false,
-      hiddenCatalogs: Array.isArray(data.hiddenCatalogs) ? data.hiddenCatalogs : [],
-      customCatalogs: Array.isArray(data.customCatalogs) ? data.customCatalogs : [],
-      removedCatalogs: Array.isArray(data.removedCatalogs) ? data.removedCatalogs : [],
-    });
-  });
+  return onSnapshot(
+    doc(services.db, "settings", "store"),
+    (snap) => {
+      if (!snap.exists()) return;
+      const data = snap.data() as Partial<StoreSettings>;
+      onData({
+        storeName: data.storeName ?? "Sendhur Velan Traders",
+        supportEmail:
+          data.supportEmail && data.supportEmail !== "concierge@sendhurvelantraders.com"
+            ? data.supportEmail
+            : "senthurvelantradersofficial@gmail.com",
+        orderNotice:
+          data.orderNotice ??
+          "White-glove delivery scheduling is confirmed within 2 hours of order placement.",
+        freeDeliveryThreshold:
+          typeof data.freeDeliveryThreshold === "number" ? data.freeDeliveryThreshold : 10000,
+        ordersEnabled: data.ordersEnabled !== false,
+        deliverySetupEnabled: data.deliverySetupEnabled !== false,
+        hiddenCatalogs: Array.isArray(data.hiddenCatalogs) ? data.hiddenCatalogs : [],
+        customCatalogs: Array.isArray(data.customCatalogs) ? data.customCatalogs : [],
+        removedCatalogs: Array.isArray(data.removedCatalogs) ? data.removedCatalogs : [],
+      });
+    },
+    (error) => {
+      console.error("Failed to subscribe to store settings:", error);
+    },
+  );
 }
 
 export function subscribeAllOrders(onData: (orders: AdminOrder[]) => void): Unsubscribe {
   const services = getFirebaseServices();
   if (!services) return () => {};
-  return onSnapshot(collection(services.db, "orders"), (snap) => {
-    const list = snap.docs.map((d) => ({ ...(d.data() as AdminOrder), id: d.id }));
-    list.sort((a, b) => (b.id > a.id ? 1 : -1));
-    onData(list);
-  });
+  return onSnapshot(
+    collection(services.db, "orders"),
+    (snap) => {
+      const list = snap.docs.map((d) => ({ ...(d.data() as AdminOrder), id: d.id }));
+      list.sort((a, b) => (b.id > a.id ? 1 : -1));
+      onData(list);
+    },
+    (error) => {
+      console.error("Failed to subscribe to all orders:", error);
+    },
+  );
 }
 
 export function subscribeUserOrders(
@@ -165,35 +183,59 @@ export function subscribeUserOrders(
     collection(services.db, "orders"),
     where("email", "==", email.trim().toLowerCase()),
   );
-  return onSnapshot(q, (snap) => {
-    const list = snap.docs.map((d) => ({ ...(d.data() as AdminOrder), id: d.id }));
-    list.sort((a, b) => (b.id > a.id ? 1 : -1));
-    onData(list);
-  });
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => ({ ...(d.data() as AdminOrder), id: d.id }));
+      list.sort((a, b) => (b.id > a.id ? 1 : -1));
+      onData(list);
+    },
+    (error) => {
+      console.error("Failed to subscribe to user orders:", error);
+    },
+  );
 }
 
 export function subscribeCustomers(onData: (customers: Customer[]) => void): Unsubscribe {
   const services = getFirebaseServices();
   if (!services) return () => {};
-  return onSnapshot(collection(services.db, "customers"), (snap) => {
-    onData(snap.docs.map((d) => ({ ...(d.data() as Customer), id: d.id })));
-  });
+  return onSnapshot(
+    collection(services.db, "customers"),
+    (snap) => {
+      onData(snap.docs.map((d) => ({ ...(d.data() as Customer), id: d.id })));
+    },
+    (error) => {
+      console.error("Failed to subscribe to customers:", error);
+    },
+  );
 }
 
 export function subscribeEnquiries(onData: (enquiries: Enquiry[]) => void): Unsubscribe {
   const services = getFirebaseServices();
   if (!services) return () => {};
-  return onSnapshot(collection(services.db, "enquiries"), (snap) => {
-    onData(snap.docs.map((d) => ({ ...(d.data() as Enquiry), id: d.id })));
-  });
+  return onSnapshot(
+    collection(services.db, "enquiries"),
+    (snap) => {
+      onData(snap.docs.map((d) => ({ ...(d.data() as Enquiry), id: d.id })));
+    },
+    (error) => {
+      console.error("Failed to subscribe to enquiries:", error);
+    },
+  );
 }
 
 export function subscribeAllReturns(onData: (returns: ReturnRequest[]) => void): Unsubscribe {
   const services = getFirebaseServices();
   if (!services) return () => {};
-  return onSnapshot(collection(services.db, "returns"), (snap) => {
-    onData(snap.docs.map((d) => ({ ...(d.data() as ReturnRequest), id: d.id })));
-  });
+  return onSnapshot(
+    collection(services.db, "returns"),
+    (snap) => {
+      onData(snap.docs.map((d) => ({ ...(d.data() as ReturnRequest), id: d.id })));
+    },
+    (error) => {
+      console.error("Failed to subscribe to all returns:", error);
+    },
+  );
 }
 
 export function subscribeUserReturns(
@@ -206,19 +248,31 @@ export function subscribeUserReturns(
     collection(services.db, "returns"),
     where("email", "==", email.trim().toLowerCase()),
   );
-  return onSnapshot(q, (snap) => {
-    onData(snap.docs.map((d) => ({ ...(d.data() as ReturnRequest), id: d.id })));
-  });
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(snap.docs.map((d) => ({ ...(d.data() as ReturnRequest), id: d.id })));
+    },
+    (error) => {
+      console.error("Failed to subscribe to user returns:", error);
+    },
+  );
 }
 
 export function subscribeSubscribers(onData: (emails: string[]) => void): Unsubscribe {
   const services = getFirebaseServices();
   if (!services) return () => {};
-  return onSnapshot(collection(services.db, "subscribers"), (snap) => {
-    onData(
-      snap.docs.map((d) => String((d.data() as { email?: string }).email ?? "")).filter(Boolean),
-    );
-  });
+  return onSnapshot(
+    collection(services.db, "subscribers"),
+    (snap) => {
+      onData(
+        snap.docs.map((d) => String((d.data() as { email?: string }).email ?? "")).filter(Boolean),
+      );
+    },
+    (error) => {
+      console.error("Failed to subscribe to subscribers:", error);
+    },
+  );
 }
 
 // ---------- Mutations ----------
@@ -235,21 +289,47 @@ export async function deleteFirestoreProduct(productId: string) {
   await deleteDoc(doc(services.db, "products", productId));
 }
 
+type BatchOp =
+  | { type: "set"; ref: ReturnType<typeof doc>; data: Record<string, unknown> }
+  | { type: "delete"; ref: ReturnType<typeof doc> };
+
+async function commitInChunks(
+  db: NonNullable<ReturnType<typeof getFirebaseServices>>["db"],
+  ops: BatchOp[],
+) {
+  const CHUNK_SIZE = 400;
+  for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+    const batch = writeBatch(db);
+    for (const op of ops.slice(i, i + CHUNK_SIZE)) {
+      if (op.type === "delete") {
+        batch.delete(op.ref);
+      } else {
+        batch.set(op.ref, op.data);
+      }
+    }
+    await batch.commit();
+  }
+}
+
 export async function resetFirestoreProducts(products: Product[]) {
   const services = getFirebaseServices();
   if (!services) return;
   const existing = await getDocs(collection(services.db, "products"));
   const seedIds = new Set(products.map((p) => p.id));
-  const batch = writeBatch(services.db);
+  const ops: BatchOp[] = [];
   for (const existingDoc of existing.docs) {
     if (!seedIds.has(existingDoc.id)) {
-      batch.delete(existingDoc.ref);
+      ops.push({ type: "delete", ref: existingDoc.ref });
     }
   }
   for (const product of products) {
-    batch.set(doc(services.db, "products", product.id), stripUndefined(product));
+    ops.push({
+      type: "set",
+      ref: doc(services.db, "products", product.id),
+      data: stripUndefined(product) as unknown as Record<string, unknown>,
+    });
   }
-  await batch.commit();
+  await commitInChunks(services.db, ops);
 }
 
 export async function adjustFirestoreStock(
@@ -542,40 +622,76 @@ export async function seedFirestoreIfNeeded(payload: {
     }
   }
 
-  const batch = writeBatch(services.db);
+  const ops: BatchOp[] = [];
   for (const product of payload.products) {
-    batch.set(doc(services.db, "products", product.id), stripUndefined(product));
+    ops.push({
+      type: "set",
+      ref: doc(services.db, "products", product.id),
+      data: stripUndefined(product) as unknown as Record<string, unknown>,
+    });
   }
   for (const coupon of payload.coupons) {
-    batch.set(doc(services.db, "coupons", coupon.id), stripUndefined(coupon));
+    ops.push({
+      type: "set",
+      ref: doc(services.db, "coupons", coupon.id),
+      data: stripUndefined(coupon) as unknown as Record<string, unknown>,
+    });
   }
   for (const review of payload.reviews) {
-    batch.set(doc(services.db, "reviews", review.id), stripUndefined(review));
+    ops.push({
+      type: "set",
+      ref: doc(services.db, "reviews", review.id),
+      data: stripUndefined(review) as unknown as Record<string, unknown>,
+    });
   }
   for (const order of payload.orders) {
-    batch.set(
-      doc(services.db, "orders", order.id),
-      stripUndefined({ ...order, email: order.email?.toLowerCase() }),
-    );
+    ops.push({
+      type: "set",
+      ref: doc(services.db, "orders", order.id),
+      data: stripUndefined({
+        ...order,
+        email: order.email?.toLowerCase(),
+      }) as unknown as Record<string, unknown>,
+    });
   }
   for (const customer of payload.customers) {
-    batch.set(doc(services.db, "customers", customer.id), stripUndefined(customer));
+    ops.push({
+      type: "set",
+      ref: doc(services.db, "customers", customer.id),
+      data: stripUndefined(customer) as unknown as Record<string, unknown>,
+    });
   }
   for (const enquiry of payload.enquiries) {
-    batch.set(doc(services.db, "enquiries", enquiry.id), stripUndefined(enquiry));
+    ops.push({
+      type: "set",
+      ref: doc(services.db, "enquiries", enquiry.id),
+      data: stripUndefined(enquiry) as unknown as Record<string, unknown>,
+    });
   }
   for (const ret of payload.returns) {
-    batch.set(doc(services.db, "returns", ret.id), stripUndefined(ret));
+    ops.push({
+      type: "set",
+      ref: doc(services.db, "returns", ret.id),
+      data: stripUndefined(ret) as unknown as Record<string, unknown>,
+    });
   }
   for (const email of payload.subscribers) {
     const clean = email.trim().toLowerCase();
-    batch.set(doc(services.db, "subscribers", docKeyFromEmail(clean)), {
-      email: clean,
-      createdAt: new Date().toISOString(),
+    ops.push({
+      type: "set",
+      ref: doc(services.db, "subscribers", docKeyFromEmail(clean)),
+      data: {
+        email: clean,
+        createdAt: new Date().toISOString(),
+      },
     });
   }
-  batch.set(doc(services.db, "settings", "store"), stripUndefined(payload.settings));
+  ops.push({
+    type: "set",
+    ref: doc(services.db, "settings", "store"),
+    data: stripUndefined(payload.settings) as unknown as Record<string, unknown>,
+  });
 
-  await batch.commit();
+  await commitInChunks(services.db, ops);
   return { seeded: true, count: payload.products.length };
 }

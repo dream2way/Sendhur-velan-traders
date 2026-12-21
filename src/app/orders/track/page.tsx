@@ -53,6 +53,7 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
   const [returnType, setReturnType] = useState<ReturnRequest["type"]>("Size Exchange");
   const [returnEmail, setReturnEmail] = useState("");
   const [returnReason, setReturnReason] = useState("");
+  const [isCancelling, setIsCancelling] = useState(false);
 
   const orders = useAdminStore((state) => state.orders);
   const returns = useAdminStore((state) => state.returns);
@@ -66,34 +67,46 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
 
   const activeOrders = useMemo(() => (hydrated ? orders : []), [hydrated, orders]);
   const activeReturns = useMemo(() => (hydrated ? returns : []), [hydrated, returns]);
-  const [remoteOrder, setRemoteOrder] = useState<AdminOrder | null>(null);
+  const [remoteLookup, setRemoteLookup] = useState<{
+    orderId: string;
+    order: AdminOrder | null;
+  } | null>(null);
+  const trimmedOrderId = selectedOrderId.trim();
+  const normalizedOrderId = trimmedOrderId.toLowerCase();
 
   const localMatch = useMemo(
-    () =>
-      activeOrders.find(
-        (order) => order.id.toLowerCase() === selectedOrderId.trim().toLowerCase(),
-      ) ?? null,
-    [activeOrders, selectedOrderId],
+    () => activeOrders.find((order) => order.id.toLowerCase() === normalizedOrderId) ?? null,
+    [activeOrders, normalizedOrderId],
   );
 
   useEffect(() => {
-    if (!hydrated || !isFirebaseConfigured || localMatch || !selectedOrderId.trim()) return;
+    if (!hydrated || !isFirebaseConfigured || localMatch || !trimmedOrderId) return;
     let cancelled = false;
-    void fetchFirestoreOrderById(selectedOrderId)
+    void fetchFirestoreOrderById(trimmedOrderId)
       .then((fetched) => {
-        if (!cancelled) setRemoteOrder(fetched);
+        if (!cancelled) {
+          setRemoteLookup({ orderId: normalizedOrderId, order: fetched });
+        }
       })
-      .catch(console.error);
+      .catch((error) => {
+        console.error(error);
+        if (!cancelled) {
+          setRemoteLookup({ orderId: normalizedOrderId, order: null });
+        }
+      });
     return () => {
       cancelled = true;
     };
-  }, [hydrated, localMatch, selectedOrderId]);
+  }, [hydrated, localMatch, normalizedOrderId, trimmedOrderId]);
+
+  const remoteResolved = remoteLookup?.orderId === normalizedOrderId;
+  const remoteOrder = remoteResolved ? remoteLookup.order : null;
+  const isFetchingRemote =
+    hydrated && isFirebaseConfigured && !localMatch && Boolean(trimmedOrderId) && !remoteResolved;
 
   const matchedOrder =
     localMatch ??
-    (remoteOrder && remoteOrder.id.toLowerCase() === selectedOrderId.trim().toLowerCase()
-      ? remoteOrder
-      : null);
+    (remoteOrder && remoteOrder.id.toLowerCase() === normalizedOrderId ? remoteOrder : null);
 
   const existingReturn = useMemo(
     () =>
@@ -121,35 +134,51 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
         (matchedOrder.email && user.email.toLowerCase() === matchedOrder.email.toLowerCase())),
     );
 
+  async function handleDownloadInvoice(order: AdminOrder) {
+    try {
+      await downloadOrderInvoice(order, settings.storeName, settings.supportEmail);
+    } catch (error) {
+      console.error(error);
+      setToast("Unable to generate invoice PDF. Please try again.");
+    }
+  }
+
   async function handleCancel() {
-    if (!matchedOrder) return;
+    if (!matchedOrder || isCancelling) return;
     if (!canCancelOnline) {
       setToast(
         "Sign in with the order email address to cancel online, or message Sleep Concierge.",
       );
       return;
     }
-    const cancelled = await cancelOrder(matchedOrder.id);
-    if (!cancelled) {
-      setToast("Could not cancel this order online. Please sign in or contact Sleep Concierge.");
-      return;
-    }
-    setRemoteOrder((prev) =>
-      prev && prev.id === matchedOrder.id ? { ...prev, status: "Cancelled" } : prev,
-    );
-    if (matchedOrder.lineItems?.length) {
-      adjustStock(
-        matchedOrder.lineItems
-          .filter((l) => l.productId !== "complimentary-protector" && l.unitPrice > 0)
-          .map((l) => ({ productId: l.productId, quantity: l.quantity })),
-        1,
-        { syncRemote: false },
+    setIsCancelling(true);
+    try {
+      const cancelled = await cancelOrder(matchedOrder.id);
+      if (!cancelled) {
+        setToast("Could not cancel this order online. Please sign in or contact Sleep Concierge.");
+        return;
+      }
+      setRemoteLookup((prev) =>
+        prev && prev.order && prev.order.id === matchedOrder.id
+          ? { ...prev, order: { ...prev.order, status: "Cancelled" } }
+          : prev,
       );
+      if (!isFirebaseConfigured && matchedOrder.lineItems?.length) {
+        adjustStock(
+          matchedOrder.lineItems
+            .filter((l) => l.productId !== "complimentary-protector" && l.unitPrice > 0)
+            .map((l) => ({ productId: l.productId, quantity: l.quantity })),
+          1,
+          { syncRemote: false },
+        );
+      }
+      setToast(`Order ${matchedOrder.id} cancelled and stock restored.`);
+    } finally {
+      setIsCancelling(false);
     }
-    setToast(`Order ${matchedOrder.id} cancelled and stock restored.`);
   }
 
-  function handleReturnSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleReturnSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const resolvedEmail = (matchedOrder?.email || user?.email || returnEmail).trim().toLowerCase();
     if (!matchedOrder) return;
@@ -161,13 +190,19 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
       setToast("Enter at least 8 characters explaining your return or exchange request.");
       return;
     }
-    requestReturn({
+    const created = await requestReturn({
       orderId: matchedOrder.id,
       customer: matchedOrder.customer,
       email: resolvedEmail,
       type: returnType,
       reason: returnReason.trim(),
     });
+    if (!created) {
+      setToast(
+        "Could not submit return request. Verify the email matches the order and that the order is delivered.",
+      );
+      return;
+    }
     setReturnModalOpen(false);
     setReturnEmail("");
     setReturnReason("");
@@ -233,6 +268,8 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
               <Button>Browse mattresses</Button>
             </Link>
           </section>
+        ) : isFetchingRemote ? (
+          <section className="track-card">Loading order details...</section>
         ) : matchedOrder ? (
           <section className="track-card">
             <div className="track-card-head">
@@ -256,9 +293,7 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
                   type="button"
                   variant="ghost"
                   className="button-small"
-                  onClick={() =>
-                    downloadOrderInvoice(matchedOrder, settings.storeName, settings.supportEmail)
-                  }
+                  onClick={() => void handleDownloadInvoice(matchedOrder)}
                 >
                   <Download size={14} /> Invoice
                 </Button>
@@ -378,9 +413,10 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
                       type="button"
                       variant="ghost"
                       className="danger-text"
-                      onClick={handleCancel}
+                      disabled={isCancelling}
+                      onClick={() => void handleCancel()}
                     >
-                      <X size={15} /> Cancel order
+                      <X size={15} /> {isCancelling ? "Cancelling..." : "Cancel order"}
                     </Button>
                   ) : (
                     <Link
@@ -450,7 +486,7 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
               <div className="admin-form-grid">
                 {!matchedOrder.email && !user?.email && (
                   <label className="full">
-                    Email address for return updates
+                    Order email address (for verification &amp; updates)
                     <input
                       type="email"
                       value={returnEmail}

@@ -214,7 +214,9 @@ export const useAuthStore = create<AuthState>()(
       refreshSession: async () => {
         if (!isFirebaseConfigured) return get().user;
         const refreshed = await firebaseRefreshSessionUser();
-        set({ user: refreshed, authReady: true });
+        if (refreshed) {
+          set({ user: refreshed, authReady: true });
+        }
         return refreshed;
       },
       logout: async () => {

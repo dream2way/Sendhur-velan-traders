@@ -31,7 +31,7 @@ export function normalizeWhatsAppRecipient(mobile?: string): string | null {
   if (!digits) return null;
 
   if (digits.length === 10) {
-    return `91${digits}`;
+    return digits.startsWith("0") ? null : `91${digits}`;
   }
   if (digits.length === 11 && digits.startsWith("0")) {
     return `91${digits.slice(1)}`;

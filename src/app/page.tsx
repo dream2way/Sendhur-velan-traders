@@ -94,9 +94,11 @@ export default function HomePage() {
   const products = useProductStore((state) => state.products);
   const reviews = useAdminStore((state) => state.reviews);
   const hiddenCatalogs = useAdminStore((state) => state.settings.hiddenCatalogs ?? []);
+  const removedCatalogs = useAdminStore((state) => state.settings.removedCatalogs ?? []);
   const openConcierge = useCommerceStore((state) => state.openConcierge);
 
   const visibleHiddenCatalogs = hydrated ? hiddenCatalogs : [];
+  const excludedCatalogs = hydrated ? [...hiddenCatalogs, ...removedCatalogs] : [];
   const visibleProducts = (hydrated ? products : seedProducts).filter((p) =>
     isProductVisible(p, visibleHiddenCatalogs),
   );
@@ -104,7 +106,7 @@ export default function HomePage() {
     visibleProducts.find((p) => p.id === "natural-latex") ?? visibleProducts[0] ?? seedProducts[0];
   const visibleCollections = collectionCards.filter(
     ([, , , , category]) =>
-      !visibleHiddenCatalogs.some((c) => c.toLowerCase() === category.toLowerCase()),
+      !excludedCatalogs.some((c) => c.toLowerCase() === category.toLowerCase()),
   );
   const approvedTestimonials = (hydrated ? reviews : [])
     .filter((review) => review.approved)
@@ -141,7 +143,7 @@ export default function HomePage() {
   ];
 
   const displayTestimonials =
-    approvedTestimonials.length >= 3 ? approvedTestimonials : fallbackTestimonials;
+    approvedTestimonials.length > 0 ? approvedTestimonials : fallbackTestimonials;
 
   return (
     <SiteChrome>

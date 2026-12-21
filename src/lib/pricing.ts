@@ -1,7 +1,49 @@
 import type { Product } from "@/data/products";
 
+export const MAX_DISCOUNT_PERCENT = 99;
+
 export function variantKey(size: string, thickness: string): string {
   return `${size}|${thickness}`;
+}
+
+/**
+ * Computes rounded MRP from a sale price and a discount percentage (0–99% off MRP).
+ */
+export function calculateMrpFromDiscount(salePrice: number, discountPercent: number): number {
+  if (!Number.isFinite(salePrice) || salePrice <= 0) return 0;
+  const roundedPrice = Math.round(salePrice);
+  if (!Number.isFinite(discountPercent) || discountPercent <= 0) return roundedPrice;
+  const clampedPercent = Math.min(MAX_DISCOUNT_PERCENT, Math.max(0, discountPercent));
+  return Math.max(roundedPrice, Math.round(roundedPrice / (1 - clampedPercent / 100)));
+}
+
+/**
+ * Computes integer discount percentage (0–99%) from sale price and MRP.
+ */
+export function calculateDiscountFromMrp(salePrice: number, mrp: number): number {
+  if (!Number.isFinite(salePrice) || !Number.isFinite(mrp) || salePrice <= 0 || mrp <= salePrice) {
+    return 0;
+  }
+  return Math.min(MAX_DISCOUNT_PERCENT, Math.max(0, Math.round((1 - salePrice / mrp) * 100)));
+}
+
+/**
+ * Resolves auto-calculated MRP from discount %, falling back to the base MRP/sale ratio when discount % is empty.
+ */
+export function resolveAutoMrp(
+  salePrice: number,
+  discountPercent: number | "",
+  basePrice?: number,
+  baseMrp?: number,
+): number {
+  if (!Number.isFinite(salePrice) || salePrice <= 0) return 0;
+  if (discountPercent !== "" && Number.isFinite(discountPercent)) {
+    return calculateMrpFromDiscount(salePrice, discountPercent);
+  }
+  if (basePrice && basePrice > 0 && baseMrp && baseMrp >= basePrice) {
+    return Math.max(Math.round(salePrice), Math.round(salePrice * (baseMrp / basePrice)));
+  }
+  return Math.round(salePrice);
 }
 
 const SIZE_FACTORS: Record<string, number> = {

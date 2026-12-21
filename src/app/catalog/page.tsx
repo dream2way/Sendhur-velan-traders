@@ -122,17 +122,38 @@ export default function CatalogPage() {
 }
 
 function CatalogContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const hydrated = useHydrated();
   const categoryParam = searchParams.get("category") || "";
   const searchParam = searchParams.get("search")?.trim() || "";
   const showWishlist = searchParams.get("wishlist") === "true";
+  const urlKey = `${categoryParam}|${searchParam}|${showWishlist}`;
 
-  const [filterOverride, setFilterOverride] = useState<{
-    forUrlKey: string;
-    filters: Filters;
-  } | null>(null);
+  return (
+    <CatalogInner
+      key={urlKey}
+      categoryParam={categoryParam}
+      searchParam={searchParam}
+      showWishlist={showWishlist}
+      urlKey={urlKey}
+    />
+  );
+}
+
+function CatalogInner({
+  categoryParam,
+  searchParam,
+  showWishlist,
+  urlKey,
+}: {
+  categoryParam: string;
+  searchParam: string;
+  showWishlist: boolean;
+  urlKey: string;
+}) {
+  const router = useRouter();
+  const hydrated = useHydrated();
+
+  const [filterOverride, setFilterOverride] = useState<Filters | null>(null);
   const [sort, setSort] = useState("recommended");
   const [pageState, setPageState] = useState<{ forKey: string; page: number }>({
     forKey: "",
@@ -183,13 +204,12 @@ function CatalogContent() {
   }, [customCatalogs, hiddenCatalogs, hydrated, products]);
   const activeWishlist = useMemo(() => (hydrated ? wishlist : []), [hydrated, wishlist]);
 
-  const urlKey = `${categoryParam}|${searchParam}|${showWishlist}`;
   const filters = useMemo<Filters>(() => {
-    if (filterOverride?.forUrlKey === urlKey) {
-      return filterOverride.filters;
+    if (filterOverride) {
+      return filterOverride;
     }
     return categoryParam ? { ...emptyFilters, architecture: [categoryParam] } : emptyFilters;
-  }, [categoryParam, filterOverride, urlKey]);
+  }, [categoryParam, filterOverride]);
 
   useEffect(() => {
     if (!drawer) return;
@@ -208,8 +228,8 @@ function CatalogContent() {
           !filters.architecture.length ||
           filters.architecture.some(
             (filter) =>
-              product.category === filter ||
-              product.architecture.includes(filter) ||
+              product.category.trim().toLowerCase() === filter.trim().toLowerCase() ||
+              product.architecture.toLowerCase().includes(filter.trim().toLowerCase()) ||
               (filter === "Pillows & Accessories" && product.architecture.includes("Pillows")),
           ),
         price:
@@ -272,18 +292,19 @@ function CatalogContent() {
   }
 
   function toggle(key: keyof Filters, value: string) {
+    const exists = filters[key].some((item) => item.toLowerCase() === value.toLowerCase());
     const nextFilters: Filters = {
       ...filters,
-      [key]: filters[key].includes(value)
-        ? filters[key].filter((item) => item !== value)
+      [key]: exists
+        ? filters[key].filter((item) => item.toLowerCase() !== value.toLowerCase())
         : [...filters[key], value],
     };
-    setFilterOverride({ forUrlKey: urlKey, filters: nextFilters });
+    setFilterOverride(nextFilters);
     setPageState({ forKey: `${urlKey}|${sort}|${JSON.stringify(nextFilters)}`, page: 1 });
   }
 
   function reset() {
-    setFilterOverride({ forUrlKey: urlKey, filters: emptyFilters });
+    setFilterOverride(emptyFilters);
     setPageState({ forKey: `${urlKey}|${sort}|${JSON.stringify(emptyFilters)}`, page: 1 });
     if (categoryParam || searchParam || showWishlist) {
       router.replace("/catalog", { scroll: false });
@@ -613,7 +634,9 @@ function FilterPanel({
             <label key={value}>
               <input
                 type="checkbox"
-                checked={filters[group.key].includes(value)}
+                checked={filters[group.key].some(
+                  (item) => item.toLowerCase() === value.toLowerCase(),
+                )}
                 onChange={() => toggle(group.key, value)}
               />
               <span>{label}</span>

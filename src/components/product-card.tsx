@@ -5,9 +5,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Product } from "@/data/products";
-import { formatPrice } from "@/data/products";
+import { formatPrice, isProductVisible, products as seedProducts } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useAdminStore } from "@/store/admin-store";
 import { useCommerceStore } from "@/store/commerce-store";
+import { useProductStore } from "@/store/product-store";
 
 export function ProductCard({ product }: { product: Product }) {
   const router = useRouter();
@@ -20,6 +22,11 @@ export function ProductCard({ product }: { product: Product }) {
   const addToCart = useCommerceStore((state) => state.addToCart);
   const startBuyNow = useCommerceStore((state) => state.startBuyNow);
   const setToast = useCommerceStore((state) => state.setToast);
+  const storeProducts = useProductStore((state) => state.products);
+  const hiddenCatalogs = useAdminStore((state) => state.settings.hiddenCatalogs ?? []);
+  const visibleProductIds = (hydrated ? storeProducts : seedProducts)
+    .filter((p) => isProductVisible(p, hydrated ? hiddenCatalogs : []))
+    .map((p) => p.id);
 
   const saved = hydrated && wishlist.includes(product.id);
   const inCompare = hydrated && compareIds.includes(product.id);
@@ -27,17 +34,18 @@ export function ProductCard({ product }: { product: Product }) {
   const defaultSize = product.sizes[0] ?? "Standard";
   const defaultThickness = product.thicknesses[0] ?? "Standard";
   const defaultFirmness = product.firmness[0] ?? "Medium Firm 7/10";
-  const isOutOfStock = product.stock === "Out of stock";
   const stockCount = product.stockCount;
+  const isOutOfStock =
+    product.stock === "Out of stock" ||
+    (product.stock === "In stock" && stockCount !== undefined && stockCount <= 0);
   const primaryImage = product.images[0] || "/images/mattress-1.jpg";
   const isDataUrl = primaryImage.startsWith("data:image/");
 
-  const stockCue =
-    product.stock === "Out of stock"
-      ? "Out of stock"
-      : product.stock === "In stock" && stockCount !== undefined && stockCount <= 5
-        ? `Only ${stockCount} left`
-        : product.stock;
+  const stockCue = isOutOfStock
+    ? "Out of stock"
+    : product.stock === "In stock" && stockCount !== undefined && stockCount <= 5
+      ? `Only ${stockCount} left`
+      : product.stock;
 
   const defaultVariant = {
     productId: product.id,
@@ -49,6 +57,11 @@ export function ProductCard({ product }: { product: Product }) {
 
   function handleAddToCart() {
     if (isOutOfStock) return;
+    if (defaultSize.startsWith("Custom")) {
+      setToast("Select custom dimensions on the product page.");
+      router.push(`/products/${product.slug}`);
+      return;
+    }
     if (product.stock === "In stock" && stockCount !== undefined) {
       const inBagQty = cart
         .filter((line) => line.productId === product.id)
@@ -63,6 +76,11 @@ export function ProductCard({ product }: { product: Product }) {
 
   function handleBuyNow() {
     if (isOutOfStock) return;
+    if (defaultSize.startsWith("Custom")) {
+      setToast("Select custom dimensions on the product page.");
+      router.push(`/products/${product.slug}`);
+      return;
+    }
     if (product.stock === "In stock" && stockCount !== undefined && stockCount < 1) {
       setToast("This item is currently out of stock.");
       return;
@@ -96,7 +114,7 @@ export function ProductCard({ product }: { product: Product }) {
           <button
             type="button"
             className={`compare-icon-button ${inCompare ? "saved" : ""}`}
-            onClick={() => toggleCompare(product.id)}
+            onClick={() => toggleCompare(product.id, visibleProductIds)}
             aria-label={inCompare ? "Remove from comparison" : "Add to comparison"}
             title={inCompare ? "In comparison" : "Compare"}
           >

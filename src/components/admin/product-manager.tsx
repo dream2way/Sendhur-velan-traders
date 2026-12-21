@@ -31,7 +31,13 @@ import {
 import { useHydrated } from "@/hooks/use-hydrated";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { uploadProductImageToStorage } from "@/lib/firebase/storage";
-import { variantKey } from "@/lib/pricing";
+import {
+  calculateDiscountFromMrp,
+  calculateMrpFromDiscount,
+  MAX_DISCOUNT_PERCENT,
+  resolveAutoMrp,
+  variantKey,
+} from "@/lib/pricing";
 import { buildProductsSection } from "@/lib/report-export";
 import { useAdminStore } from "@/store/admin-store";
 import { useCommerceStore } from "@/store/commerce-store";
@@ -46,6 +52,7 @@ type EditorState = {
   description: string;
   price: number;
   originalPrice: number;
+  discountPercent: number | "";
   stock: Product["stock"];
   stockCount: number;
   hidden: boolean;
@@ -56,6 +63,7 @@ type EditorState = {
   firmness: string[];
   featuresText: string;
   variantPrices: Record<string, VariantOverride>;
+  manualVariantMrps: Record<string, true>;
 };
 
 const allSizes = ["Single", "Double", "Queen", "King", "Custom Bespoke", "Standard"];
@@ -74,9 +82,12 @@ function isValidImageSource(src: string): boolean {
     const parsed = new URL(clean);
     return (
       parsed.protocol === "https:" &&
-      ["images.unsplash.com", "firebasestorage.googleapis.com", "storage.googleapis.com"].includes(
-        parsed.hostname,
-      )
+      [
+        "images.unsplash.com",
+        "firebasestorage.googleapis.com",
+        "storage.googleapis.com",
+        "lh3.googleusercontent.com",
+      ].includes(parsed.hostname)
     );
   } catch {
     return false;
@@ -112,6 +123,12 @@ function resizeImageToDataUrl(file: File): Promise<string> {
 
 function makeEditor(product?: Product, defaultCategory = "Natural Latex"): EditorState {
   if (product) {
+    const manualVariantMrps: Record<string, true> = {};
+    for (const [key, override] of Object.entries(product.variantPrices ?? {})) {
+      if (override.originalPrice !== undefined && override.originalPrice > 0) {
+        manualVariantMrps[key] = true;
+      }
+    }
     return {
       id: product.id,
       name: product.name,
@@ -121,6 +138,7 @@ function makeEditor(product?: Product, defaultCategory = "Natural Latex"): Edito
       description: product.description,
       price: product.price,
       originalPrice: product.originalPrice,
+      discountPercent: calculateDiscountFromMrp(product.price, product.originalPrice),
       stock: product.stock,
       stockCount: product.stockCount ?? 10,
       hidden: Boolean(product.hidden),
@@ -131,6 +149,7 @@ function makeEditor(product?: Product, defaultCategory = "Natural Latex"): Edito
       firmness: product.firmness,
       featuresText: product.features.join(", "),
       variantPrices: { ...(product.variantPrices ?? {}) },
+      manualVariantMrps,
     };
   }
   return {
@@ -142,6 +161,7 @@ function makeEditor(product?: Product, defaultCategory = "Natural Latex"): Edito
     description: "",
     price: 15999,
     originalPrice: 20999,
+    discountPercent: calculateDiscountFromMrp(15999, 20999),
     stock: "In stock",
     stockCount: 12,
     hidden: false,
@@ -152,6 +172,7 @@ function makeEditor(product?: Product, defaultCategory = "Natural Latex"): Edito
     firmness: ["Medium Firm 7/10"],
     featuresText: "100% organic comfort, Breathable weave, Zero motion transfer",
     variantPrices: {},
+    manualVariantMrps: {},
   };
 }
 
@@ -230,13 +251,14 @@ export function ProductManager() {
   function syncCatalogSettings(removedCatalog?: string) {
     const { customCatalogs: nextCustomCatalogs, removedDefaultCatalogs: nextRemovedCatalogs } =
       useProductStore.getState();
+    const currentSettings = useAdminStore.getState().settings;
     const nextHiddenCatalogs = removedCatalog
-      ? (settings.hiddenCatalogs ?? []).filter(
+      ? (currentSettings.hiddenCatalogs ?? []).filter(
           (c) => c.toLowerCase() !== removedCatalog.trim().toLowerCase(),
         )
-      : (settings.hiddenCatalogs ?? []);
+      : (currentSettings.hiddenCatalogs ?? []);
     saveSettings({
-      ...settings,
+      ...currentSettings,
       customCatalogs: nextCustomCatalogs,
       hiddenCatalogs: nextHiddenCatalogs,
       removedCatalogs: nextRemovedCatalogs,
@@ -293,17 +315,147 @@ export function ProductManager() {
     setEditor({ ...editor, [field]: next });
   }
 
+  function syncAutoVariantMrps(
+    variantPrices: Record<string, VariantOverride>,
+    manualVariantMrps: Record<string, true>,
+    discountPercent: number | "",
+    basePrice: number,
+    baseMrp: number,
+  ): Record<string, VariantOverride> {
+    let changed = false;
+    const nextMap: Record<string, VariantOverride> = { ...variantPrices };
+    for (const [key, override] of Object.entries(variantPrices)) {
+      if (manualVariantMrps[key] || !override.price || override.price <= 0) continue;
+      if (override.originalPrice === undefined) continue;
+      const nextMrp = resolveAutoMrp(override.price, discountPercent, basePrice, baseMrp);
+      if (nextMrp !== override.originalPrice) {
+        nextMap[key] = { ...override, originalPrice: nextMrp };
+        changed = true;
+      }
+    }
+    return changed ? nextMap : variantPrices;
+  }
+
+  function handleBasePriceChange(rawValue: string) {
+    if (!editor) return;
+    const parsed = Number(rawValue);
+    const nextPrice = Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : 0;
+    const nextOriginalPrice =
+      nextPrice > 0
+        ? editor.discountPercent === ""
+          ? editor.originalPrice
+          : calculateMrpFromDiscount(nextPrice, editor.discountPercent)
+        : 0;
+    const nextVariantPrices = syncAutoVariantMrps(
+      editor.variantPrices,
+      editor.manualVariantMrps,
+      editor.discountPercent,
+      nextPrice,
+      nextOriginalPrice,
+    );
+    setEditor({
+      ...editor,
+      price: nextPrice,
+      originalPrice: nextOriginalPrice,
+      variantPrices: nextVariantPrices,
+    });
+  }
+
+  function handleDiscountPercentChange(rawValue: string) {
+    if (!editor) return;
+    if (rawValue.trim() === "") {
+      setEditor({ ...editor, discountPercent: "" });
+      return;
+    }
+    const parsed = Number(rawValue);
+    if (!Number.isFinite(parsed)) return;
+    const nextDiscount = Math.min(MAX_DISCOUNT_PERCENT, Math.max(0, parsed));
+    const nextOriginalPrice =
+      editor.price > 0
+        ? calculateMrpFromDiscount(editor.price, nextDiscount)
+        : editor.originalPrice;
+    const nextVariantPrices = syncAutoVariantMrps(
+      editor.variantPrices,
+      editor.manualVariantMrps,
+      nextDiscount,
+      editor.price,
+      nextOriginalPrice,
+    );
+    setEditor({
+      ...editor,
+      discountPercent: nextDiscount,
+      originalPrice: nextOriginalPrice,
+      variantPrices: nextVariantPrices,
+    });
+  }
+
+  function handleBaseMrpChange(rawValue: string) {
+    if (!editor) return;
+    const parsed = Number(rawValue);
+    const nextOriginalPrice = Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : 0;
+    const nextDiscount = calculateDiscountFromMrp(editor.price, nextOriginalPrice);
+    const nextVariantPrices = syncAutoVariantMrps(
+      editor.variantPrices,
+      editor.manualVariantMrps,
+      nextDiscount,
+      editor.price,
+      nextOriginalPrice,
+    );
+    setEditor({
+      ...editor,
+      originalPrice: nextOriginalPrice,
+      discountPercent: nextDiscount,
+      variantPrices: nextVariantPrices,
+    });
+  }
+
   function updateVariantOverride(key: string, patch: Partial<VariantOverride>) {
     if (!editor) return;
     const prev = editor.variantPrices[key] ?? { price: 0, originalPrice: undefined, sku: "" };
     const nextEntry: VariantOverride = { ...prev, ...patch };
+    const nextManualMrps = { ...editor.manualVariantMrps };
+
+    if (typeof nextEntry.price === "number") {
+      nextEntry.price = Number.isFinite(nextEntry.price)
+        ? Math.max(0, Math.round(nextEntry.price))
+        : 0;
+    }
+    if ("originalPrice" in patch) {
+      if (
+        patch.originalPrice !== undefined &&
+        Number.isFinite(patch.originalPrice) &&
+        patch.originalPrice > 0
+      ) {
+        nextEntry.originalPrice = Math.round(patch.originalPrice);
+        nextManualMrps[key] = true;
+      } else {
+        nextEntry.originalPrice = undefined;
+        delete nextManualMrps[key];
+      }
+    } else if ("price" in patch && !nextManualMrps[key]) {
+      nextEntry.originalPrice =
+        nextEntry.price > 0
+          ? resolveAutoMrp(
+              nextEntry.price,
+              editor.discountPercent,
+              editor.price,
+              editor.originalPrice,
+            )
+          : undefined;
+    }
+
     const nextMap = { ...editor.variantPrices };
-    if ((!nextEntry.price || nextEntry.price <= 0) && !nextEntry.sku?.trim()) {
+    if (
+      (!nextEntry.price || nextEntry.price <= 0) &&
+      !nextEntry.sku?.trim() &&
+      !nextEntry.originalPrice
+    ) {
       delete nextMap[key];
+      delete nextManualMrps[key];
     } else {
       nextMap[key] = nextEntry;
     }
-    setEditor({ ...editor, variantPrices: nextMap });
+    setEditor({ ...editor, variantPrices: nextMap, manualVariantMrps: nextManualMrps });
   }
 
   async function handleImageUpload(event: React.ChangeEvent<HTMLInputElement>) {
@@ -324,10 +476,14 @@ export function ProductManager() {
           return resizeImageToDataUrl(file);
         }),
       );
-      setEditor({
-        ...editor,
-        images: [...uploaded, ...editor.images].slice(0, 6),
-      });
+      setEditor((prev) =>
+        prev
+          ? {
+              ...prev,
+              images: [...uploaded, ...prev.images].slice(0, 6),
+            }
+          : null,
+      );
       setToast(
         `Uploaded ${uploaded.length} image${uploaded.length > 1 ? "s" : ""}${isFirebaseConfigured ? " (Firebase Storage / fallback)" : ""}.`,
       );
@@ -375,10 +531,44 @@ export function ProductManager() {
       setError("Select at least one size, thickness, and firmness option.");
       return;
     }
+    const activeVariantKeys = new Set(
+      editor.sizes.flatMap((s) => editor.thicknesses.map((t) => variantKey(s, t))),
+    );
+    const cleanedVariantPrices: Record<string, VariantOverride> = {};
+    for (const [key, override] of Object.entries(editor.variantPrices)) {
+      if (!activeVariantKeys.has(key)) continue;
+      if (override.originalPrice !== undefined && (!override.price || override.price <= 0)) {
+        setError(
+          `Variant ${key.replace("|", " · ")}: Enter a sale price when setting a custom MRP.`,
+        );
+        return;
+      }
+      if (
+        override.price > 0 &&
+        override.originalPrice !== undefined &&
+        override.originalPrice < override.price
+      ) {
+        setError(`Variant ${key.replace("|", " · ")}: MRP must be at least its sale price.`);
+        return;
+      }
+      if ((override.price && override.price > 0) || override.sku?.trim()) {
+        cleanedVariantPrices[key] = override;
+      }
+    }
     const primaryImage = editor.images[0]?.trim() || "/images/mattress-1.jpg";
     if (!isValidImageSource(primaryImage)) {
       setError(
         "Image path must be a local /images/... path, an uploaded image, or https://images.unsplash.com.",
+      );
+      return;
+    }
+    const finalImages = [primaryImage, ...editor.images.slice(1).filter(isValidImageSource)];
+    const inlineImageBytes = finalImages
+      .filter((src) => src.startsWith("data:"))
+      .reduce((sum, src) => sum + src.length, 0);
+    if (inlineImageBytes > 750_000) {
+      setError(
+        "Inline uploaded images exceed the 750 KB cloud document limit. Remove extra images or enable Firebase Storage.",
       );
       return;
     }
@@ -426,12 +616,12 @@ export function ProductManager() {
       firmness: editor.firmness,
       thicknesses: editor.thicknesses,
       sizes: editor.sizes,
-      images: [primaryImage, ...editor.images.slice(1).filter(isValidImageSource)],
+      images: finalImages,
       features,
       stock: resolvedStock,
       stockCount,
       hidden: editor.hidden,
-      variantPrices: editor.variantPrices,
+      variantPrices: cleanedVariantPrices,
       coreMaterial: (sameCategory ? existing.coreMaterial : undefined) ?? profile.coreMaterial,
       coreDensity: (sameCategory ? existing.coreDensity : undefined) ?? profile.coreDensity,
       upholstery: (sameCategory ? existing.upholstery : undefined) ?? profile.upholstery,
@@ -1009,11 +1199,17 @@ export function ProductManager() {
                     onClick={() => {
                       if (!inlineNewCatalog) {
                         setEditor({ ...editor, category: "", architecture: "" });
-                      } else if (!editor.category.trim()) {
+                      } else if (
+                        !editor.category.trim() ||
+                        !allCatalogs.some(
+                          (cat) => cat.toLowerCase() === editor.category.trim().toLowerCase(),
+                        )
+                      ) {
+                        const fallback = allCatalogs[0] ?? "Natural Latex";
                         setEditor({
                           ...editor,
-                          category: allCatalogs[0] ?? "Natural Latex",
-                          architecture: allCatalogs[0] ?? "Natural Latex",
+                          category: fallback,
+                          architecture: fallback,
                         });
                       }
                       setInlineNewCatalog((v) => !v);
@@ -1030,26 +1226,60 @@ export function ProductManager() {
                   onChange={(event) => setEditor({ ...editor, badge: event.target.value })}
                 />
               </label>
-              <label>
-                Starting sale price (INR)
-                <input
-                  type="number"
-                  min="1"
-                  value={editor.price || ""}
-                  onChange={(event) => setEditor({ ...editor, price: Number(event.target.value) })}
-                />
-              </label>
-              <label>
-                Starting MRP (INR)
-                <input
-                  type="number"
-                  min="1"
-                  value={editor.originalPrice || ""}
-                  onChange={(event) =>
-                    setEditor({ ...editor, originalPrice: Number(event.target.value) })
-                  }
-                />
-              </label>
+              <div className="full admin-pricing-group">
+                <div className="admin-pricing-row">
+                  <label>
+                    Starting sale price (INR)
+                    <input
+                      type="number"
+                      min="1"
+                      inputMode="numeric"
+                      aria-describedby="admin-pricing-hint"
+                      value={editor.price || ""}
+                      onChange={(event) => handleBasePriceChange(event.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Discount (%)
+                    <input
+                      type="number"
+                      min="0"
+                      max={MAX_DISCOUNT_PERCENT}
+                      step="any"
+                      inputMode="decimal"
+                      placeholder="0"
+                      aria-describedby="admin-pricing-hint"
+                      value={editor.discountPercent === "" ? "" : editor.discountPercent}
+                      onChange={(event) => handleDiscountPercentChange(event.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Starting MRP (INR)
+                    <input
+                      type="number"
+                      min="1"
+                      inputMode="numeric"
+                      aria-describedby="admin-pricing-hint"
+                      value={editor.originalPrice || ""}
+                      onChange={(event) => handleBaseMrpChange(event.target.value)}
+                    />
+                  </label>
+                </div>
+                <p id="admin-pricing-hint" className="admin-pricing-hint">
+                  {editor.price > 0 && editor.originalPrice >= editor.price ? (
+                    <>
+                      Customer saves{" "}
+                      <strong>{formatPrice(editor.originalPrice - editor.price)}</strong> (
+                      {calculateDiscountFromMrp(editor.price, editor.originalPrice)}% off MRP) ·
+                      Auto-calculates MRP from Sale Price &amp; Discount %, or edit MRP to sync %.
+                    </>
+                  ) : editor.price > 0 && editor.originalPrice > 0 ? (
+                    <>MRP must be at least the sale price ({formatPrice(editor.price)}).</>
+                  ) : (
+                    <>Enter a sale price and discount % to automatically calculate the MRP.</>
+                  )}
+                </p>
+              </div>
               <label>
                 Availability
                 <select
@@ -1071,7 +1301,10 @@ export function ProductManager() {
                   value={editor.stockCount}
                   onChange={(event) => {
                     const val = Number(event.target.value);
-                    setEditor({ ...editor, stockCount: Number.isFinite(val) ? Math.max(0, val) : 0 });
+                    setEditor({
+                      ...editor,
+                      stockCount: Number.isFinite(val) ? Math.max(0, val) : 0,
+                    });
                   }}
                 />
               </label>
@@ -1147,7 +1380,10 @@ export function ProductManager() {
                       onClick={() =>
                         setEditor({
                           ...editor,
-                          images: [imgPath, ...editor.images.filter((item) => item !== imgPath)],
+                          images: [
+                            imgPath,
+                            ...editor.images.filter((item) => item !== imgPath),
+                          ].slice(0, 6),
                         })
                       }
                       title={imgPath}
@@ -1250,8 +1486,13 @@ export function ProductManager() {
                               <input
                                 type="number"
                                 min="0"
+                                inputMode="numeric"
                                 value={val?.originalPrice || ""}
-                                placeholder="Auto MRP"
+                                placeholder={
+                                  val?.price && val.price > 0
+                                    ? `Auto (${resolveAutoMrp(val.price, editor.discountPercent, editor.price, editor.originalPrice)})`
+                                    : "Auto MRP"
+                                }
                                 onChange={(e) =>
                                   updateVariantOverride(key, {
                                     originalPrice: Number(e.target.value) || undefined,

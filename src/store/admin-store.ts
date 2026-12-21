@@ -7,7 +7,6 @@ import {
   addFirestoreSubscriber,
   deleteFirestoreCoupon,
   deleteFirestoreReview,
-  persistOrderToFirestore,
   saveFirestoreStoreSettings,
   updateFirestoreEnquiryStatus,
   updateFirestoreOrderStatus,
@@ -17,6 +16,7 @@ import {
   upsertFirestoreReturn,
   upsertFirestoreReview,
 } from "@/lib/firebase/firestore";
+import { useCommerceStore } from "@/store/commerce-store";
 
 export type OrderStatus =
   "New" | "Confirmed" | "In production" | "Out for delivery" | "Delivered" | "Cancelled";
@@ -153,6 +153,8 @@ type AdminState = {
   returns: ReturnRequest[];
   subscribers: string[];
   settings: StoreSettings;
+  adminSessionActive: boolean;
+  setAdminSessionActive: (active: boolean) => void;
   setOrders: (orders: AdminOrder[]) => void;
   setCustomers: (customers: Customer[]) => void;
   setCoupons: (coupons: Coupon[]) => void;
@@ -165,15 +167,17 @@ type AdminState = {
   recordConfirmedOrder: (order: AdminOrder) => void;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
   cancelOrder: (orderId: string) => Promise<boolean>;
-  requestReturn: (payload: Omit<ReturnRequest, "id" | "status" | "createdAt">) => ReturnRequest;
+  requestReturn: (
+    payload: Omit<ReturnRequest, "id" | "status" | "createdAt">,
+  ) => Promise<ReturnRequest | null>;
   updateReturnStatus: (returnId: string, status: ReturnStatus) => void;
   toggleCoupon: (couponId: string) => void;
   addCoupon: (coupon: Omit<Coupon, "id" | "uses">) => void;
   deleteCoupon: (couponId: string) => void;
-  addReview: (review: Omit<Review, "id" | "approved" | "createdAt">) => void;
+  addReview: (review: Omit<Review, "id" | "approved" | "createdAt">) => Promise<boolean>;
   toggleReview: (reviewId: string) => void;
   deleteReview: (reviewId: string) => void;
-  addEnquiry: (enquiry: Omit<Enquiry, "id" | "status" | "createdAt">) => void;
+  addEnquiry: (enquiry: Omit<Enquiry, "id" | "status" | "createdAt">) => Promise<boolean>;
   updateEnquiryStatus: (enquiryId: string, status: EnquiryStatus) => void;
   addSubscriber: (email: string) => boolean;
   saveSettings: (settings: StoreSettings) => void;
@@ -283,7 +287,27 @@ const initialOrders: AdminOrder[] = [
   },
 ];
 
-const initialReviews: Review[] = [
+export const initialCoupons: Coupon[] = [
+  {
+    id: "coupon-royalrest",
+    code: "ROYALREST",
+    discount: 5,
+    active: true,
+    uses: 18,
+    limit: 100,
+  },
+  {
+    id: "coupon-firstsleep",
+    code: "FIRSTSLEEP",
+    discount: 10,
+    active: true,
+    uses: 9,
+    limit: 50,
+  },
+  { id: "coupon-suite", code: "SUITE15", discount: 15, active: false, uses: 50, limit: 50 },
+];
+
+export const initialReviews: Review[] = [
   {
     id: "review-1",
     productId: "natural-latex",
@@ -345,6 +369,24 @@ const initialReviews: Review[] = [
   },
 ];
 
+function formatCreatedAtIst(): string {
+  return new Date().toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function generateRecordToken(): string {
+  if (typeof globalThis.crypto?.randomUUID === "function") {
+    return globalThis.crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase();
+  }
+  return `${Date.now().toString(36).toUpperCase()}${Math.floor(1000 + Math.random() * 9000)}`;
+}
+
 const initialEnquiries: Enquiry[] = [
   {
     id: "ENQ-2026-101",
@@ -399,25 +441,7 @@ export const useAdminStore = create<AdminState>()(
               segment: "Royal",
             },
           ],
-      coupons: [
-        {
-          id: "coupon-royalrest",
-          code: "ROYALREST",
-          discount: 5,
-          active: true,
-          uses: 18,
-          limit: 100,
-        },
-        {
-          id: "coupon-firstsleep",
-          code: "FIRSTSLEEP",
-          discount: 10,
-          active: true,
-          uses: 9,
-          limit: 50,
-        },
-        { id: "coupon-suite", code: "SUITE15", discount: 15, active: false, uses: 50, limit: 50 },
-      ],
+      coupons: initialCoupons,
       reviews: initialReviews,
       enquiries: isFirebaseConfigured ? [] : initialEnquiries,
       returns: isFirebaseConfigured
@@ -449,6 +473,8 @@ export const useAdminStore = create<AdminState>()(
         customCatalogs: [],
         removedCatalogs: [],
       },
+      adminSessionActive: false,
+      setAdminSessionActive: (active) => set({ adminSessionActive: active }),
       setOrders: (orders) => set({ orders }),
       setCustomers: (customers) => set({ customers }),
       setCoupons: (coupons) => set({ coupons }),
@@ -463,14 +489,17 @@ export const useAdminStore = create<AdminState>()(
             deliverySetupEnabled: settings.deliverySetupEnabled !== false,
             hiddenCatalogs: Array.isArray(settings.hiddenCatalogs) ? settings.hiddenCatalogs : [],
             customCatalogs: Array.isArray(settings.customCatalogs) ? settings.customCatalogs : [],
-            removedCatalogs: Array.isArray(settings.removedCatalogs) ? settings.removedCatalogs : [],
+            removedCatalogs: Array.isArray(settings.removedCatalogs)
+              ? settings.removedCatalogs
+              : [],
           },
         }),
       placeOrder: (payload) => {
         const stateBefore = get();
-        let orderId = `SVT-2026-${Math.floor(100000 + Math.random() * 900000)}`;
+        const year = new Date().getFullYear();
+        let orderId = `SVT-${year}-${Math.floor(100000 + Math.random() * 900000)}`;
         while (stateBefore.orders.some((o) => o.id === orderId)) {
-          orderId = `SVT-2026-${Math.floor(100000 + Math.random() * 900000)}`;
+          orderId = `SVT-${year}-${Math.floor(100000 + Math.random() * 900000)}`;
         }
         const itemCount = payload.lineItems
           .filter((item) => item.unitPrice > 0)
@@ -494,7 +523,7 @@ export const useAdminStore = create<AdminState>()(
           items: itemCount,
           total: payload.total,
           status: "Confirmed",
-          createdAt: "Just now",
+          createdAt: formatCreatedAtIst(),
           lineItems: payload.lineItems,
         };
 
@@ -546,12 +575,6 @@ export const useAdminStore = create<AdminState>()(
             : state.coupons,
         }));
 
-        if (isFirebaseConfigured) {
-          void persistOrderToFirestore(newOrder, customerRecord, updatedCoupon).catch(
-            console.error,
-          );
-        }
-
         return newOrder;
       },
       recordConfirmedOrder: (order) => {
@@ -571,40 +594,57 @@ export const useAdminStore = create<AdminState>()(
           ),
         }));
         if (isFirebaseConfigured) {
-          void updateFirestoreOrderStatus(orderId, status).catch(console.error);
+          void updateFirestoreOrderStatus(orderId, status).catch((err) => {
+            console.error(err);
+            useCommerceStore
+              .getState()
+              .setToast("Order status updated locally, but cloud sync failed.");
+          });
         }
       },
       cancelOrder: async (orderId) => {
         const prevOrder = get().orders.find((o) => o.id === orderId);
         const prevStatus = prevOrder?.status;
-        if (isFirebaseConfigured) {
-          try {
-            await updateFirestoreOrderStatus(orderId, "Cancelled");
-          } catch (error) {
-            console.error(error);
+        if (!isFirebaseConfigured) {
+          if (!prevOrder || (prevStatus !== "New" && prevStatus !== "Confirmed")) {
             return false;
           }
+          set((state) => ({
+            orders: state.orders.map((order) =>
+              order.id === orderId ? { ...order, status: "Cancelled" } : order,
+            ),
+          }));
+          return true;
+        }
+        try {
+          await updateFirestoreOrderStatus(orderId, "Cancelled");
+        } catch (error) {
+          console.error(error);
+          return false;
         }
         set((state) => ({
           orders: state.orders.map((order) =>
-            order.id === orderId && (order.status === "New" || order.status === "Confirmed")
-              ? { ...order, status: "Cancelled" }
-              : order,
+            order.id === orderId ? { ...order, status: "Cancelled" } : order,
           ),
         }));
-        return prevStatus === undefined || prevStatus === "New" || prevStatus === "Confirmed";
+        return true;
       },
-      requestReturn: (payload) => {
+      requestReturn: async (payload) => {
         const created: ReturnRequest = {
           ...payload,
-          id: `RET-2026-${Math.floor(100 + Math.random() * 900)}`,
+          id: `RET-${new Date().getFullYear()}-${generateRecordToken()}`,
           status: "Requested",
-          createdAt: "Just now",
+          createdAt: formatCreatedAtIst(),
         };
-        set((state) => ({ returns: [created, ...state.returns] }));
         if (isFirebaseConfigured) {
-          void upsertFirestoreReturn(created).catch(console.error);
+          try {
+            await upsertFirestoreReturn(created);
+          } catch (error) {
+            console.error(error);
+            return null;
+          }
         }
+        set((state) => ({ returns: [created, ...state.returns] }));
         return created;
       },
       updateReturnStatus: (returnId, status) => {
@@ -612,7 +652,12 @@ export const useAdminStore = create<AdminState>()(
           returns: state.returns.map((item) => (item.id === returnId ? { ...item, status } : item)),
         }));
         if (isFirebaseConfigured) {
-          void updateFirestoreReturnStatus(returnId, status).catch(console.error);
+          void updateFirestoreReturnStatus(returnId, status).catch((err) => {
+            console.error(err);
+            useCommerceStore
+              .getState()
+              .setToast("Return status updated locally, but cloud sync failed.");
+          });
         }
       },
       toggleCoupon: (couponId) => {
@@ -623,7 +668,10 @@ export const useAdminStore = create<AdminState>()(
         }));
         const updated = get().coupons.find((c) => c.id === couponId);
         if (isFirebaseConfigured && updated) {
-          void upsertFirestoreCoupon(updated).catch(console.error);
+          void upsertFirestoreCoupon(updated).catch((err) => {
+            console.error(err);
+            useCommerceStore.getState().setToast("Coupon updated locally, but cloud sync failed.");
+          });
         }
       },
       addCoupon: (coupon) => {
@@ -632,7 +680,10 @@ export const useAdminStore = create<AdminState>()(
           coupons: [created, ...state.coupons],
         }));
         if (isFirebaseConfigured) {
-          void upsertFirestoreCoupon(created).catch(console.error);
+          void upsertFirestoreCoupon(created).catch((err) => {
+            console.error(err);
+            useCommerceStore.getState().setToast("Coupon added locally, but cloud sync failed.");
+          });
         }
       },
       deleteCoupon: (couponId) => {
@@ -640,20 +691,32 @@ export const useAdminStore = create<AdminState>()(
           coupons: state.coupons.filter((coupon) => coupon.id !== couponId),
         }));
         if (isFirebaseConfigured) {
-          void deleteFirestoreCoupon(couponId).catch(console.error);
+          void deleteFirestoreCoupon(couponId).catch((err) => {
+            console.error(err);
+            useCommerceStore.getState().setToast("Coupon deleted locally, but cloud sync failed.");
+          });
         }
       },
-      addReview: (review) => {
+      addReview: async (review) => {
         const created: Review = {
           ...review,
-          id: `review-${Date.now()}`,
+          id: `review-${Date.now()}-${generateRecordToken()}`,
           approved: false,
-          createdAt: "Just now",
+          createdAt: formatCreatedAtIst(),
         };
-        set((state) => ({ reviews: [created, ...state.reviews] }));
         if (isFirebaseConfigured) {
-          void upsertFirestoreReview(created).catch(console.error);
+          try {
+            await upsertFirestoreReview(created);
+          } catch (error) {
+            console.error(error);
+            useCommerceStore
+              .getState()
+              .setToast("Could not submit review right now. Please try again.");
+            return false;
+          }
         }
+        set((state) => ({ reviews: [created, ...state.reviews] }));
+        return true;
       },
       toggleReview: (reviewId) => {
         set((state) => ({
@@ -663,7 +726,10 @@ export const useAdminStore = create<AdminState>()(
         }));
         const updated = get().reviews.find((r) => r.id === reviewId);
         if (isFirebaseConfigured && updated) {
-          void upsertFirestoreReview(updated).catch(console.error);
+          void upsertFirestoreReview(updated).catch((err) => {
+            console.error(err);
+            useCommerceStore.getState().setToast("Review updated locally, but cloud sync failed.");
+          });
         }
       },
       deleteReview: (reviewId) => {
@@ -671,20 +737,32 @@ export const useAdminStore = create<AdminState>()(
           reviews: state.reviews.filter((review) => review.id !== reviewId),
         }));
         if (isFirebaseConfigured) {
-          void deleteFirestoreReview(reviewId).catch(console.error);
+          void deleteFirestoreReview(reviewId).catch((err) => {
+            console.error(err);
+            useCommerceStore.getState().setToast("Review deleted locally, but cloud sync failed.");
+          });
         }
       },
-      addEnquiry: (enquiry) => {
+      addEnquiry: async (enquiry) => {
         const created: Enquiry = {
           ...enquiry,
-          id: `ENQ-2026-${Math.floor(100 + Math.random() * 900)}`,
+          id: `ENQ-${new Date().getFullYear()}-${generateRecordToken()}`,
           status: "Pending",
-          createdAt: "Just now",
+          createdAt: formatCreatedAtIst(),
         };
-        set((state) => ({ enquiries: [created, ...state.enquiries] }));
         if (isFirebaseConfigured) {
-          void upsertFirestoreEnquiry(created).catch(console.error);
+          try {
+            await upsertFirestoreEnquiry(created);
+          } catch (error) {
+            console.error(error);
+            useCommerceStore
+              .getState()
+              .setToast("Could not submit enquiry right now. Please try again.");
+            return false;
+          }
         }
+        set((state) => ({ enquiries: [created, ...state.enquiries] }));
+        return true;
       },
       updateEnquiryStatus: (enquiryId, status) => {
         set((state) => ({
@@ -693,7 +771,12 @@ export const useAdminStore = create<AdminState>()(
           ),
         }));
         if (isFirebaseConfigured) {
-          void updateFirestoreEnquiryStatus(enquiryId, status).catch(console.error);
+          void updateFirestoreEnquiryStatus(enquiryId, status).catch((err) => {
+            console.error(err);
+            useCommerceStore
+              .getState()
+              .setToast("Enquiry status updated locally, but cloud sync failed.");
+          });
         }
       },
       addSubscriber: (email) => {
@@ -709,7 +792,10 @@ export const useAdminStore = create<AdminState>()(
       saveSettings: (settings) => {
         set({ settings });
         if (isFirebaseConfigured) {
-          void saveFirestoreStoreSettings(settings).catch(console.error);
+          void saveFirestoreStoreSettings(settings).catch((err) => {
+            console.error(err);
+            useCommerceStore.getState().setToast("Settings saved locally, but cloud sync failed.");
+          });
         }
       },
       toggleCatalogVisibility: (catalogName) => {
@@ -726,13 +812,40 @@ export const useAdminStore = create<AdminState>()(
         };
         set({ settings: nextSettings });
         if (isFirebaseConfigured) {
-          void saveFirestoreStoreSettings(nextSettings).catch(console.error);
+          void saveFirestoreStoreSettings(nextSettings).catch((err) => {
+            console.error(err);
+            useCommerceStore
+              .getState()
+              .setToast("Catalog visibility updated locally, but cloud sync failed.");
+          });
         }
         return !currentlyHidden;
       },
     }),
     {
       name: "svt-admin",
+      partialize: (state) => {
+        if (!isFirebaseConfigured) {
+          return {
+            orders: state.orders,
+            customers: state.customers,
+            coupons: state.coupons,
+            reviews: state.reviews,
+            enquiries: state.enquiries,
+            returns: state.returns,
+            subscribers: state.subscribers,
+            settings: state.settings,
+          };
+        }
+        // In Firebase mode, avoid persisting admin PII or cross-user records to localStorage.
+        return state.adminSessionActive
+          ? { settings: state.settings }
+          : {
+              orders: state.orders,
+              returns: state.returns,
+              settings: state.settings,
+            };
+      },
       merge: (persistedState, currentState) => {
         const persisted = (persistedState as Partial<AdminState> | undefined) ?? {};
         return {

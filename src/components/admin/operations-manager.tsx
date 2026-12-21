@@ -18,6 +18,7 @@ import { Button } from "@/components/ui";
 import { formatPrice } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { downloadCsv, exportOrdersCsv } from "@/lib/csv";
+import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { downloadOrderInvoice } from "@/lib/invoice";
 import {
   buildCustomersSection,
@@ -85,13 +86,24 @@ export function OrderManager() {
   const matching = useMemo(
     () =>
       orders.filter((order) => {
-        const matchesQuery = `${order.id} ${order.customer} ${order.location}`
-          .toLowerCase()
-          .includes(query.toLowerCase());
+        const matchesQuery =
+          `${order.id} ${order.customer} ${order.location} ${order.email ?? ""} ${order.mobile ?? ""}`
+            .toLowerCase()
+            .includes(query.toLowerCase());
         const matchesStatus = statusFilter === "All" || order.status === statusFilter;
         return matchesQuery && matchesStatus;
       }),
     [orders, query, statusFilter],
+  );
+
+  const matchingReturns = useMemo(
+    () =>
+      returns.filter((ret) =>
+        `${ret.id} ${ret.orderId} ${ret.customer} ${ret.email} ${ret.type} ${ret.reason}`
+          .toLowerCase()
+          .includes(query.toLowerCase()),
+      ),
+    [returns, query],
   );
 
   const inspectedOrder: AdminOrder | null = useMemo(
@@ -99,8 +111,17 @@ export function OrderManager() {
     [orders, inspectOrderId],
   );
 
+  async function handleDownloadInvoice(order: AdminOrder) {
+    try {
+      await downloadOrderInvoice(order, settings.storeName, settings.supportEmail);
+    } catch (error) {
+      console.error(error);
+      setToast("Unable to generate invoice PDF. Please try again.");
+    }
+  }
+
   function handleStatusChange(order: AdminOrder, nextStatus: OrderStatus) {
-    if (order.lineItems?.length) {
+    if (!isFirebaseConfigured && order.lineItems?.length) {
       const items = order.lineItems
         .filter((l) => l.unitPrice > 0)
         .map((l) => ({ productId: l.productId, quantity: l.quantity }));
@@ -150,7 +171,7 @@ export function OrderManager() {
               filenameBase: "svt-orders-returns-report",
               sections: [
                 buildOrdersSection(matching, "Filtered Orders"),
-                buildReturnsSection(returns),
+                buildReturnsSection(matchingReturns),
               ],
             })}
           />
@@ -215,7 +236,7 @@ export function OrderManager() {
                         <td>
                           <b>{order.id}</b>
                           <small>
-                            {order.createdAt} · {order.items} item{order.items > 1 ? "s" : ""}
+                            {order.createdAt} · {order.items} item{order.items !== 1 ? "s" : ""}
                           </small>
                         </td>
                         <td>
@@ -267,12 +288,12 @@ export function OrderManager() {
             />
           )}
         </>
-      ) : returns.length ? (
+      ) : matchingReturns.length ? (
         <section className="admin-panel">
           <div className="admin-panel-title">
             <div>
               <span>Returns &amp; Exchanges</span>
-              <h2>{returns.length} return &amp; exchange requests</h2>
+              <h2>{matchingReturns.length} return &amp; exchange requests</h2>
             </div>
             <RotateCcw size={20} />
           </div>
@@ -287,7 +308,7 @@ export function OrderManager() {
                 </tr>
               </thead>
               <tbody>
-                {returns.map((ret) => (
+                {matchingReturns.map((ret) => (
                   <tr key={ret.id}>
                     <td>
                       <b>{ret.id}</b>
@@ -441,9 +462,7 @@ export function OrderManager() {
               <Button
                 type="button"
                 variant="ghost"
-                onClick={() =>
-                  downloadOrderInvoice(inspectedOrder, settings.storeName, settings.supportEmail)
-                }
+                onClick={() => void handleDownloadInvoice(inspectedOrder)}
               >
                 <Download size={15} /> Download Invoice
               </Button>
@@ -603,10 +622,11 @@ export function CustomerManager() {
                 <div>
                   <span>
                     {customer.name
-                      .split(" ")
+                      .split(/\s+/)
+                      .filter(Boolean)
                       .map((word) => word[0])
                       .join("")
-                      .slice(0, 2)}
+                      .slice(0, 2) || "U"}
                   </span>
                   <section>
                     <h2>{customer.name}</h2>
@@ -731,7 +751,9 @@ export function CustomerManager() {
             </ul>
           ) : (
             <p className="admin-note">
-              {subscribers.length ? "No subscribers match your search." : "No newsletter subscribers yet."}
+              {subscribers.length
+                ? "No subscribers match your search."
+                : "No newsletter subscribers yet."}
             </p>
           )}
         </section>

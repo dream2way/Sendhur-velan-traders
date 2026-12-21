@@ -43,7 +43,7 @@ export function AdminDashboard() {
   const lowStockCount = products.filter(
     (p) => p.stock === "Out of stock" || (p.stock === "In stock" && (p.stockCount ?? 10) <= 5),
   ).length;
-  const orderedStatuses = ["Confirmed", "In production", "Out for delivery", "Delivered"];
+  const orderedStatuses = ["New", "Confirmed", "In production", "Out for delivery", "Delivered"];
 
   return (
     <div className="admin-content">

@@ -9,6 +9,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { SiteChrome } from "@/components/site-chrome";
 import { Button } from "@/components/ui";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { useAuthStore } from "@/store/auth-store";
 import { useCommerceStore } from "@/store/commerce-store";
@@ -30,11 +31,15 @@ type RegisterForm = z.infer<typeof registerSchema>;
 
 export default function RegisterPage() {
   const router = useRouter();
+  const hydrated = useHydrated();
+  const user = useAuthStore((state) => state.user);
   const registerAccount = useAuthStore((state) => state.register);
   const loginWithGoogle = useAuthStore((state) => state.loginWithGoogle);
+  const logout = useAuthStore((state) => state.logout);
   const setToast = useCommerceStore((state) => state.setToast);
   const [authError, setAuthError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
 
   const {
     register,
@@ -60,6 +65,7 @@ export default function RegisterPage() {
       setAuthError(result.error || "Unable to create account.");
       return;
     }
+    setRedirecting(true);
     setToast("Account created! Welcome to Sendhur Velan Traders.");
     router.push("/account");
   }
@@ -73,8 +79,38 @@ export default function RegisterPage() {
       setAuthError(result.error || "Google sign-in failed.");
       return;
     }
+    setRedirecting(true);
     setToast(`Welcome, ${result.user.name}.`);
     router.push(result.user.role === "admin" ? "/admin" : "/account");
+  }
+
+  if (hydrated && user && !redirecting) {
+    return (
+      <SiteChrome>
+        <main className="auth-page shell">
+          <section className="auth-card">
+            <span className="eyebrow">Private Client Portal</span>
+            <h1>Signed in as {user.name}</h1>
+            <p>You already have an active session for {user.email}.</p>
+            <div className="empty-cart-actions" style={{ marginTop: 16 }}>
+              <Link href={user.role === "admin" ? "/admin" : "/account"}>
+                <Button>{user.role === "admin" ? "Open Admin Console" : "Go to My Account"}</Button>
+              </Link>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={async () => {
+                  await logout();
+                  setToast("Signed out. You can register a new account.");
+                }}
+              >
+                Sign out
+              </Button>
+            </div>
+          </section>
+        </main>
+      </SiteChrome>
+    );
   }
 
   return (

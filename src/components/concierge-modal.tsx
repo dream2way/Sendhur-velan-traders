@@ -74,8 +74,8 @@ function ConciergeModalContent({ topic, onClose }: { topic: string; onClose: () 
     window.open(`https://wa.me/919884047459?text=${message}`, "_blank", "noopener,noreferrer");
   }
 
-  function onSubmit(values: EnquiryForm) {
-    addEnquiry({
+  async function onSubmit(values: EnquiryForm) {
+    const ok = await addEnquiry({
       name: values.name.trim(),
       phone: values.phone.trim(),
       email: values.email.trim(),
@@ -83,6 +83,7 @@ function ConciergeModalContent({ topic, onClose }: { topic: string; onClose: () 
       dimensions: values.dimensions?.trim() || "Standard / Not specified",
       notes: values.notes.trim(),
     });
+    if (!ok) return;
     setSubmittedNote(
       `Hello Sendhur Velan Traders, I just submitted an enquiry (${values.topic}): ${values.notes}`,
     );

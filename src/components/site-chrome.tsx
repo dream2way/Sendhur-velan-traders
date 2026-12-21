@@ -11,11 +11,13 @@ import { z } from "zod";
 import { ConciergeModal } from "@/components/concierge-modal";
 import { WhatsAppBot } from "@/components/whatsapp-bot";
 import { Button } from "@/components/ui";
+import { isProductVisible, products as seedProducts } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { SITE_EMAIL, SITE_PHONE_PRIMARY, SITE_PHONE_SECONDARY } from "@/lib/site";
 import { useAdminStore } from "@/store/admin-store";
 import { useAuthStore } from "@/store/auth-store";
 import { useCommerceStore } from "@/store/commerce-store";
+import { useProductStore } from "@/store/product-store";
 
 const navItems = [
   { label: "Home", href: "/", categoryMatch: null },
@@ -152,10 +154,11 @@ export function Navbar() {
             {activeUser ? (
               <span className="nav-user-pill">
                 {activeUser.name
-                  .split(" ")
+                  .split(/\s+/)
+                  .filter(Boolean)
                   .map((w) => w[0])
                   .join("")
-                  .slice(0, 2)}
+                  .slice(0, 2) || "U"}
               </span>
             ) : (
               <UserRound size={19} />
@@ -288,7 +291,11 @@ export function Newsletter() {
       </p>
       <form onSubmit={handleSubmit(onSubmit)}>
         <input
-          {...register("email")}
+          {...register("email", {
+            onChange: () => {
+              if (statusMessage) setStatusMessage("");
+            },
+          })}
           type="email"
           placeholder="Enter your private email address"
           aria-label="Email address"
@@ -386,7 +393,11 @@ export function Footer() {
           </p>
           <form onSubmit={footerForm.handleSubmit(onFooterSubscribe)}>
             <input
-              {...footerForm.register("email")}
+              {...footerForm.register("email", {
+                onChange: () => {
+                  if (statusMessage) setStatusMessage("");
+                },
+              })}
               type="email"
               placeholder="Your royal email address"
               aria-label="Footer email address"
@@ -430,14 +441,23 @@ function CompareBar() {
   const hydrated = useHydrated();
   const compareIds = useCommerceStore((state) => state.compareIds);
   const clearCompare = useCommerceStore((state) => state.clearCompare);
+  const storeProducts = useProductStore((state) => state.products);
+  const hiddenCatalogs = useAdminStore((state) => state.settings.hiddenCatalogs ?? []);
 
-  if (!hydrated || compareIds.length === 0 || pathname === "/compare") return null;
+  const visibleProducts = (hydrated ? storeProducts : seedProducts).filter((p) =>
+    isProductVisible(p, hydrated ? hiddenCatalogs : []),
+  );
+  const visibleCompareIds = hydrated
+    ? compareIds.filter((id) => visibleProducts.some((p) => p.id === id))
+    : [];
+
+  if (!hydrated || visibleCompareIds.length === 0 || pathname === "/compare") return null;
 
   return (
     <div className="compare-bar" role="region" aria-label="Mattress comparison tray">
       <span>
-        <Scale size={16} /> <b>{compareIds.length}</b> sleep system
-        {compareIds.length > 1 ? "s" : ""} selected to compare
+        <Scale size={16} /> <b>{visibleCompareIds.length}</b> sleep system
+        {visibleCompareIds.length > 1 ? "s" : ""} selected to compare
       </span>
       <div>
         <button type="button" onClick={clearCompare}>

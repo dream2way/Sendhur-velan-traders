@@ -36,6 +36,7 @@ export default function ComparePage() {
   );
   const activeCompareIds = hydrated ? compareIds : [];
 
+  const visibleProductIds = products.map((p) => p.id);
   const compared = activeCompareIds
     .map((id) => products.find((p) => p.id === id))
     .filter((p): p is NonNullable<typeof p> => Boolean(p));
@@ -75,7 +76,7 @@ export default function ComparePage() {
                   key={item.id}
                   variant="gold"
                   className="button-small"
-                  onClick={() => toggleCompare(item.id)}
+                  onClick={() => toggleCompare(item.id, visibleProductIds)}
                 >
                   + {item.name}
                 </Button>
@@ -96,7 +97,7 @@ export default function ComparePage() {
                   <select
                     value=""
                     onChange={(event) => {
-                      if (event.target.value) toggleCompare(event.target.value);
+                      if (event.target.value) toggleCompare(event.target.value, visibleProductIds);
                     }}
                   >
                     <option value="">Select a mattress to compare...</option>
@@ -122,7 +123,7 @@ export default function ComparePage() {
                             type="button"
                             className="compare-remove"
                             aria-label={`Remove ${item.name}`}
-                            onClick={() => toggleCompare(item.id)}
+                            onClick={() => toggleCompare(item.id, visibleProductIds)}
                           >
                             <X size={14} />
                           </button>
@@ -131,6 +132,7 @@ export default function ComparePage() {
                               src={item.images[0] || "/images/mattress-1.jpg"}
                               alt={item.name}
                               fill
+                              unoptimized={Boolean(item.images[0]?.startsWith("data:image/"))}
                               sizes="200px"
                             />
                           </div>
@@ -224,62 +226,80 @@ export default function ComparePage() {
                   </tr>
                   <tr>
                     <td>Actions</td>
-                    {compared.map((item) => (
-                      <td key={item.id}>
-                        <div className="compare-actions">
-                          <Button
-                            type="button"
-                            className="button-small"
-                            disabled={item.stock === "Out of stock"}
-                            onClick={() => {
-                              if (item.stock === "In stock" && item.stockCount !== undefined) {
-                                const inBagQty = cart
-                                  .filter((l) => l.productId === item.id)
-                                  .reduce((sum, l) => sum + l.quantity, 0);
-                                if (inBagQty + 1 > item.stockCount) {
-                                  setToast(
-                                    `Only ${item.stockCount} unit${item.stockCount === 1 ? "" : "s"} in stock.`,
-                                  );
+                    {compared.map((item) => {
+                      const outOfStock =
+                        item.stock === "Out of stock" ||
+                        (item.stock === "In stock" &&
+                          item.stockCount !== undefined &&
+                          item.stockCount <= 0);
+                      const defaultSize = item.sizes[0] ?? "Standard";
+                      return (
+                        <td key={item.id}>
+                          <div className="compare-actions">
+                            <Button
+                              type="button"
+                              className="button-small"
+                              disabled={outOfStock}
+                              onClick={() => {
+                                if (defaultSize.startsWith("Custom")) {
+                                  setToast("Select custom dimensions on the product page.");
+                                  router.push(`/products/${item.slug}`);
                                   return;
                                 }
-                              }
-                              addToCart({
-                                productId: item.id,
-                                size: item.sizes[0] ?? "Standard",
-                                thickness: item.thicknesses[0] ?? "Standard",
-                                firmness: item.firmness[0] ?? "Medium Firm 7/10",
-                                quantity: 1,
-                              });
-                            }}
-                          >
-                            <ShoppingBag size={13} /> Add to cart
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="gold"
-                            className="button-small"
-                            disabled={item.stock === "Out of stock"}
-                            onClick={() => {
-                              startBuyNow({
-                                productId: item.id,
-                                size: item.sizes[0] ?? "Standard",
-                                thickness: item.thicknesses[0] ?? "Standard",
-                                firmness: item.firmness[0] ?? "Medium Firm 7/10",
-                                quantity: 1,
-                              });
-                              router.push("/cart?mode=buy-now");
-                            }}
-                          >
-                            <Zap size={13} fill="currentColor" /> Buy now
-                          </Button>
-                          <Link href={`/products/${item.slug}`}>
-                            <Button type="button" variant="ghost" className="button-small">
-                              Configure
+                                if (item.stock === "In stock" && item.stockCount !== undefined) {
+                                  const inBagQty = cart
+                                    .filter((l) => l.productId === item.id)
+                                    .reduce((sum, l) => sum + l.quantity, 0);
+                                  if (inBagQty + 1 > item.stockCount) {
+                                    setToast(
+                                      `Only ${item.stockCount} unit${item.stockCount === 1 ? "" : "s"} in stock.`,
+                                    );
+                                    return;
+                                  }
+                                }
+                                addToCart({
+                                  productId: item.id,
+                                  size: defaultSize,
+                                  thickness: item.thicknesses[0] ?? "Standard",
+                                  firmness: item.firmness[0] ?? "Medium Firm 7/10",
+                                  quantity: 1,
+                                });
+                              }}
+                            >
+                              <ShoppingBag size={13} /> Add to cart
                             </Button>
-                          </Link>
-                        </div>
-                      </td>
-                    ))}
+                            <Button
+                              type="button"
+                              variant="gold"
+                              className="button-small"
+                              disabled={outOfStock}
+                              onClick={() => {
+                                if (defaultSize.startsWith("Custom")) {
+                                  setToast("Select custom dimensions on the product page.");
+                                  router.push(`/products/${item.slug}`);
+                                  return;
+                                }
+                                startBuyNow({
+                                  productId: item.id,
+                                  size: defaultSize,
+                                  thickness: item.thicknesses[0] ?? "Standard",
+                                  firmness: item.firmness[0] ?? "Medium Firm 7/10",
+                                  quantity: 1,
+                                });
+                                router.push("/cart?mode=buy-now");
+                              }}
+                            >
+                              <Zap size={13} fill="currentColor" /> Buy now
+                            </Button>
+                            <Link href={`/products/${item.slug}`}>
+                              <Button type="button" variant="ghost" className="button-small">
+                                Configure
+                              </Button>
+                            </Link>
+                          </div>
+                        </td>
+                      );
+                    })}
                   </tr>
                 </tbody>
               </table>

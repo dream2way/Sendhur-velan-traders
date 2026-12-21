@@ -144,9 +144,7 @@ export const useProductStore = create<ProductStore>()(
       },
       saveProduct: (product) => {
         const cleanCat = product.category.trim();
-        const isDefault = DEFAULT_CATALOGS.some(
-          (d) => d.toLowerCase() === cleanCat.toLowerCase(),
-        );
+        const isDefault = DEFAULT_CATALOGS.some((d) => d.toLowerCase() === cleanCat.toLowerCase());
         set((state) => ({
           products: state.products.some((item) => item.id === product.id)
             ? state.products.map((item) => (item.id === product.id ? product : item))
@@ -222,7 +220,10 @@ export const useProductStore = create<ProductStore>()(
           }),
         }));
         if (isFirebaseConfigured && options?.syncRemote !== false) {
-          void adjustFirestoreStock(snapshot, items, direction).catch(console.error);
+          void adjustFirestoreStock(snapshot, items, direction).catch((err) => {
+            console.error(err);
+            useCommerceStore.getState().setToast("Stock updated locally, but cloud sync failed.");
+          });
         }
       },
       resetProducts: () => {
@@ -233,7 +234,12 @@ export const useProductStore = create<ProductStore>()(
           removedDefaultCatalogs: [],
         });
         if (isFirebaseConfigured) {
-          void resetFirestoreProducts(seedProducts).catch(console.error);
+          void resetFirestoreProducts(seedProducts).catch((err) => {
+            console.error(err);
+            useCommerceStore
+              .getState()
+              .setToast("Catalog reset locally, but cloud sync failed. Check admin permissions.");
+          });
         }
       },
     }),
@@ -258,10 +264,7 @@ export const useProductStore = create<ProductStore>()(
         const activeDefaults = DEFAULT_CATALOGS.filter((c) => !removedSet.has(c.toLowerCase()));
         const catalogs = Array.isArray(persisted.catalogs)
           ? persisted.catalogs
-          : mergeCatalogNames(activeDefaults, [
-              ...customCatalogs,
-              ...list.map((p) => p.category),
-            ]);
+          : mergeCatalogNames(activeDefaults, [...customCatalogs, ...list.map((p) => p.category)]);
         return {
           ...currentState,
           ...persisted,

@@ -9,6 +9,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { SiteChrome } from "@/components/site-chrome";
 import { Button } from "@/components/ui";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { useAuthStore } from "@/store/auth-store";
 import { useCommerceStore } from "@/store/commerce-store";
@@ -30,19 +31,23 @@ export default function LoginPage() {
 
 function LoginContent() {
   const router = useRouter();
+  const hydrated = useHydrated();
   const searchParams = useSearchParams();
   const rawNext = searchParams.get("next");
   const nextPath =
     rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.startsWith("/\\")
       ? rawNext
       : null;
+  const user = useAuthStore((state) => state.user);
   const login = useAuthStore((state) => state.login);
   const loginWithGoogle = useAuthStore((state) => state.loginWithGoogle);
   const sendPasswordReset = useAuthStore((state) => state.sendPasswordReset);
+  const logout = useAuthStore((state) => state.logout);
   const setToast = useCommerceStore((state) => state.setToast);
   const [authError, setAuthError] = useState("");
   const [authInfo, setAuthInfo] = useState("");
   const [busy, setBusy] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
 
   const {
     register,
@@ -76,6 +81,7 @@ function LoginContent() {
       setAuthError(result.error || "Sign in failed.");
       return;
     }
+    setRedirecting(true);
     setToast(`Welcome back, ${result.user.name}.`);
     navigateAfterLogin(result.user.role);
   }
@@ -89,6 +95,7 @@ function LoginContent() {
       setAuthError(result.error || "Google sign-in failed.");
       return;
     }
+    setRedirecting(true);
     setToast(`Welcome back, ${result.user.name}.`);
     navigateAfterLogin(result.user.role);
   }
@@ -114,6 +121,35 @@ function LoginContent() {
     setValue("email", "arvind.narayanan@example.com");
     setValue("password", "Welcome@123");
     setAuthError("");
+  }
+
+  if (hydrated && user && !redirecting) {
+    return (
+      <SiteChrome>
+        <main className="auth-page shell">
+          <section className="auth-card">
+            <span className="eyebrow">Private Client Portal</span>
+            <h1>Signed in as {user.name}</h1>
+            <p>You are currently signed in with {user.email}.</p>
+            <div className="empty-cart-actions" style={{ marginTop: 16 }}>
+              <Link href={nextPath || (user.role === "admin" ? "/admin" : "/account")}>
+                <Button>{user.role === "admin" ? "Open Admin Console" : "Go to My Account"}</Button>
+              </Link>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={async () => {
+                  await logout();
+                  setToast("Signed out. You can sign in with another account.");
+                }}
+              >
+                Sign out
+              </Button>
+            </div>
+          </section>
+        </main>
+      </SiteChrome>
+    );
   }
 
   return (

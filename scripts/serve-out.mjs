@@ -21,7 +21,12 @@ const MIME_TYPES = {
 };
 
 function resolveFile(urlPath) {
-  const cleanPath = decodeURIComponent(urlPath.split("?")[0] || "/");
+  let cleanPath = "/";
+  try {
+    cleanPath = decodeURIComponent(urlPath.split("?")[0] || "/");
+  } catch {
+    return { filePath: path.join(OUT_DIR, "404.html"), status: 400 };
+  }
   const normalized = cleanPath === "/" ? "/index.html" : cleanPath.replace(/\/+$/, "");
 
   const candidates = [

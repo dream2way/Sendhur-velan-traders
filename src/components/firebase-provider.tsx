@@ -39,14 +39,16 @@ export function FirebaseProvider() {
   const setReturns = useAdminStore((state) => state.setReturns);
   const setSubscribers = useAdminStore((state) => state.setSubscribers);
   const setSettings = useAdminStore((state) => state.setSettings);
+  const setAdminSessionActive = useAdminStore((state) => state.setAdminSessionActive);
   const cloudCustomCatalogs = useAdminStore((state) => state.settings.customCatalogs);
   const cloudRemovedCatalogs = useAdminStore((state) => state.settings.removedCatalogs);
 
   const cart = useCommerceStore((state) => state.cart);
   const wishlist = useCommerceStore((state) => state.wishlist);
-  const mergeCloudCommerce = useCommerceStore((state) => state.mergeCloudCommerce);
+  const hydrateCloudCommerce = useCommerceStore((state) => state.hydrateCloudCommerce);
   const commerceReadyUidRef = useRef<string | null>(null);
   const lastSyncedCommerceRef = useRef<string>("");
+  const prevUserIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!isFirebaseConfigured) return;
@@ -88,15 +90,25 @@ export function FirebaseProvider() {
   // Subscribe to role-scoped collections (full admin feeds vs customer's own orders/returns).
   useEffect(() => {
     if (!isFirebaseConfigured) return;
+    const previousUserId = prevUserIdRef.current;
+    prevUserIdRef.current = user?.id ?? null;
+
     if (!user) {
+      setAdminSessionActive(false);
       setCustomers([]);
       setEnquiries([]);
       setSubscribers([]);
-      setReturns([]);
+      // Only clear orders/returns when transitioning out of an authenticated session so guest
+      // tracking and return submissions persist across page reloads.
+      if (previousUserId) {
+        setOrders([]);
+        setReturns([]);
+      }
       return;
     }
 
     if (user.role === "admin") {
+      setAdminSessionActive(true);
       const unsubOrders = subscribeAllOrders(setOrders);
       const unsubCustomers = subscribeCustomers(setCustomers);
       const unsubEnquiries = subscribeEnquiries(setEnquiries);
@@ -111,6 +123,7 @@ export function FirebaseProvider() {
       };
     }
 
+    setAdminSessionActive(false);
     setCustomers([]);
     setEnquiries([]);
     setSubscribers([]);
@@ -120,7 +133,15 @@ export function FirebaseProvider() {
       unsubUserOrders();
       unsubUserReturns();
     };
-  }, [user, setOrders, setCustomers, setEnquiries, setReturns, setSubscribers]);
+  }, [
+    user,
+    setAdminSessionActive,
+    setOrders,
+    setCustomers,
+    setEnquiries,
+    setReturns,
+    setSubscribers,
+  ]);
 
   // Hydrate/merge signed-in user's saved cloud cart & wishlist before enabling write-back sync.
   useEffect(() => {
@@ -134,7 +155,7 @@ export function FirebaseProvider() {
     void getUserCommerceFromFirestore(activeUid)
       .then((cloud) => {
         if (cancelled) return;
-        mergeCloudCommerce(cloud.cart, cloud.wishlist);
+        hydrateCloudCommerce(activeUid, cloud.cart, cloud.wishlist);
         commerceReadyUidRef.current = activeUid;
         const latest = useCommerceStore.getState();
         const sig = JSON.stringify({ cart: latest.cart, wishlist: latest.wishlist });
@@ -155,7 +176,7 @@ export function FirebaseProvider() {
     return () => {
       cancelled = true;
     };
-  }, [user?.id, mergeCloudCommerce]);
+  }, [user?.id, hydrateCloudCommerce]);
 
   // Sync signed-in customer's cart & wishlist to Firestore users/{uid}.
   useEffect(() => {

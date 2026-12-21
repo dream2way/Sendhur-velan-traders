@@ -31,7 +31,12 @@ export type ReportDocumentInput = {
 };
 
 function todayStamp(): string {
-  return new Date().toISOString().slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
 }
 
 function formattedTimestamp(): string {
@@ -170,7 +175,7 @@ async function exportPdfReport(input: ReportDocumentInput) {
   }
 
   for (const section of input.sections) {
-    if (cursorY > pageHeight - 95) {
+    if (cursorY > pageHeight - 110) {
       doc.addPage();
       cursorY = 38;
     }
