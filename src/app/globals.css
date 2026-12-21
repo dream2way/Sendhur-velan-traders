@@ -5061,6 +5061,24 @@ h3 {
   margin: 0;
   accent-color: var(--wine);
 }
+.admin-check-section > .admin-custom-option-row {
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.admin-check-section > .admin-custom-option-row input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid #e7d5d2;
+  padding: 8px 10px;
+  background: white;
+  font-size: 12px;
+}
 .admin-order-detail {
   padding: 22px 24px;
 }

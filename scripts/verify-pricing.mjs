@@ -5,6 +5,7 @@ import {
   calculateMrpFromDiscount,
   calculateVariantPricing,
   checkPincodeServiceability,
+  normalizeThicknessLabel,
   resolveAutoMrp,
   variantKey,
 } from "../src/lib/pricing.ts";
@@ -82,6 +83,30 @@ assert.equal(
   1875,
   "Falls back to base MRP/sale ratio when discount % is blank",
 );
+
+assert.equal(normalizeThicknessLabel("5"), '5"', "Normalizes bare number to inch label");
+assert.equal(normalizeThicknessLabel("5 inch"), '5"', "Normalizes '5 inch' to '5\"'");
+assert.equal(normalizeThicknessLabel("2.5 inches"), '2.5"', "Normalizes decimal inches");
+assert.equal(
+  normalizeThicknessLabel("12 inch Plush"),
+  '12" Plush',
+  "Normalizes inch suffix with label",
+);
+
+const travelProduct = {
+  id: "foldable-travel",
+  price: 970,
+  originalPrice: 1276,
+  sizes: ["Single"],
+  thicknesses: ['1" Slim', '2" Travel', '3" Compact', '5"'],
+  variantPrices: {},
+};
+const travel1 = calculateVariantPricing(travelProduct, "Single", '1" Slim');
+const travel2 = calculateVariantPricing(travelProduct, "Single", '2" Travel');
+const custom5 = calculateVariantPricing(travelProduct, "Single", '5"');
+assert.equal(travel1.price, 970, 'Base 1" Slim uses exact starting price');
+assert.ok(travel2.price > travel1.price, '2" Travel scales higher than 1" Slim');
+assert.ok(custom5.price > travel2.price, 'Custom 5" scales higher than 2" Travel');
 
 console.log("VERIFICATION_PASSED:", {
   productsCount: products.length,

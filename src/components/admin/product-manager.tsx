@@ -35,6 +35,7 @@ import {
   calculateDiscountFromMrp,
   calculateMrpFromDiscount,
   MAX_DISCOUNT_PERCENT,
+  normalizeThicknessLabel,
   resolveAutoMrp,
   variantKey,
 } from "@/lib/pricing";
@@ -67,7 +68,16 @@ type EditorState = {
 };
 
 const allSizes = ["Single", "Double", "Queen", "King", "Custom Bespoke", "Standard"];
-const allThicknesses = ['4" Guest', '6" Standard', '8" Royal', '10" Emperor', "Standard"];
+const allThicknesses = [
+  '1" Slim',
+  '2" Travel',
+  '3" Compact',
+  '4" Guest',
+  '6" Standard',
+  '8" Royal',
+  '10" Emperor',
+  "Standard",
+];
 const allFirmness = [
   "Medium Soft 5/10",
   "Medium Firm 7/10",
@@ -206,6 +216,8 @@ export function ProductManager() {
   const [newCatalogName, setNewCatalogName] = useState("");
   const [confirmRemoveCatalog, setConfirmRemoveCatalog] = useState<string | null>(null);
   const [inlineNewCatalog, setInlineNewCatalog] = useState(false);
+  const [customThicknessInput, setCustomThicknessInput] = useState("");
+  const [sessionCustomThicknesses, setSessionCustomThicknesses] = useState<string[]>([]);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [error, setError] = useState("");
 
@@ -304,6 +316,46 @@ export function ProductManager() {
     }
     setToast(`Catalog "${removed}" removed.`);
     setConfirmRemoveCatalog(null);
+  }
+
+  const availableThicknesses = useMemo(() => {
+    const merged = [...allThicknesses];
+    const extras = [
+      ...products.flatMap((p) => p.thicknesses),
+      ...sessionCustomThicknesses,
+      ...(editor?.thicknesses ?? []),
+    ];
+    for (const item of extras) {
+      const clean = item.trim();
+      if (clean && !merged.some((existing) => existing.toLowerCase() === clean.toLowerCase())) {
+        merged.push(clean);
+      }
+    }
+    return merged;
+  }, [editor?.thicknesses, products, sessionCustomThicknesses]);
+
+  function addCustomThickness() {
+    if (!editor) return;
+    const normalized = normalizeThicknessLabel(customThicknessInput);
+    if (!normalized) return;
+    const existingOption = availableThicknesses.find(
+      (item) => item.toLowerCase() === normalized.toLowerCase(),
+    );
+    const targetLabel = existingOption ?? normalized;
+    if (!existingOption) {
+      setSessionCustomThicknesses((prev) =>
+        prev.some((item) => item.toLowerCase() === targetLabel.toLowerCase())
+          ? prev
+          : [...prev, targetLabel],
+      );
+    }
+    if (!editor.thicknesses.includes(targetLabel)) {
+      setEditor({ ...editor, thicknesses: [...editor.thicknesses, targetLabel] });
+    }
+    setCustomThicknessInput("");
+    if (error.includes("thickness")) {
+      setError("");
+    }
   }
 
   function toggleArrayOption(field: "sizes" | "thicknesses" | "firmness", value: string) {
@@ -1412,7 +1464,7 @@ export function ProductManager() {
               <div className="full admin-check-section">
                 <span>Core thicknesses</span>
                 <div>
-                  {allThicknesses.map((t) => (
+                  {availableThicknesses.map((t) => (
                     <label key={t}>
                       <input
                         type="checkbox"
@@ -1422,6 +1474,28 @@ export function ProductManager() {
                       {t}
                     </label>
                   ))}
+                </div>
+                <div className="admin-custom-option-row">
+                  <input
+                    type="text"
+                    value={customThicknessInput}
+                    onChange={(event) => setCustomThicknessInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                        event.preventDefault();
+                        addCustomThickness();
+                      }
+                    }}
+                    placeholder='Add custom inch (e.g. 5" or 12" Plush)'
+                    aria-label="Add custom thickness in inches"
+                  />
+                  <button
+                    type="button"
+                    className="admin-inline-catalog-btn"
+                    onClick={addCustomThickness}
+                  >
+                    + Add inch
+                  </button>
                 </div>
               </div>
               <div className="full admin-check-section">

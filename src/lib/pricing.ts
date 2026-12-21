@@ -57,11 +57,29 @@ const SIZE_FACTORS: Record<string, number> = {
 
 const THICKNESS_FACTORS: Record<string, number> = {
   Standard: 1,
+  '1" Slim': 0.73,
+  '2" Travel': 0.82,
+  '3" Compact': 0.91,
   '4" Guest': 1,
   '6" Standard': 1.18,
   '8" Royal': 1.36,
   '10" Emperor': 1.56,
 };
+
+/**
+ * Normalizes a custom thickness/inch input (e.g. "5", "5 inch", "5\" Plush") into a consistent label.
+ */
+export function normalizeThicknessLabel(raw: string): string {
+  const clean = raw.trim().replace(/\s+/g, " ");
+  if (!clean) return "";
+  const match = clean.match(/^(\d+(?:\.\d+)?)\s*(?:"|in(?:ch(?:es)?)?)?(?:\s+(.*))?$/i);
+  if (match) {
+    const inches = match[1];
+    const suffix = match[2]?.trim();
+    return suffix ? `${inches}" ${suffix}` : `${inches}"`;
+  }
+  return clean;
+}
 
 export const SIZE_DIMENSION_LABELS: Record<string, string> = {
   Single: "72 × 36 in",
@@ -89,7 +107,16 @@ function getSizeFactor(size: string, customDimensions?: string): number {
 }
 
 function getThicknessFactor(thickness: string): number {
-  return THICKNESS_FACTORS[thickness] ?? 1;
+  const exact = THICKNESS_FACTORS[thickness];
+  if (exact !== undefined) return exact;
+  const match = thickness.trim().match(/^(\d+(?:\.\d+)?)\s*(?:"|in(?:ch(?:es)?)?)?\b/i);
+  if (match) {
+    const inches = Number(match[1]);
+    if (Number.isFinite(inches) && inches > 0) {
+      return Math.max(0.6, Math.min(2.4, Number((0.64 + inches * 0.09).toFixed(2))));
+    }
+  }
+  return 1;
 }
 
 function buildDefaultSku(id: string, size: string, thickness: string): string {
