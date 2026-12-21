@@ -24,6 +24,8 @@ import {
   formatPrice,
   getCategoryProfile,
   type Product,
+  PRODUCT_COLOR_PRESETS,
+  type ProductColorOption,
   products as seedProducts,
   type VariantOverride,
 } from "@/data/products";
@@ -43,6 +45,13 @@ import { useAdminStore } from "@/store/admin-store";
 import { useCommerceStore } from "@/store/commerce-store";
 import { DEFAULT_CATALOGS, useProductStore } from "@/store/product-store";
 
+type GalleryImageItem = {
+  url: string;
+  colorName: string;
+  colorHex: string;
+  customColor?: boolean;
+};
+
 type EditorState = {
   id: string;
   name: string;
@@ -57,7 +66,7 @@ type EditorState = {
   stockCount: number;
   hidden: boolean;
   architecture: string;
-  images: string[];
+  gallery: GalleryImageItem[];
   sizes: string[];
   thicknesses: string[];
   firmness: string[];
@@ -144,6 +153,39 @@ function resizeImageToDataUrl(file: File, targetMaxBytes = 42_000): Promise<stri
   });
 }
 
+function makeGalleryFromProduct(product: Product): GalleryImageItem[] {
+  const colorLookup = new Map<string, { name: string; hex: string }>();
+  for (const group of product.colors ?? []) {
+    for (const url of group.images) {
+      if (!colorLookup.has(url)) {
+        colorLookup.set(url, { name: group.name, hex: group.hex });
+      }
+    }
+  }
+  const seenUrls = new Set<string>();
+  const orderedUrls: string[] = [];
+  for (const url of [...product.images, ...(product.colors ?? []).flatMap((c) => c.images)]) {
+    const clean = url.trim();
+    if (!clean || seenUrls.has(clean)) continue;
+    seenUrls.add(clean);
+    orderedUrls.push(clean);
+  }
+  return orderedUrls.map((url) => {
+    const matched = colorLookup.get(url);
+    const colorName = matched?.name ?? "";
+    const preset = PRODUCT_COLOR_PRESETS.find(
+      (p) => p.name.toLowerCase() === colorName.toLowerCase(),
+    );
+    const colorHex = matched?.hex ?? preset?.hex ?? "#d6c3a5";
+    return {
+      url,
+      colorName,
+      colorHex,
+      customColor: Boolean(colorName && !preset),
+    };
+  });
+}
+
 function makeEditor(product?: Product, defaultCategory = "Natural Latex"): EditorState {
   if (product) {
     const manualVariantMrps: Record<string, true> = {};
@@ -166,7 +208,7 @@ function makeEditor(product?: Product, defaultCategory = "Natural Latex"): Edito
       stockCount: product.stockCount ?? 10,
       hidden: Boolean(product.hidden),
       architecture: product.architecture,
-      images: product.images.length ? product.images : ["/images/mattress-1.jpg"],
+      gallery: makeGalleryFromProduct(product),
       sizes: product.sizes,
       thicknesses: product.thicknesses,
       firmness: product.firmness,
@@ -189,7 +231,7 @@ function makeEditor(product?: Product, defaultCategory = "Natural Latex"): Edito
     stockCount: 12,
     hidden: false,
     architecture: defaultCategory,
-    images: [],
+    gallery: [],
     sizes: ["Single", "Double", "Queen", "King"],
     thicknesses: ['6" Standard', '8" Royal'],
     firmness: ["Medium Firm 7/10"],
@@ -231,6 +273,9 @@ export function ProductManager() {
   const [inlineNewCatalog, setInlineNewCatalog] = useState(false);
   const [customThicknessInput, setCustomThicknessInput] = useState("");
   const [sessionCustomThicknesses, setSessionCustomThicknesses] = useState<string[]>([]);
+  const [uploadColorMode, setUploadColorMode] = useState<string>("");
+  const [uploadCustomColorName, setUploadCustomColorName] = useState("");
+  const [uploadCustomColorHex, setUploadCustomColorHex] = useState("#d96b27");
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [error, setError] = useState("");
 
@@ -523,10 +568,39 @@ export function ProductManager() {
     setEditor({ ...editor, variantPrices: nextMap, manualVariantMrps: nextManualMrps });
   }
 
+  function getActiveUploadColor(): { colorName: string; colorHex: string; customColor: boolean } {
+    if (uploadColorMode === "__custom__") {
+      return {
+        colorName: uploadCustomColorName.trim(),
+        colorHex: uploadCustomColorHex || "#d96b27",
+        customColor: true,
+      };
+    }
+    if (!uploadColorMode) {
+      return { colorName: "", colorHex: "#d6c3a5", customColor: false };
+    }
+    const preset = PRODUCT_COLOR_PRESETS.find((p) => p.name === uploadColorMode);
+    return {
+      colorName: preset?.name ?? uploadColorMode,
+      colorHex: preset?.hex ?? "#d6c3a5",
+      customColor: !preset,
+    };
+  }
+
+  function updateGalleryItem(index: number, patch: Partial<GalleryImageItem>) {
+    setEditor((prev) => {
+      if (!prev) return null;
+      return {
+        ...prev,
+        gallery: prev.gallery.map((item, idx) => (idx === index ? { ...item, ...patch } : item)),
+      };
+    });
+  }
+
   async function handleImageUpload(event: React.ChangeEvent<HTMLInputElement>) {
     if (!editor || !event.target.files?.length) return;
-    const existingImages = editor.images.filter((src) => src.trim().length > 0);
-    const remainingSlots = Math.max(0, MAX_GALLERY_IMAGES - existingImages.length);
+    const existingGallery = editor.gallery.filter((item) => item.url.trim().length > 0);
+    const remainingSlots = Math.max(0, MAX_GALLERY_IMAGES - existingGallery.length);
     if (remainingSlots === 0) {
       setError(`Maximum ${MAX_GALLERY_IMAGES} images allowed per product.`);
       event.target.value = "";
@@ -536,6 +610,7 @@ export function ProductManager() {
       const selectedFiles = Array.from(event.target.files);
       const files = selectedFiles.slice(0, remainingSlots);
       const productKey = editor.id || `draft-${Date.now()}`;
+      const assignedColor = getActiveUploadColor();
       const uploaded = await Promise.all(
         files.map(async (file) => {
           if (isFirebaseConfigured) {
@@ -549,20 +624,26 @@ export function ProductManager() {
           return resizeImageToDataUrl(file);
         }),
       );
+      const newEntries: GalleryImageItem[] = uploaded.map((url) => ({
+        url,
+        colorName: assignedColor.colorName,
+        colorHex: assignedColor.colorHex,
+        customColor: assignedColor.customColor,
+      }));
       setEditor((prev) =>
         prev
           ? {
               ...prev,
-              images: [...prev.images.filter((src) => src.trim().length > 0), ...uploaded].slice(
-                0,
-                MAX_GALLERY_IMAGES,
-              ),
+              gallery: [
+                ...prev.gallery.filter((item) => item.url.trim().length > 0),
+                ...newEntries,
+              ].slice(0, MAX_GALLERY_IMAGES),
             }
           : null,
       );
       setError("");
       setToast(
-        `Uploaded ${uploaded.length} image${uploaded.length > 1 ? "s" : ""}${selectedFiles.length > remainingSlots ? ` (capped at ${MAX_GALLERY_IMAGES} total)` : ""}${isFirebaseConfigured ? " (Firebase Storage / fallback)" : ""}.`,
+        `Uploaded ${uploaded.length} image${uploaded.length > 1 ? "s" : ""}${assignedColor.colorName ? ` (${assignedColor.colorName})` : ""}${selectedFiles.length > remainingSlots ? ` (capped at ${MAX_GALLERY_IMAGES} total)` : ""}.`,
       );
     } catch {
       setError("Failed to read uploaded image file.");
@@ -632,14 +713,46 @@ export function ProductManager() {
         cleanedVariantPrices[key] = override;
       }
     }
-    const primaryImage = editor.images[0]?.trim() || "/images/mattress-1.jpg";
+    const validGallery = editor.gallery
+      .map((item) => ({ ...item, url: item.url.trim() }))
+      .filter((item) => item.url.length > 0);
+    const primaryImage = validGallery[0]?.url || "/images/mattress-1.jpg";
     if (!isValidImageSource(primaryImage)) {
       setError(
         "Image path must be a local /images/... path, an uploaded image, or https://images.unsplash.com.",
       );
       return;
     }
-    const finalImages = [primaryImage, ...editor.images.slice(1).filter(isValidImageSource)];
+    const safeGallery = validGallery.filter((item) => isValidImageSource(item.url));
+    const hasNamedColors = safeGallery.some((item) => item.colorName.trim().length > 0);
+    let colorsPayload: ProductColorOption[] | undefined;
+    let finalImages: string[];
+
+    if (hasNamedColors) {
+      const grouped = new Map<string, ProductColorOption>();
+      for (const item of safeGallery) {
+        const cleanName = item.colorName.trim() || "Standard";
+        const key = cleanName.toLowerCase();
+        const existingGroup = grouped.get(key);
+        if (existingGroup) {
+          if (!existingGroup.images.includes(item.url)) {
+            existingGroup.images.push(item.url);
+          }
+        } else {
+          grouped.set(key, {
+            name: cleanName,
+            hex: item.colorHex || "#d6c3a5",
+            images: [item.url],
+          });
+        }
+      }
+      colorsPayload = Array.from(grouped.values());
+      finalImages = Array.from(new Set(colorsPayload.flatMap((group) => group.images)));
+    } else {
+      colorsPayload = undefined;
+      finalImages = safeGallery.length ? safeGallery.map((item) => item.url) : [primaryImage];
+    }
+
     const inlineImageBytes = finalImages
       .filter((src) => src.startsWith("data:"))
       .reduce((sum, src) => sum + src.length, 0);
@@ -694,6 +807,7 @@ export function ProductManager() {
       thicknesses: editor.thicknesses,
       sizes: editor.sizes,
       images: finalImages,
+      ...(colorsPayload?.length ? { colors: colorsPayload } : {}),
       features,
       stock: resolvedStock,
       stockCount,
@@ -1396,19 +1510,30 @@ export function ProductManager() {
 
               <div className="full admin-media-editor">
                 <span>
-                  Product gallery ({editor.images.length}/{MAX_GALLERY_IMAGES} images · upload files
-                  or paste URL)
+                  Product gallery ({editor.gallery.length}/{MAX_GALLERY_IMAGES} images · upload
+                  files or paste URL &amp; assign colors)
                 </span>
                 <div className="admin-upload-row">
                   <input
-                    value={editor.images[0] || ""}
+                    value={editor.gallery[0]?.url || ""}
                     onChange={(event) => {
                       const nextUrl = event.target.value;
-                      setEditor({
-                        ...editor,
-                        images: nextUrl
-                          ? [nextUrl, ...editor.images.slice(1)]
-                          : editor.images.slice(1),
+                      const assigned = getActiveUploadColor();
+                      setEditor((prev) => {
+                        if (!prev) return null;
+                        if (!nextUrl) {
+                          return { ...prev, gallery: prev.gallery.slice(1) };
+                        }
+                        if (prev.gallery.length === 0) {
+                          return {
+                            ...prev,
+                            gallery: [{ url: nextUrl, ...assigned }],
+                          };
+                        }
+                        return {
+                          ...prev,
+                          gallery: [{ ...prev.gallery[0], url: nextUrl }, ...prev.gallery.slice(1)],
+                        };
                       });
                     }}
                     placeholder="/images/mattress-1.jpg or https://..."
@@ -1424,32 +1549,139 @@ export function ProductManager() {
                     />
                   </label>
                 </div>
-                {editor.images.length > 0 && (
+                <div className="admin-upload-color-bar">
+                  <label>
+                    Color for uploaded images
+                    <select
+                      value={uploadColorMode}
+                      onChange={(event) => setUploadColorMode(event.target.value)}
+                    >
+                      <option value="">Single / Default color</option>
+                      {PRODUCT_COLOR_PRESETS.map((preset) => (
+                        <option key={preset.name} value={preset.name}>
+                          {preset.name}
+                        </option>
+                      ))}
+                      <option value="__custom__">+ Custom color...</option>
+                    </select>
+                  </label>
+                  {uploadColorMode === "__custom__" && (
+                    <div className="admin-custom-color-inputs">
+                      <input
+                        type="text"
+                        value={uploadCustomColorName}
+                        onChange={(event) => setUploadCustomColorName(event.target.value)}
+                        placeholder="Color name (e.g. Floral Pink)"
+                        aria-label="Custom upload color name"
+                      />
+                      <input
+                        type="color"
+                        value={uploadCustomColorHex}
+                        onChange={(event) => setUploadCustomColorHex(event.target.value)}
+                        aria-label="Pick upload color swatch"
+                      />
+                    </div>
+                  )}
+                </div>
+                {editor.gallery.length > 0 && (
                   <div className="admin-active-gallery">
-                    {editor.images.map((img, index) => (
-                      <div key={`${img.slice(0, 30)}-${index}`}>
-                        <Image
-                          src={img}
-                          alt={`Gallery ${index + 1}`}
-                          fill
-                          unoptimized={img.startsWith("data:image/")}
-                          sizes="64px"
-                        />
-                        {index === 0 ? <em>Main</em> : null}
-                        <button
-                          type="button"
-                          aria-label="Remove image"
-                          onClick={() =>
-                            setEditor({
-                              ...editor,
-                              images: editor.images.filter((_, idx) => idx !== index),
-                            })
-                          }
+                    {editor.gallery.map((item, index) => {
+                      const selectValue = item.customColor ? "__custom__" : item.colorName || "";
+                      return (
+                        <div
+                          className="admin-gallery-card"
+                          key={`${item.url.slice(0, 30)}-${index}`}
                         >
-                          <X size={11} />
-                        </button>
-                      </div>
-                    ))}
+                          <div className="admin-gallery-thumb">
+                            <Image
+                              src={item.url}
+                              alt={`Gallery ${index + 1}`}
+                              fill
+                              unoptimized={item.url.startsWith("data:image/")}
+                              sizes="100px"
+                            />
+                            {index === 0 ? <em>Main</em> : null}
+                            <button
+                              type="button"
+                              aria-label="Remove image"
+                              onClick={() =>
+                                setEditor({
+                                  ...editor,
+                                  gallery: editor.gallery.filter((_, idx) => idx !== index),
+                                })
+                              }
+                            >
+                              <X size={11} />
+                            </button>
+                          </div>
+                          <div className="admin-gallery-color-select">
+                            <span
+                              className="admin-color-dot"
+                              style={{
+                                backgroundColor: item.colorName ? item.colorHex : "transparent",
+                              }}
+                              aria-hidden="true"
+                            />
+                            <select
+                              aria-label={`Color for image ${index + 1}`}
+                              value={selectValue}
+                              onChange={(event) => {
+                                const val = event.target.value;
+                                if (val === "__custom__") {
+                                  updateGalleryItem(index, {
+                                    customColor: true,
+                                    colorName: item.colorName || "Custom",
+                                    colorHex: item.colorHex || "#d96b27",
+                                  });
+                                } else if (!val) {
+                                  updateGalleryItem(index, {
+                                    customColor: false,
+                                    colorName: "",
+                                    colorHex: "#d6c3a5",
+                                  });
+                                } else {
+                                  const preset = PRODUCT_COLOR_PRESETS.find((p) => p.name === val);
+                                  updateGalleryItem(index, {
+                                    customColor: false,
+                                    colorName: preset?.name ?? val,
+                                    colorHex: preset?.hex ?? "#d6c3a5",
+                                  });
+                                }
+                              }}
+                            >
+                              <option value="">Default / Single</option>
+                              {PRODUCT_COLOR_PRESETS.map((preset) => (
+                                <option key={preset.name} value={preset.name}>
+                                  {preset.name}
+                                </option>
+                              ))}
+                              <option value="__custom__">Custom...</option>
+                            </select>
+                          </div>
+                          {item.customColor && (
+                            <div className="admin-gallery-custom-row">
+                              <input
+                                type="text"
+                                value={item.colorName}
+                                onChange={(event) =>
+                                  updateGalleryItem(index, { colorName: event.target.value })
+                                }
+                                placeholder="Color name"
+                                aria-label={`Custom color name for image ${index + 1}`}
+                              />
+                              <input
+                                type="color"
+                                value={item.colorHex}
+                                onChange={(event) =>
+                                  updateGalleryItem(index, { colorHex: event.target.value })
+                                }
+                                aria-label={`Custom color swatch for image ${index + 1}`}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>

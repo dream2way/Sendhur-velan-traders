@@ -373,7 +373,8 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
                     {matchedOrder.lineItems.map((item, idx) => (
                       <li key={`${item.productId}-${idx}`}>
                         <span>
-                          {item.quantity} × {item.name} ({item.size} · {item.thickness})
+                          {item.quantity} × {item.name} (
+                          {[item.color, item.size, item.thickness].filter(Boolean).join(" · ")})
                         </span>
                         <b>
                           {item.unitPrice === 0

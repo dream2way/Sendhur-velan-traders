@@ -201,14 +201,22 @@ export default function ComparePage() {
                   </tr>
                   <tr>
                     <td>Availability</td>
-                    {compared.map((item) => (
-                      <td key={item.id}>
-                        {item.stock}
-                        {item.stock === "In stock" && item.stockCount !== undefined
-                          ? ` (${item.stockCount} units)`
-                          : ""}
-                      </td>
-                    ))}
+                    {compared.map((item) => {
+                      const outOfStock =
+                        item.stock === "Out of stock" ||
+                        (item.stock === "In stock" &&
+                          item.stockCount !== undefined &&
+                          item.stockCount <= 0);
+                      return (
+                        <td key={item.id}>
+                          {outOfStock
+                            ? "Out of stock"
+                            : item.stock === "Made to order"
+                              ? "Made to order"
+                              : "Available"}
+                        </td>
+                      );
+                    })}
                   </tr>
                   <tr>
                     <td>Key Features</td>
@@ -262,6 +270,7 @@ export default function ComparePage() {
                                   size: defaultSize,
                                   thickness: item.thicknesses[0] ?? "Standard",
                                   firmness: item.firmness[0] ?? "Medium Firm 7/10",
+                                  ...(item.colors?.[0]?.name ? { color: item.colors[0].name } : {}),
                                   quantity: 1,
                                 });
                               }}
@@ -284,6 +293,7 @@ export default function ComparePage() {
                                   size: defaultSize,
                                   thickness: item.thicknesses[0] ?? "Standard",
                                   firmness: item.firmness[0] ?? "Medium Firm 7/10",
+                                  ...(item.colors?.[0]?.name ? { color: item.colors[0].name } : {}),
                                   quantity: 1,
                                 });
                                 router.push("/cart?mode=buy-now");

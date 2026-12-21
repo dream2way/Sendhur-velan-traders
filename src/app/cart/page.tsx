@@ -359,6 +359,7 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
             size: line.size,
             thickness: line.thickness,
             firmness: line.firmness,
+            ...(line.color ? { color: line.color } : {}),
             quantity: line.quantity,
           })),
           customer: values.fullName.trim(),
@@ -491,6 +492,7 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
       size: line.size,
       thickness: line.thickness,
       firmness: line.firmness,
+      ...(line.color ? { color: line.color } : {}),
       quantity: line.quantity,
       unitPrice: variantPricing.price,
     }));
@@ -672,7 +674,13 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
                     </mark>
                   </div>
                   {lines.map(({ line, product, variantPricing }) => {
-                    const imgSrc = product.images[0] || "/images/mattress-1.jpg";
+                    const colorMatch = line.color
+                      ? product.colors?.find(
+                          (c) => c.name.toLowerCase() === line.color?.toLowerCase(),
+                        )
+                      : undefined;
+                    const imgSrc =
+                      colorMatch?.images[0] || product.images[0] || "/images/mattress-1.jpg";
                     const otherLinesQty = lines
                       .filter(
                         (entry) =>
@@ -701,6 +709,7 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
                           <p>{product.description}</p>
                           <div className="line-tags">
                             <span>SKU: {variantPricing.sku}</span>
+                            {line.color && <span>Color: {line.color}</span>}
                             <span>Size: {line.size}</span>
                             <span>Thickness: {line.thickness}</span>
                             <span>Firmness: {line.firmness}</span>
@@ -1176,7 +1185,9 @@ function BookingConfirmation({
           {order.lineItems.map((item, idx) => (
             <li key={`${item.productId}-${idx}`}>
               <span>
-                {item.quantity} × {item.name} ({item.size} · {item.thickness} · {item.firmness})
+                {item.quantity} × {item.name} (
+                {[item.color, item.size, item.thickness, item.firmness].filter(Boolean).join(" · ")}
+                )
               </span>
               <b>
                 {item.unitPrice === 0 ? "Free gift" : formatPrice(item.unitPrice * item.quantity)}

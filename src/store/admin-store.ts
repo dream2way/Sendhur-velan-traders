@@ -28,6 +28,7 @@ export type OrderLineSnapshot = {
   size: string;
   thickness: string;
   firmness: string;
+  color?: string;
   quantity: number;
   unitPrice: number;
 };

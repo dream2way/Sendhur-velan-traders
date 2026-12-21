@@ -105,7 +105,7 @@ export async function buildOrderInvoicePdf(
   // Line items table
   const itemRows: Array<Array<string | number>> = order.lineItems?.length
     ? order.lineItems.map((item) => {
-        const meta = [item.sku || "", item.size, item.thickness, item.firmness]
+        const meta = [item.sku || "", item.color || "", item.size, item.thickness, item.firmness]
           .filter(Boolean)
           .join(" · ");
         return [

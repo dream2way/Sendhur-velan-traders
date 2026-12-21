@@ -43,15 +43,17 @@ export function ProductCard({ product }: { product: Product }) {
 
   const stockCue = isOutOfStock
     ? "Out of stock"
-    : product.stock === "In stock" && stockCount !== undefined && stockCount <= 5
-      ? `Only ${stockCount} left`
-      : product.stock;
+    : product.stock === "Made to order"
+      ? "Made to order"
+      : "";
 
+  const defaultColor = product.colors?.[0]?.name;
   const defaultVariant = {
     productId: product.id,
     size: defaultSize,
     thickness: defaultThickness,
     firmness: defaultFirmness,
+    ...(defaultColor ? { color: defaultColor } : {}),
     quantity: 1,
   };
 
@@ -98,6 +100,7 @@ export function ProductCard({ product }: { product: Product }) {
             alt={product.name}
             fill
             unoptimized={isDataUrl}
+            className={isDataUrl ? "contain-fit" : undefined}
             sizes="(max-width: 680px) 48vw, (max-width: 1100px) 30vw, 260px"
           />
         </Link>
@@ -135,9 +138,11 @@ export function ProductCard({ product }: { product: Product }) {
           <s>{formatPrice(product.originalPrice)}</s>
           <em>{discount}% off</em>
         </div>
-        <div className="warranty">
-          <span>{stockCue}</span>
-        </div>
+        {stockCue && (
+          <div className="warranty">
+            <span>{stockCue}</span>
+          </div>
+        )}
         {isOutOfStock ? (
           <button type="button" className="add-bag" disabled>
             <ShoppingBag size={14} /> Out of stock

@@ -9,6 +9,7 @@ export type CartLine = {
   size: string;
   thickness: string;
   firmness: string;
+  color?: string;
   quantity: number;
 };
 
@@ -60,7 +61,8 @@ export const useCommerceStore = create<CommerceState>()(
               entry.productId === line.productId &&
               entry.size === line.size &&
               entry.thickness === line.thickness &&
-              entry.firmness === line.firmness,
+              entry.firmness === line.firmness &&
+              (entry.color ?? "") === (line.color ?? ""),
           );
           const cart = found
             ? state.cart.map((entry) =>

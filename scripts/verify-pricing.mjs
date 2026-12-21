@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
-import { products, getCategoryProfile, formatPrice } from "../src/data/products.ts";
+import {
+  products,
+  getCategoryProfile,
+  formatPrice,
+  resolveProductColors,
+} from "../src/data/products.ts";
 import {
   calculateDiscountFromMrp,
   calculateMrpFromDiscount,
@@ -107,6 +112,25 @@ const custom5 = calculateVariantPricing(travelProduct, "Single", '5"');
 assert.equal(travel1.price, 970, 'Base 1" Slim uses exact starting price');
 assert.ok(travel2.price > travel1.price, '2" Travel scales higher than 1" Slim');
 assert.ok(custom5.price > travel2.price, 'Custom 5" scales higher than 2" Travel');
+
+assert.deepEqual(
+  resolveProductColors({ images: ["/images/mattress-1.jpg"], colors: undefined }),
+  [],
+  "Uncolored products return no color groups",
+);
+const multiColor = resolveProductColors({
+  images: ["/a.jpg", "/b.jpg", "/c.jpg"],
+  colors: [
+    { name: "Orange", hex: "#d96b27", images: ["/a.jpg"] },
+    { name: "Blue", hex: "#2563eb", images: ["/b.jpg"] },
+  ],
+});
+assert.equal(multiColor.length, 2, "Preserves multi-color groups");
+assert.deepEqual(
+  multiColor[0].images,
+  ["/a.jpg", "/c.jpg"],
+  "Includes unassigned gallery images so none are dropped",
+);
 
 console.log("VERIFICATION_PASSED:", {
   productsCount: products.length,

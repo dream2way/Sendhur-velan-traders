@@ -24,6 +24,7 @@ type CheckoutCartItemInput = {
   size: string;
   thickness: string;
   firmness: string;
+  color?: string;
   quantity: number;
 };
 
@@ -88,6 +89,7 @@ type PaymentIntentDoc = {
       size: string;
       thickness: string;
       firmness: string;
+      color?: string;
       quantity: number;
       unitPrice: number;
     }>;
@@ -425,6 +427,7 @@ async function prepareValidatedOrder(reqBody: CreateOrderRequestBody): Promise<
     size: string;
     thickness: string;
     firmness: string;
+    color?: string;
     quantity: number;
   }> = [];
   const requestedQtyByProduct = new Map<string, number>();
@@ -434,6 +437,10 @@ async function prepareValidatedOrder(reqBody: CreateOrderRequestBody): Promise<
     const size = typeof rawItem?.size === "string" ? rawItem.size.trim() : "";
     const thickness = typeof rawItem?.thickness === "string" ? rawItem.thickness.trim() : "";
     const firmness = typeof rawItem?.firmness === "string" ? rawItem.firmness.trim() : "";
+    const color =
+      typeof rawItem?.color === "string" && rawItem.color.trim()
+        ? rawItem.color.trim().slice(0, 60)
+        : undefined;
     if (!productId || productId.includes("/") || !size || !thickness || !firmness) {
       return { ok: false, statusCode: 400, body: { error: "Invalid cart item configuration." } };
     }
@@ -446,7 +453,14 @@ async function prepareValidatedOrder(reqBody: CreateOrderRequestBody): Promise<
       };
     }
     const qty = Math.round(rawQty);
-    normalizedItems.push({ productId, size, thickness, firmness, quantity: qty });
+    normalizedItems.push({
+      productId,
+      size,
+      thickness,
+      firmness,
+      ...(color ? { color } : {}),
+      quantity: qty,
+    });
     requestedQtyByProduct.set(productId, (requestedQtyByProduct.get(productId) ?? 0) + qty);
   }
 
@@ -539,6 +553,7 @@ async function prepareValidatedOrder(reqBody: CreateOrderRequestBody): Promise<
       size: item.size,
       thickness: item.thickness,
       firmness: item.firmness,
+      ...(item.color ? { color: item.color } : {}),
       quantity: item.quantity,
       unitPrice: pricing.price,
     });

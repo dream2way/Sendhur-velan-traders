@@ -102,7 +102,7 @@ const groups: Array<{ key: keyof Filters; label: string; options: Array<[string,
     key: "availability",
     label: "Stock & crafting",
     options: [
-      ["In stock", "Ready to Ship (In Stock)"],
+      ["In stock", "Ready to Ship"],
       ["Made to order", "Handcrafted to Order"],
     ],
   },

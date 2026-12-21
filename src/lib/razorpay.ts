@@ -8,6 +8,7 @@ export type RazorpayCheckoutItem = {
   size: string;
   thickness: string;
   firmness: string;
+  color?: string;
   quantity: number;
 };
 

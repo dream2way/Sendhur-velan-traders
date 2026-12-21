@@ -412,7 +412,9 @@ export function OrderManager() {
                             {line.sku && <small>{line.sku}</small>}
                           </td>
                           <td>
-                            {line.size} · {line.thickness} · {line.firmness}
+                            {[line.color, line.size, line.thickness, line.firmness]
+                              .filter(Boolean)
+                              .join(" · ")}
                           </td>
                           <td>{line.quantity}</td>
                           <td>

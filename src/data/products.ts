@@ -22,6 +22,32 @@ export type VariantOverride = {
   sku?: string;
 };
 
+export type ProductColorOption = {
+  name: string;
+  hex: string;
+  images: string[];
+};
+
+export const PRODUCT_COLOR_PRESETS: Array<{ name: string; hex: string }> = [
+  { name: "Ivory", hex: "#f5efe6" },
+  { name: "White", hex: "#ffffff" },
+  { name: "Beige", hex: "#d6c3a5" },
+  { name: "Grey", hex: "#808080" },
+  { name: "Charcoal", hex: "#36454f" },
+  { name: "Black", hex: "#1f1f1f" },
+  { name: "Brown", hex: "#6b4423" },
+  { name: "Maroon", hex: "#650a19" },
+  { name: "Red", hex: "#c0392b" },
+  { name: "Orange", hex: "#d96b27" },
+  { name: "Yellow", hex: "#d4a017" },
+  { name: "Green", hex: "#2e6f40" },
+  { name: "Teal", hex: "#0f766e" },
+  { name: "Blue", hex: "#2563eb" },
+  { name: "Navy", hex: "#1e3a8a" },
+  { name: "Pink", hex: "#ec4899" },
+  { name: "Purple", hex: "#7c3aed" },
+];
+
 export type Product = {
   id: string;
   slug: string;
@@ -40,6 +66,7 @@ export type Product = {
   thicknesses: string[];
   sizes: string[];
   images: string[];
+  colors?: ProductColorOption[];
   features: string[];
   specifications: Record<string, string>;
   stock: "In stock" | "Made to order" | "Out of stock";
@@ -559,6 +586,26 @@ const productSeeds: ProductSeed[] = [
     stock: "In stock",
   },
 ];
+
+export function resolveProductColors(
+  product: Pick<Product, "colors" | "images">,
+): ProductColorOption[] {
+  if (!product.colors?.length) return [];
+  const valid = product.colors
+    .map((group) => ({
+      name: group.name.trim(),
+      hex: group.hex.trim() || "#d6c3a5",
+      images: group.images.filter((src) => src.trim().length > 0),
+    }))
+    .filter((group) => group.name.length > 0 && group.images.length > 0);
+  if (!valid.length) return [];
+  const assigned = new Set(valid.flatMap((group) => group.images));
+  const unassigned = product.images.filter((src) => src.trim().length > 0 && !assigned.has(src));
+  if (unassigned.length > 0) {
+    valid[0] = { ...valid[0], images: [...valid[0].images, ...unassigned] };
+  }
+  return valid;
+}
 
 export function buildProductSpecifications(
   product: Omit<Product, "discountPercentage" | "specifications">,

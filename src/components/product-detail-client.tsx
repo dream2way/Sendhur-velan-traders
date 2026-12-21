@@ -29,6 +29,7 @@ import {
   isProductVisible,
   products as seedProducts,
   type Product,
+  resolveProductColors,
 } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
@@ -107,6 +108,7 @@ function ProductDetailContent({ product, products }: { product: Product; product
   const hospitalityNote = product.hospitalityNote ?? profile.hospitalityNote;
 
   const [activeImage, setActiveImage] = useState(0);
+  const [selectedColorState, setSelectedColor] = useState("");
   const [sizeState, setSize] = useState(
     product.sizes[Math.min(2, product.sizes.length - 1)] ?? "Queen",
   );
@@ -249,7 +251,17 @@ function ProductDetailContent({ product, products }: { product: Product; product
     ],
   ];
 
-  const galleryImages = product.images.length > 0 ? product.images : ["/images/mattress-1.jpg"];
+  const colorGroups = useMemo(() => resolveProductColors(product), [product]);
+  const selectedColor = useMemo(
+    () => colorGroups.find((group) => group.name === selectedColorState) ?? colorGroups[0] ?? null,
+    [colorGroups, selectedColorState],
+  );
+
+  const galleryImages = selectedColor?.images.length
+    ? selectedColor.images
+    : product.images.length > 0
+      ? product.images
+      : ["/images/mattress-1.jpg"];
   const activeImgSrc = galleryImages[activeImage % galleryImages.length];
 
   function addAndGo(checkout = false) {
@@ -292,6 +304,7 @@ function ProductDetailContent({ product, products }: { product: Product; product
       size: resolvedSize,
       thickness,
       firmness,
+      ...(selectedColor ? { color: selectedColor.name } : {}),
       quantity: effectiveQuantity,
     };
     if (checkout) {
@@ -322,13 +335,6 @@ function ProductDetailContent({ product, products }: { product: Product; product
     setToast("Thank you! Your review has been submitted for moderation.");
   }
 
-  const stockDisplay =
-    product.stock === "Out of stock"
-      ? "Out of stock"
-      : product.stock === "In stock" && product.stockCount !== undefined
-        ? `${product.stock} · ${product.stockCount} units`
-        : product.stock;
-
   return (
     <SiteChrome>
       <main>
@@ -349,32 +355,78 @@ function ProductDetailContent({ product, products }: { product: Product; product
             <div className="main-gallery">
               <Image
                 src={activeImgSrc}
-                alt={product.name}
+                alt={selectedColor ? `${product.name} - ${selectedColor.name}` : product.name}
                 fill
                 priority
                 unoptimized={activeImgSrc.startsWith("data:image/")}
                 sizes="(max-width: 950px) 96vw, 52vw"
               />
-              <span className="micro-view">⌕ {stockDisplay}</span>
+              {isOutOfStock && <span className="micro-view">Out of stock</span>}
             </div>
-            <div className="thumbnails">
-              {galleryImages.map((image, index) => (
-                <button
-                  type="button"
-                  className={index === activeImage ? "selected" : ""}
-                  key={`${image.slice(0, 40)}-${index}`}
-                  onClick={() => setActiveImage(index)}
-                >
-                  <Image
-                    src={image}
-                    alt={`${product.name} view ${index + 1}`}
-                    fill
-                    unoptimized={image.startsWith("data:image/")}
-                    sizes="130px"
+            {colorGroups.length > 1 && selectedColor && (
+              <div className="pdp-color-bar" role="group" aria-label="Product color options">
+                <span className="pdp-color-label">
+                  Color: <b>{selectedColor.name}</b>
+                </span>
+                <div className="pdp-color-swatches">
+                  {colorGroups.map((group) => {
+                    const isSelected = group.name === selectedColor.name;
+                    return (
+                      <button
+                        type="button"
+                        key={group.name}
+                        className={`pdp-color-swatch ${isSelected ? "selected" : ""}`}
+                        aria-pressed={isSelected}
+                        onClick={() => {
+                          setSelectedColor(group.name);
+                          setActiveImage(0);
+                        }}
+                      >
+                        <span
+                          className="pdp-color-dot"
+                          style={{ backgroundColor: group.hex }}
+                          aria-hidden="true"
+                        />
+                        <span>{group.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {colorGroups.length === 1 && (
+              <div className="pdp-color-bar pdp-color-single">
+                <span className="pdp-color-label">
+                  Color:
+                  <span
+                    className="pdp-color-dot"
+                    style={{ backgroundColor: colorGroups[0].hex }}
+                    aria-hidden="true"
                   />
-                </button>
-              ))}
-            </div>
+                  <b>{colorGroups[0].name}</b>
+                </span>
+              </div>
+            )}
+            {galleryImages.length > 1 && (
+              <div className="thumbnails">
+                {galleryImages.map((image, index) => (
+                  <button
+                    type="button"
+                    className={index === activeImage ? "selected" : ""}
+                    key={`${image.slice(0, 40)}-${index}`}
+                    onClick={() => setActiveImage(index)}
+                  >
+                    <Image
+                      src={image}
+                      alt={`${product.name} view ${index + 1}`}
+                      fill
+                      unoptimized={image.startsWith("data:image/")}
+                      sizes="130px"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="hospitality-note">
               <span>✺</span>
               <div>
@@ -620,6 +672,7 @@ function ProductDetailContent({ product, products }: { product: Product; product
             {[
               ["Brand atelier", "Sendhur Velan Traders"],
               ["Variant SKU", pricing.sku],
+              ...(selectedColor ? [["Color", selectedColor.name] as [string, string]] : []),
               ["Architecture", product.architecture],
               ["Core substance", coreMaterial],
               ["Core density", coreDensity],
