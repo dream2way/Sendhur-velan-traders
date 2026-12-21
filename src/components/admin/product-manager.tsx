@@ -23,7 +23,6 @@ import {
   buildProductSpecifications,
   formatPrice,
   getCategoryProfile,
-  localProductImages,
   type Product,
   products as seedProducts,
   type VariantOverride,
@@ -67,6 +66,8 @@ type EditorState = {
   manualVariantMrps: Record<string, true>;
 };
 
+const MAX_GALLERY_IMAGES = 15;
+
 const allSizes = ["Single", "Double", "Queen", "King", "Custom Bespoke", "Standard"];
 const allThicknesses = [
   '1" Slim',
@@ -104,24 +105,36 @@ function isValidImageSource(src: string): boolean {
   }
 }
 
-function resizeImageToDataUrl(file: File): Promise<string> {
+function resizeImageToDataUrl(file: File, targetMaxBytes = 42_000): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
       const img = new window.Image();
       img.onload = () => {
-        const maxWidth = 720;
-        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve(String(reader.result));
-          return;
+        const steps = [
+          { maxWidth: 720, quality: 0.72 },
+          { maxWidth: 600, quality: 0.62 },
+          { maxWidth: 480, quality: 0.52 },
+          { maxWidth: 380, quality: 0.45 },
+        ];
+        let output = "";
+        for (const step of steps) {
+          const scale = img.width > step.maxWidth ? step.maxWidth / img.width : 1;
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            resolve(String(reader.result));
+            return;
+          }
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          output = canvas.toDataURL("image/jpeg", step.quality);
+          if (output.length <= targetMaxBytes) {
+            break;
+          }
         }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.72));
+        resolve(output || String(reader.result));
       };
       img.onerror = reject;
       img.src = String(reader.result);
@@ -176,7 +189,7 @@ function makeEditor(product?: Product, defaultCategory = "Natural Latex"): Edito
     stockCount: 12,
     hidden: false,
     architecture: defaultCategory,
-    images: ["/images/mattress-12.jpg"],
+    images: [],
     sizes: ["Single", "Double", "Queen", "King"],
     thicknesses: ['6" Standard', '8" Royal'],
     firmness: ["Medium Firm 7/10"],
@@ -512,8 +525,16 @@ export function ProductManager() {
 
   async function handleImageUpload(event: React.ChangeEvent<HTMLInputElement>) {
     if (!editor || !event.target.files?.length) return;
+    const existingImages = editor.images.filter((src) => src.trim().length > 0);
+    const remainingSlots = Math.max(0, MAX_GALLERY_IMAGES - existingImages.length);
+    if (remainingSlots === 0) {
+      setError(`Maximum ${MAX_GALLERY_IMAGES} images allowed per product.`);
+      event.target.value = "";
+      return;
+    }
     try {
-      const files = Array.from(event.target.files).slice(0, 4);
+      const selectedFiles = Array.from(event.target.files);
+      const files = selectedFiles.slice(0, remainingSlots);
       const productKey = editor.id || `draft-${Date.now()}`;
       const uploaded = await Promise.all(
         files.map(async (file) => {
@@ -532,12 +553,16 @@ export function ProductManager() {
         prev
           ? {
               ...prev,
-              images: [...uploaded, ...prev.images].slice(0, 6),
+              images: [...prev.images.filter((src) => src.trim().length > 0), ...uploaded].slice(
+                0,
+                MAX_GALLERY_IMAGES,
+              ),
             }
           : null,
       );
+      setError("");
       setToast(
-        `Uploaded ${uploaded.length} image${uploaded.length > 1 ? "s" : ""}${isFirebaseConfigured ? " (Firebase Storage / fallback)" : ""}.`,
+        `Uploaded ${uploaded.length} image${uploaded.length > 1 ? "s" : ""}${selectedFiles.length > remainingSlots ? ` (capped at ${MAX_GALLERY_IMAGES} total)` : ""}${isFirebaseConfigured ? " (Firebase Storage / fallback)" : ""}.`,
       );
     } catch {
       setError("Failed to read uploaded image file.");
@@ -1370,17 +1395,23 @@ export function ProductManager() {
               </label>
 
               <div className="full admin-media-editor">
-                <span>Product gallery (upload files, pick presets, or paste URL)</span>
+                <span>
+                  Product gallery ({editor.images.length}/{MAX_GALLERY_IMAGES} images · upload files
+                  or paste URL)
+                </span>
                 <div className="admin-upload-row">
                   <input
                     value={editor.images[0] || ""}
-                    onChange={(event) =>
+                    onChange={(event) => {
+                      const nextUrl = event.target.value;
                       setEditor({
                         ...editor,
-                        images: [event.target.value, ...editor.images.slice(1)],
-                      })
-                    }
-                    placeholder="/images/mattress-1.jpg"
+                        images: nextUrl
+                          ? [nextUrl, ...editor.images.slice(1)]
+                          : editor.images.slice(1),
+                      });
+                    }}
+                    placeholder="/images/mattress-1.jpg or https://..."
                   />
                   <label className="admin-upload-btn">
                     <Upload size={14} /> Upload images
@@ -1405,45 +1436,22 @@ export function ProductManager() {
                           sizes="64px"
                         />
                         {index === 0 ? <em>Main</em> : null}
-                        {editor.images.length > 1 && (
-                          <button
-                            type="button"
-                            aria-label="Remove image"
-                            onClick={() =>
-                              setEditor({
-                                ...editor,
-                                images: editor.images.filter((_, idx) => idx !== index),
-                              })
-                            }
-                          >
-                            <X size={11} />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          aria-label="Remove image"
+                          onClick={() =>
+                            setEditor({
+                              ...editor,
+                              images: editor.images.filter((_, idx) => idx !== index),
+                            })
+                          }
+                        >
+                          <X size={11} />
+                        </button>
                       </div>
                     ))}
                   </div>
                 )}
-                <div className="admin-image-picker">
-                  {localProductImages.map((imgPath) => (
-                    <button
-                      type="button"
-                      key={imgPath}
-                      className={editor.images[0] === imgPath ? "selected" : ""}
-                      onClick={() =>
-                        setEditor({
-                          ...editor,
-                          images: [
-                            imgPath,
-                            ...editor.images.filter((item) => item !== imgPath),
-                          ].slice(0, 6),
-                        })
-                      }
-                      title={imgPath}
-                    >
-                      <Image src={imgPath} alt={imgPath} fill sizes="48px" />
-                    </button>
-                  ))}
-                </div>
               </div>
 
               <div className="full admin-check-section">
