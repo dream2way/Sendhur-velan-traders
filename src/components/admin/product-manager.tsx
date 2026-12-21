@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  ArrowLeft,
+  ArrowRight,
   Edit3,
   Eye,
   EyeOff,
@@ -276,6 +278,7 @@ export function ProductManager() {
   const [uploadColorMode, setUploadColorMode] = useState<string>("");
   const [uploadCustomColorName, setUploadCustomColorName] = useState("");
   const [uploadCustomColorHex, setUploadCustomColorHex] = useState("#d96b27");
+  const [dragGalleryIndex, setDragGalleryIndex] = useState<number | null>(null);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [error, setError] = useState("");
 
@@ -594,6 +597,25 @@ export function ProductManager() {
         ...prev,
         gallery: prev.gallery.map((item, idx) => (idx === index ? { ...item, ...patch } : item)),
       };
+    });
+  }
+
+  function moveGalleryItem(fromIndex: number, toIndex: number) {
+    setEditor((prev) => {
+      if (!prev) return null;
+      if (
+        fromIndex === toIndex ||
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= prev.gallery.length ||
+        toIndex >= prev.gallery.length
+      ) {
+        return prev;
+      }
+      const next = [...prev.gallery];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return { ...prev, gallery: next };
     });
   }
 
@@ -1510,8 +1532,8 @@ export function ProductManager() {
 
               <div className="full admin-media-editor">
                 <span>
-                  Product gallery ({editor.gallery.length}/{MAX_GALLERY_IMAGES} images · upload
-                  files or paste URL &amp; assign colors)
+                  Product gallery ({editor.gallery.length}/{MAX_GALLERY_IMAGES} images · drag or use
+                  arrows to set order, #1 is Main)
                 </span>
                 <div className="admin-upload-row">
                   <input
@@ -1589,8 +1611,23 @@ export function ProductManager() {
                       const selectValue = item.customColor ? "__custom__" : item.colorName || "";
                       return (
                         <div
-                          className="admin-gallery-card"
+                          className={`admin-gallery-card ${dragGalleryIndex === index ? "is-dragging" : ""}`}
                           key={`${item.url.slice(0, 30)}-${index}`}
+                          draggable={editor.gallery.length > 1}
+                          onDragStart={() => setDragGalleryIndex(index)}
+                          onDragOver={(event) => {
+                            if (dragGalleryIndex !== null && dragGalleryIndex !== index) {
+                              event.preventDefault();
+                            }
+                          }}
+                          onDrop={(event) => {
+                            event.preventDefault();
+                            if (dragGalleryIndex !== null) {
+                              moveGalleryItem(dragGalleryIndex, index);
+                            }
+                            setDragGalleryIndex(null);
+                          }}
+                          onDragEnd={() => setDragGalleryIndex(null)}
                         >
                           <div className="admin-gallery-thumb">
                             <Image
@@ -1600,7 +1637,7 @@ export function ProductManager() {
                               unoptimized={item.url.startsWith("data:image/")}
                               sizes="100px"
                             />
-                            {index === 0 ? <em>Main</em> : null}
+                            {index === 0 ? <em>Main (#1)</em> : <em>#{index + 1}</em>}
                             <button
                               type="button"
                               aria-label="Remove image"
@@ -1614,6 +1651,40 @@ export function ProductManager() {
                               <X size={11} />
                             </button>
                           </div>
+                          {editor.gallery.length > 1 && (
+                            <div className="admin-gallery-order-row">
+                              <button
+                                type="button"
+                                disabled={index === 0}
+                                onClick={() => moveGalleryItem(index, index - 1)}
+                                aria-label={`Move image ${index + 1} earlier`}
+                                title="Move left"
+                              >
+                                <ArrowLeft size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={index === editor.gallery.length - 1}
+                                onClick={() => moveGalleryItem(index, index + 1)}
+                                aria-label={`Move image ${index + 1} later`}
+                                title="Move right"
+                              >
+                                <ArrowRight size={12} />
+                              </button>
+                              {index > 0 ? (
+                                <button
+                                  type="button"
+                                  className="admin-gallery-make-main"
+                                  onClick={() => moveGalleryItem(index, 0)}
+                                  title="Make this image #1 (Main)"
+                                >
+                                  Make 1st
+                                </button>
+                              ) : (
+                                <span className="admin-gallery-main-tag">1st</span>
+                              )}
+                            </div>
+                          )}
                           <div className="admin-gallery-color-select">
                             <span
                               className="admin-color-dot"

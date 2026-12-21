@@ -6054,6 +6054,49 @@ h3 {
   border: 1px solid var(--line);
   border-radius: 4px;
   background: white;
+  cursor: grab;
+}
+.admin-gallery-card.is-dragging {
+  opacity: 0.55;
+  border-color: var(--wine);
+}
+.admin-gallery-order-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.admin-gallery-order-row button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid #e7d5d2;
+  border-radius: 3px;
+  color: var(--wine);
+  background: var(--cream);
+  font-size: 10px;
+  font-weight: 800;
+}
+.admin-gallery-order-row button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.admin-gallery-order-row .admin-gallery-make-main {
+  margin-left: auto;
+  border-color: var(--wine);
+  color: var(--wine);
+  background: var(--blush);
+}
+.admin-gallery-main-tag {
+  margin-left: auto;
+  padding: 2px 6px;
+  border-radius: 3px;
+  color: white;
+  background: var(--wine);
+  font-size: 9px;
+  font-weight: 800;
+  text-transform: uppercase;
 }
 .admin-gallery-thumb {
   position: relative;
