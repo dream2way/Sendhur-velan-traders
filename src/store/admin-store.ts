@@ -442,8 +442,8 @@ export const useAdminStore = create<AdminState>()(
               segment: "Royal",
             },
           ],
-      coupons: initialCoupons,
-      reviews: initialReviews,
+      coupons: isFirebaseConfigured ? [] : initialCoupons,
+      reviews: isFirebaseConfigured ? [] : initialReviews,
       enquiries: isFirebaseConfigured ? [] : initialEnquiries,
       returns: isFirebaseConfigured
         ? []

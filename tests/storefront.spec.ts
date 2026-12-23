@@ -105,9 +105,11 @@ test.describe("Sendhur Velan Traders Storefront", () => {
 
     await page
       .getByRole("navigation", { name: "Primary navigation" })
-      .getByRole("link", { name: "Orthopedic Beds" })
+      .getByRole("link", { name: "Shop Mattresses" })
       .click();
-    await expect(page).toHaveURL(/category=Orthopedic/);
+    await expect(page).toHaveURL(/\/catalog$/);
+
+    await page.goto("/catalog?category=Orthopedic");
     await expect(page.getByRole("heading", { name: /Orthopedic Collection/i })).toBeVisible();
   });
 

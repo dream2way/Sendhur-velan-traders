@@ -949,17 +949,6 @@ function ProductDetailContent({ product, products }: { product: Product; product
               </div>
             ))}
             <p>◉ Specifications reflect your currently selected configuration above.</p>
-            <div className="quote-strip">
-              Need custom circular or antique frame dimensions?
-              <Button
-                type="button"
-                variant="gold"
-                className="button-small"
-                onClick={() => openConcierge(`Custom quote for ${product.name}`)}
-              >
-                Custom quote
-              </Button>
-            </div>
           </aside>
         </section>
 

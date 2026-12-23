@@ -334,8 +334,59 @@ const categoryProfiles: Record<string, CategoryProfile> = {
   },
 };
 
+const defaultCustomProfile: CategoryProfile = {
+  coreMaterial: "Handcrafted Multi-Density Comfort Core",
+  coreDensity: "Balanced High-Resilience Support",
+  upholstery: "360 GSM Breathable Quilted Cotton Cover",
+  origin: "Coimbatore Craft Atelier, Tamil Nadu",
+  certifications: "OEKO-TEX Textile Standard",
+  hospitalityTag: "Atelier Craft",
+  hospitalityNote:
+    "Engineered for versatile everyday sleep comfort with balanced airflow and enduring support.",
+  layers: [
+    {
+      tag: "Layer 01 · Surface",
+      title: "Breathable Quilted Cotton Top",
+      text: "Soft quilted top fabric supports steady airflow and gentle skin contact overnight.",
+      highlight: "Breathable comfort",
+    },
+    {
+      tag: "Layer 02 · Core Heart",
+      title: "High-Resilience Comfort Core",
+      text: "Responsive open-cell support structure cushions pressure points without losing shape.",
+      highlight: "Balanced support",
+    },
+    {
+      tag: "Layer 03 · Ergonomics",
+      title: "Posture Alignment Zone",
+      text: "Calibrated firmness distributes body weight evenly for steady spinal support.",
+      highlight: "Posture balanced",
+    },
+    {
+      tag: "Layer 04 · Finish",
+      title: "Durable Tailored Base",
+      text: "Reinforced seams and dense base support preserve geometry over years of daily use.",
+      highlight: "Built to last",
+    },
+  ],
+};
+
 export function getCategoryProfile(category: string): CategoryProfile {
-  return categoryProfiles[category] ?? categoryProfiles["Natural Latex"];
+  const clean = category.trim().toLowerCase();
+  if (!clean) return defaultCustomProfile;
+  const exact = Object.entries(categoryProfiles).find(([key]) => key.toLowerCase() === clean);
+  if (exact) return exact[1];
+  if (clean.includes("memory")) return categoryProfiles["Memory Foam"];
+  if (clean.includes("foam")) return categoryProfiles["Premium Foam"];
+  if (clean.includes("ortho") || clean.includes("spine")) return categoryProfiles.Orthopedic;
+  if (clean.includes("hybrid") || clean.includes("spring") || clean.includes("coil")) {
+    return categoryProfiles["Luxury Hybrid"];
+  }
+  if (clean.includes("pillow") || clean.includes("bolster") || clean.includes("cushion")) {
+    return categoryProfiles["Pillows & Accessories"];
+  }
+  if (clean.includes("latex") || clean.includes("hevea")) return categoryProfiles["Natural Latex"];
+  return defaultCustomProfile;
 }
 
 type ProductSeed = Omit<Product, "discountPercentage" | "specifications">;

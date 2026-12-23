@@ -20,6 +20,7 @@ import { Newsletter, SiteChrome } from "@/components/site-chrome";
 import { Button, IconTile } from "@/components/ui";
 import { formatPrice, isProductVisible, products as seedProducts } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { useAdminStore } from "@/store/admin-store";
 import { useCommerceStore } from "@/store/commerce-store";
 import { useProductStore } from "@/store/product-store";
@@ -142,8 +143,11 @@ export default function HomePage() {
     },
   ];
 
-  const displayTestimonials =
-    approvedTestimonials.length > 0 ? approvedTestimonials : fallbackTestimonials;
+  const displayTestimonials = isFirebaseConfigured
+    ? approvedTestimonials
+    : approvedTestimonials.length > 0
+      ? approvedTestimonials
+      : fallbackTestimonials;
 
   return (
     <SiteChrome>
@@ -394,30 +398,32 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section className="section shell">
-          <div className="section-heading center">
-            <span className="eyebrow">Verified testimonials</span>
-            <h2>Words of Quiet Rest</h2>
-            <p>Approved reflections from Sendhur Velan Traders sleepers across India.</p>
-          </div>
-          <div className="testimonial-grid">
-            {displayTestimonials.map((item) => {
-              const stars = Math.max(1, Math.min(5, Math.round(item.rating ?? 5)));
-              return (
-                <article className="testimonial" key={item.id}>
-                  <div className="stars">
-                    {"★".repeat(stars)}
-                    {"☆".repeat(5 - stars)}
-                  </div>
-                  <p>“{item.comment || item.title}”</p>
-                  <hr />
-                  <b>{item.customer}</b>
-                  <small>Verified owner · {item.product}</small>
-                </article>
-              );
-            })}
-          </div>
-        </section>
+        {displayTestimonials.length > 0 && (
+          <section className="section shell">
+            <div className="section-heading center">
+              <span className="eyebrow">Verified testimonials</span>
+              <h2>Words of Quiet Rest</h2>
+              <p>Approved reflections from Sendhur Velan Traders sleepers across India.</p>
+            </div>
+            <div className="testimonial-grid">
+              {displayTestimonials.map((item) => {
+                const stars = Math.max(1, Math.min(5, Math.round(item.rating ?? 5)));
+                return (
+                  <article className="testimonial" key={item.id}>
+                    <div className="stars">
+                      {"★".repeat(stars)}
+                      {"☆".repeat(5 - stars)}
+                    </div>
+                    <p>“{item.comment || item.title}”</p>
+                    <hr />
+                    <b>{item.customer}</b>
+                    <small>Verified owner · {item.product}</small>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         <section className="section blush-section" id="faq">
           <div className="faq shell">

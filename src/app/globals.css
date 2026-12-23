@@ -2401,7 +2401,12 @@ h3 {
   position: relative;
   aspect-ratio: 1;
   overflow: hidden;
-  background: #eee;
+  border: 1px solid var(--line);
+  background: white;
+}
+.cart-image img {
+  object-fit: contain;
+  padding: 4px;
 }
 .cart-line h2 {
   margin: 0;
@@ -4286,6 +4291,31 @@ dialog.admin-confirm-dialog::backdrop {
   color: var(--muted);
   font-size: 11px;
   line-height: 1.4;
+}
+.admin-specs-panel {
+  border: 1px solid #e7d5d2;
+  border-radius: 6px;
+  padding: 14px;
+  background: #fffaf9;
+}
+.admin-specs-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.admin-specs-header span {
+  color: var(--wine);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.admin-specs-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
 }
 .admin-form-error {
   margin: -8px 24px 14px;

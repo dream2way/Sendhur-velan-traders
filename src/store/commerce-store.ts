@@ -30,6 +30,7 @@ type CommerceState = {
   clearBuyNow: () => void;
   updateQuantity: (lineId: string, quantity: number) => void;
   removeFromCart: (lineId: string) => void;
+  removeLinesFromCart: (lineIds: string[]) => void;
   clearCart: () => void;
   hydrateCloudCommerce: (uid: string, cloudCart?: CartLine[], cloudWishlist?: string[]) => void;
   clearSessionCommerce: () => void;
@@ -116,6 +117,13 @@ export const useCommerceStore = create<CommerceState>()(
           cart: state.cart.filter((line) => line.lineId !== lineId),
           toast: { id: Date.now(), message: "Item removed from your bag." },
         })),
+      removeLinesFromCart: (lineIds) =>
+        set((state) => {
+          const removeSet = new Set(lineIds);
+          return {
+            cart: state.cart.filter((line) => !removeSet.has(line.lineId)),
+          };
+        }),
       clearCart: () => set({ cart: [] }),
       hydrateCloudCommerce: (uid, cloudCart = [], cloudWishlist = []) =>
         set((state) => {

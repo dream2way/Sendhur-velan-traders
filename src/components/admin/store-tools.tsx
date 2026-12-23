@@ -13,12 +13,7 @@ import {
 } from "@/lib/firebase/config";
 import { seedFirestoreIfNeeded } from "@/lib/firebase/firestore";
 import { buildCouponsSection, buildReviewsSection } from "@/lib/report-export";
-import {
-  initialCoupons,
-  initialReviews,
-  type StoreSettings,
-  useAdminStore,
-} from "@/store/admin-store";
+import { type StoreSettings, useAdminStore } from "@/store/admin-store";
 import { useCommerceStore } from "@/store/commerce-store";
 import { useProductStore } from "@/store/product-store";
 
@@ -539,21 +534,19 @@ function FirebaseStatusPanel() {
     setSeeding(true);
     setSyncMessage(null);
     try {
-      const seedCoupons = coupons.length ? coupons : initialCoupons;
-      const seedReviews = reviews.length ? reviews : initialReviews;
       const res = await seedFirestoreIfNeeded({
         products,
         orders,
         customers,
-        coupons: seedCoupons,
-        reviews: seedReviews,
+        coupons,
+        reviews,
         enquiries,
         returns,
         subscribers,
         settings,
         force: true,
       });
-      const text = `Synced ${res.count} products, ${seedCoupons.length} coupons, ${seedReviews.length} reviews, and store settings to Firestore.`;
+      const text = `Synced ${res.count} products, ${coupons.length} coupons, ${reviews.length} reviews, and store settings to Firestore.`;
       setSyncMessage({ ok: true, text });
       setToast(text);
     } catch (error) {

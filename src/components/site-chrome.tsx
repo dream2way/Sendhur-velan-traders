@@ -22,12 +22,6 @@ import { useProductStore } from "@/store/product-store";
 const navItems = [
   { label: "Home", href: "/", categoryMatch: null },
   { label: "Shop Mattresses", href: "/catalog", categoryMatch: "" },
-  {
-    label: "Latex Beds",
-    href: "/catalog?category=Natural%20Latex",
-    categoryMatch: "Natural Latex",
-  },
-  { label: "Orthopedic Beds", href: "/catalog?category=Orthopedic", categoryMatch: "Orthopedic" },
   { label: "Compare", href: "/compare", categoryMatch: null },
   { label: "Track Order", href: "/orders/track", categoryMatch: null },
   { label: "About Us", href: "/#about", categoryMatch: null },
@@ -93,9 +87,25 @@ export function Navbar() {
   const wishlist = useCommerceStore((state) => state.wishlist);
   const openConcierge = useCommerceStore((state) => state.openConcierge);
   const user = useAuthStore((state) => state.user);
+  const storeProducts = useProductStore((state) => state.products);
+  const hiddenCatalogs = useAdminStore((state) => state.settings.hiddenCatalogs);
 
-  const cartCount = hydrated ? cart.reduce((total, line) => total + line.quantity, 0) : 0;
-  const wishlistCount = hydrated ? wishlist.length : 0;
+  const activeProducts = hydrated ? storeProducts : seedProducts;
+  const activeHiddenCatalogs = hydrated ? (hiddenCatalogs ?? []) : [];
+
+  const cartCount = hydrated
+    ? cart.reduce((total, line) => {
+        const product = activeProducts.find((item) => item.id === line.productId);
+        if (!product || !isProductVisible(product, activeHiddenCatalogs)) return total;
+        return total + line.quantity;
+      }, 0)
+    : 0;
+  const wishlistCount = hydrated
+    ? wishlist.filter((productId) => {
+        const product = activeProducts.find((item) => item.id === productId);
+        return Boolean(product && isProductVisible(product, activeHiddenCatalogs));
+      }).length
+    : 0;
   const activeUser = hydrated ? user : null;
 
   useEffect(() => {

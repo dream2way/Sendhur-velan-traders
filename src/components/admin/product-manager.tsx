@@ -26,6 +26,7 @@ import {
   type Product,
   PRODUCT_COLOR_PRESETS,
   type ProductColorOption,
+  type ProductLayer,
   products as seedProducts,
   type VariantOverride,
 } from "@/data/products";
@@ -72,6 +73,15 @@ type EditorState = {
   thicknesses: string[];
   firmness: string[];
   featuresText: string;
+  coreMaterial: string;
+  coreDensity: string;
+  upholstery: string;
+  origin: string;
+  certifications: string;
+  hospitalityTag: string;
+  hospitalityNote: string;
+  layers?: ProductLayer[];
+  specsTouched: boolean;
   variantPrices: Record<string, VariantOverride>;
   manualVariantMrps: Record<string, true>;
 };
@@ -204,6 +214,7 @@ function makeGalleryFromProduct(product: Product): GalleryImageItem[] {
 
 function makeEditor(product?: Product, defaultCategory = "Natural Latex"): EditorState {
   if (product) {
+    const profile = getCategoryProfile(product.category);
     const manualVariantMrps: Record<string, true> = {};
     for (const [key, override] of Object.entries(product.variantPrices ?? {})) {
       if (override.originalPrice !== undefined && override.originalPrice > 0) {
@@ -230,10 +241,20 @@ function makeEditor(product?: Product, defaultCategory = "Natural Latex"): Edito
       thicknesses: product.thicknesses,
       firmness: product.firmness,
       featuresText: product.features.join(", "),
+      coreMaterial: product.coreMaterial ?? profile.coreMaterial,
+      coreDensity: product.coreDensity ?? profile.coreDensity,
+      upholstery: product.upholstery ?? profile.upholstery,
+      origin: product.origin ?? profile.origin,
+      certifications: product.certifications ?? profile.certifications,
+      hospitalityTag: product.hospitalityTag ?? profile.hospitalityTag,
+      hospitalityNote: product.hospitalityNote ?? profile.hospitalityNote,
+      layers: product.layers,
+      specsTouched: true,
       variantPrices: { ...(product.variantPrices ?? {}) },
       manualVariantMrps,
     };
   }
+  const defaultProfile = getCategoryProfile(defaultCategory);
   return {
     id: "",
     name: "",
@@ -253,7 +274,16 @@ function makeEditor(product?: Product, defaultCategory = "Natural Latex"): Edito
     sizes: ["Single", "Double", "Queen", "King"],
     thicknesses: ['6" Standard', '8" Royal'],
     firmness: ["Medium Firm 7/10"],
-    featuresText: "100% organic comfort, Breathable weave, Zero motion transfer",
+    featuresText: "Breathable comfort, Ergonomic support, Durable construction",
+    coreMaterial: defaultProfile.coreMaterial,
+    coreDensity: defaultProfile.coreDensity,
+    upholstery: defaultProfile.upholstery,
+    origin: defaultProfile.origin,
+    certifications: defaultProfile.certifications,
+    hospitalityTag: defaultProfile.hospitalityTag,
+    hospitalityNote: defaultProfile.hospitalityNote,
+    layers: defaultProfile.layers,
+    specsTouched: false,
     variantPrices: {},
     manualVariantMrps: {},
   };
@@ -482,6 +512,49 @@ export function ProductManager() {
       }
     }
     return changed ? nextMap : variantPrices;
+  }
+
+  function handleEditorCategoryChange(nextCategory: string) {
+    if (!editor) return;
+    if (!editor.specsTouched) {
+      const nextProfile = getCategoryProfile(nextCategory);
+      setEditor({
+        ...editor,
+        category: nextCategory,
+        architecture: nextCategory,
+        coreMaterial: nextProfile.coreMaterial,
+        coreDensity: nextProfile.coreDensity,
+        upholstery: nextProfile.upholstery,
+        origin: nextProfile.origin,
+        certifications: nextProfile.certifications,
+        hospitalityTag: nextProfile.hospitalityTag,
+        hospitalityNote: nextProfile.hospitalityNote,
+        layers: nextProfile.layers,
+      });
+      return;
+    }
+    setEditor({
+      ...editor,
+      category: nextCategory,
+      architecture: nextCategory,
+    });
+  }
+
+  function applyCategorySpecsDefaults() {
+    if (!editor) return;
+    const nextProfile = getCategoryProfile(editor.category);
+    setEditor({
+      ...editor,
+      coreMaterial: nextProfile.coreMaterial,
+      coreDensity: nextProfile.coreDensity,
+      upholstery: nextProfile.upholstery,
+      origin: nextProfile.origin,
+      certifications: nextProfile.certifications,
+      hospitalityTag: nextProfile.hospitalityTag,
+      hospitalityNote: nextProfile.hospitalityNote,
+      layers: nextProfile.layers,
+      specsTouched: false,
+    });
   }
 
   function handleBasePriceChange(rawValue: string) {
@@ -924,17 +997,14 @@ export function ProductManager() {
       stockCount,
       hidden: editor.hidden,
       variantPrices: cleanedVariantPrices,
-      coreMaterial: (sameCategory ? existing.coreMaterial : undefined) ?? profile.coreMaterial,
-      coreDensity: (sameCategory ? existing.coreDensity : undefined) ?? profile.coreDensity,
-      upholstery: (sameCategory ? existing.upholstery : undefined) ?? profile.upholstery,
-      origin: (sameCategory ? existing.origin : undefined) ?? profile.origin,
-      certifications:
-        (sameCategory ? existing.certifications : undefined) ?? profile.certifications,
-      hospitalityTag:
-        (sameCategory ? existing.hospitalityTag : undefined) ?? profile.hospitalityTag,
-      hospitalityNote:
-        (sameCategory ? existing.hospitalityNote : undefined) ?? profile.hospitalityNote,
-      layers: (sameCategory ? existing.layers : undefined) ?? profile.layers,
+      coreMaterial: editor.coreMaterial.trim() || profile.coreMaterial,
+      coreDensity: editor.coreDensity.trim() || profile.coreDensity,
+      upholstery: editor.upholstery.trim() || profile.upholstery,
+      origin: editor.origin.trim() || profile.origin,
+      certifications: editor.certifications.trim() || profile.certifications,
+      hospitalityTag: editor.hospitalityTag.trim() || profile.hospitalityTag,
+      hospitalityNote: editor.hospitalityNote.trim() || profile.hospitalityNote,
+      layers: editor.layers ?? (sameCategory ? existing.layers : undefined) ?? profile.layers,
     };
 
     const item: Product = {
@@ -1484,24 +1554,12 @@ export function ProductManager() {
                     <input
                       value={editor.category}
                       placeholder="Enter new catalog name"
-                      onChange={(event) =>
-                        setEditor({
-                          ...editor,
-                          category: event.target.value,
-                          architecture: event.target.value,
-                        })
-                      }
+                      onChange={(event) => handleEditorCategoryChange(event.target.value)}
                     />
                   ) : (
                     <select
                       value={editor.category}
-                      onChange={(event) =>
-                        setEditor({
-                          ...editor,
-                          category: event.target.value,
-                          architecture: event.target.value,
-                        })
-                      }
+                      onChange={(event) => handleEditorCategoryChange(event.target.value)}
                     >
                       {allCatalogs.map((category) => (
                         <option key={category}>{category}</option>
@@ -2019,6 +2077,112 @@ export function ProductManager() {
                   onChange={(event) => setEditor({ ...editor, description: event.target.value })}
                 />
               </label>
+
+              <div className="full admin-specs-panel">
+                <div className="admin-specs-header">
+                  <span>Specifications &amp; Technical Dossier</span>
+                  <button
+                    type="button"
+                    className="admin-inline-catalog-btn"
+                    onClick={applyCategorySpecsDefaults}
+                  >
+                    Apply {editor.category.trim() || "catalog"} defaults
+                  </button>
+                </div>
+                <div className="admin-specs-grid">
+                  <label>
+                    Core substance
+                    <input
+                      value={editor.coreMaterial}
+                      onChange={(event) =>
+                        setEditor({
+                          ...editor,
+                          coreMaterial: event.target.value,
+                          specsTouched: true,
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Core density
+                    <input
+                      value={editor.coreDensity}
+                      onChange={(event) =>
+                        setEditor({
+                          ...editor,
+                          coreDensity: event.target.value,
+                          specsTouched: true,
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Upholstery
+                    <input
+                      value={editor.upholstery}
+                      onChange={(event) =>
+                        setEditor({
+                          ...editor,
+                          upholstery: event.target.value,
+                          specsTouched: true,
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Material tag
+                    <input
+                      value={editor.hospitalityTag}
+                      onChange={(event) =>
+                        setEditor({
+                          ...editor,
+                          hospitalityTag: event.target.value,
+                          specsTouched: true,
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Certifications
+                    <input
+                      value={editor.certifications}
+                      onChange={(event) =>
+                        setEditor({
+                          ...editor,
+                          certifications: event.target.value,
+                          specsTouched: true,
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Craft origin
+                    <input
+                      value={editor.origin}
+                      onChange={(event) =>
+                        setEditor({
+                          ...editor,
+                          origin: event.target.value,
+                          specsTouched: true,
+                        })
+                      }
+                    />
+                  </label>
+                  <label className="full">
+                    Material specification note
+                    <input
+                      value={editor.hospitalityNote}
+                      onChange={(event) =>
+                        setEditor({
+                          ...editor,
+                          hospitalityNote: event.target.value,
+                          specsTouched: true,
+                        })
+                      }
+                    />
+                  </label>
+                </div>
+              </div>
             </div>
             {error && <p className="admin-form-error">{error}</p>}
             <footer>

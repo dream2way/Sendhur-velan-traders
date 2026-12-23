@@ -110,6 +110,7 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
   const updateQuantity = useCommerceStore((state) => state.updateQuantity);
   const updateBuyNowQuantity = useCommerceStore((state) => state.updateBuyNowQuantity);
   const removeFromCart = useCommerceStore((state) => state.removeFromCart);
+  const removeLinesFromCart = useCommerceStore((state) => state.removeLinesFromCart);
   const clearCart = useCommerceStore((state) => state.clearCart);
   const clearBuyNow = useCommerceStore((state) => state.clearBuyNow);
   const toggleWishlist = useCommerceStore((state) => state.toggleWishlist);
@@ -242,7 +243,7 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
     const found = activeCoupons.find((item) => item.code.toUpperCase() === code);
     if (!found) {
       setAppliedCouponCode(null);
-      setCouponError("Invalid code. Try ROYALREST (5% off) or FIRSTSLEEP (10% off).");
+      setCouponError("Invalid coupon code. Check the code and try again.");
       return;
     }
     if (!found.active) {
@@ -589,9 +590,7 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
                         clearBuyNow();
                         router.replace("/cart");
                       } else {
-                        for (const id of unavailableLineIds) {
-                          removeFromCart(id);
-                        }
+                        removeLinesFromCart(unavailableLineIds);
                       }
                     }}
                   >
@@ -622,11 +621,7 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
                       type="button"
                       variant="ghost"
                       className="button-small"
-                      onClick={() => {
-                        for (const id of unavailableLineIds) {
-                          removeFromCart(id);
-                        }
-                      }}
+                      onClick={() => removeLinesFromCart(unavailableLineIds)}
                     >
                       Dismiss
                     </Button>
@@ -941,7 +936,7 @@ function OrderSummary({
           <input
             value={coupon}
             onChange={(event) => setCoupon(event.target.value)}
-            placeholder="Try ROYALREST or FIRSTSLEEP"
+            placeholder="Enter coupon code"
             aria-label="Coupon code"
           />
           <button type="button" onClick={onApply}>
