@@ -100,7 +100,6 @@ function ProductDetailContent({ product, products }: { product: Product; product
   const router = useRouter();
   const hydrated = useHydrated();
   const profile = getCategoryProfile(product.category);
-  const layers = product.layers ?? profile.layers;
   const coreMaterial = product.coreMaterial ?? profile.coreMaterial;
   const coreDensity = product.coreDensity ?? profile.coreDensity;
   const upholstery = product.upholstery ?? profile.upholstery;
@@ -879,27 +878,6 @@ function ProductDetailContent({ product, products }: { product: Product; product
                 ⌂<b>White glove</b>
                 <small>Scheduled delivery</small>
               </span>
-            </div>
-          </div>
-        </section>
-
-        <section className="anatomy-section">
-          <div className="shell">
-            <span className="eyebrow">Uncompromising quality</span>
-            <h2>Anatomy of {product.name}</h2>
-            <p>
-              Crafted with {coreMaterial} and {upholstery}. Every layer is tuned for durability,
-              breathability, and balanced sleep support.
-            </p>
-            <div className="anatomy-grid">
-              {layers.map((layer, index) => (
-                <article className={index === 1 ? "focus" : ""} key={layer.title}>
-                  <span>{layer.tag}</span>
-                  <h3>{layer.title}</h3>
-                  <p>{layer.text}</p>
-                  <small>{layer.highlight}</small>
-                </article>
-              ))}
             </div>
           </div>
         </section>

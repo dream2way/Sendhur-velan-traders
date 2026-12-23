@@ -1,7 +1,7 @@
 export const SITE_NAME = "Sendhur Velan Traders";
 export const SITE_TAGLINE = "Premium Sleep Systems";
 export const SITE_PHONE_PRIMARY = "+91 98840 47459";
-export const SITE_PHONE_SECONDARY = "+91 8072 542 772";
+export const SITE_PHONE_SECONDARY = "+91 80725 42772";
 export const SITE_WHATSAPP_NUMBER = "919884047459";
 export const SITE_EMAIL = "senthurvelantradersofficial@gmail.com";
 export const SITE_DESCRIPTION =

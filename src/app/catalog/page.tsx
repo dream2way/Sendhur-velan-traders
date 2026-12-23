@@ -565,7 +565,7 @@ function CatalogInner({
             </div>
             <div>
               <a href="tel:+919884047459">☎ +91 98840 47459</a>
-              <a href="tel:+918072542772">☎ +91 8072 542 772</a>
+              <a href="tel:+918072542772">☎ +91 80725 42772</a>
               <Button
                 type="button"
                 variant="gold"
@@ -655,7 +655,7 @@ function FilterPanel({
         <h3>Need guidance selecting density?</h3>
         <p>Talk directly to master mattress craftsmen in Coimbatore.</p>
         <a href="tel:+919884047459">☎ Direct: +91 98840 47459</a>
-        <a href="tel:+918072542772">☎ Support: +91 8072 542 772</a>
+        <a href="tel:+918072542772">☎ Support: +91 80725 42772</a>
         <button type="button" className="concierge-card-btn" onClick={onConcierge}>
           Request sleep consultation →
         </button>
