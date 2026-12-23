@@ -7,7 +7,6 @@ import { isFirebaseConfigured } from "@/lib/firebase/config";
 import {
   adjustFirestoreStock,
   deleteFirestoreProduct,
-  resetFirestoreProducts,
   upsertFirestoreProduct,
 } from "@/lib/firebase/firestore";
 import { useCommerceStore } from "@/store/commerce-store";
@@ -52,7 +51,6 @@ type ProductStore = {
     direction: -1 | 1,
     options?: { syncRemote?: boolean },
   ) => void;
-  resetProducts: () => void;
 };
 
 export const useProductStore = create<ProductStore>()(
@@ -223,22 +221,6 @@ export const useProductStore = create<ProductStore>()(
           void adjustFirestoreStock(snapshot, items, direction).catch((err) => {
             console.error(err);
             useCommerceStore.getState().setToast("Stock updated locally, but cloud sync failed.");
-          });
-        }
-      },
-      resetProducts: () => {
-        set({
-          products: seedProducts,
-          catalogs: DEFAULT_CATALOGS,
-          customCatalogs: [],
-          removedDefaultCatalogs: [],
-        });
-        if (isFirebaseConfigured) {
-          void resetFirestoreProducts(seedProducts).catch((err) => {
-            console.error(err);
-            useCommerceStore
-              .getState()
-              .setToast("Catalog reset locally, but cloud sync failed. Check admin permissions.");
           });
         }
       },

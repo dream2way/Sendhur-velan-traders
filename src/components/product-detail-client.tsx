@@ -4,6 +4,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Heart,
   Ruler,
   Scale,
@@ -16,7 +18,7 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { NotFoundView } from "@/components/not-found-view";
@@ -108,6 +110,20 @@ function ProductDetailContent({ product, products }: { product: Product; product
   const hospitalityNote = product.hospitalityNote ?? profile.hospitalityNote;
 
   const [activeImage, setActiveImage] = useState(0);
+  const [liveAnnouncement, setLiveAnnouncement] = useState("");
+  const [isDraggingGallery, setIsDraggingGallery] = useState(false);
+  const galleryTrackRef = useRef<HTMLDivElement>(null);
+  const pendingSlideRef = useRef<number | null>(null);
+  const lastSettledIndexRef = useRef(0);
+  const scrollRafRef = useRef<number | null>(null);
+  const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dragStateRef = useRef<{
+    active: boolean;
+    startX: number;
+    startScrollLeft: number;
+    startIndex: number;
+    moved: boolean;
+  } | null>(null);
   const [selectedColorState, setSelectedColor] = useState("");
   const [sizeState, setSize] = useState(
     product.sizes[Math.min(2, product.sizes.length - 1)] ?? "Queen",
@@ -257,12 +273,101 @@ function ProductDetailContent({ product, products }: { product: Product; product
     [colorGroups, selectedColorState],
   );
 
-  const galleryImages = selectedColor?.images.length
-    ? selectedColor.images
-    : product.images.length > 0
-      ? product.images
-      : ["/images/mattress-1.jpg"];
-  const activeImgSrc = galleryImages[activeImage % galleryImages.length];
+  const galleryImages = useMemo(() => {
+    const seen = new Set<string>();
+    const ordered: string[] = [];
+    const addUrl = (url: string) => {
+      const clean = url.trim();
+      if (!clean || seen.has(clean)) return;
+      seen.add(clean);
+      ordered.push(clean);
+    };
+    for (const url of product.images) addUrl(url);
+    for (const group of colorGroups) {
+      for (const url of group.images) addUrl(url);
+    }
+    return ordered.length > 0 ? ordered : ["/images/mattress-1.jpg"];
+  }, [colorGroups, product.images]);
+  const currentImageIndex = activeImage % galleryImages.length;
+
+  const scrollToSlide = useCallback(
+    (targetIndex: number, behavior?: ScrollBehavior) => {
+      const total = galleryImages.length;
+      if (total <= 1) return;
+      const normalized = ((targetIndex % total) + total) % total;
+      pendingSlideRef.current = normalized;
+      setActiveImage(normalized);
+      const track = galleryTrackRef.current;
+      if (!track) return;
+      const prefersReducedMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const resolvedBehavior = prefersReducedMotion ? "auto" : (behavior ?? "smooth");
+      track.scrollTo({
+        left: normalized * track.clientWidth,
+        behavior: resolvedBehavior,
+      });
+      if (resolvedBehavior === "auto") {
+        pendingSlideRef.current = null;
+        if (lastSettledIndexRef.current !== normalized) {
+          lastSettledIndexRef.current = normalized;
+          setLiveAnnouncement(`Image ${normalized + 1} of ${total}`);
+        }
+      }
+    },
+    [galleryImages.length],
+  );
+
+  function handleSelectColor(colorName: string) {
+    setSelectedColor(colorName);
+    const group = colorGroups.find((candidate) => candidate.name === colorName);
+    const firstColorImg = group?.images[0]?.trim();
+    if (firstColorImg) {
+      const targetIndex = galleryImages.indexOf(firstColorImg);
+      if (targetIndex >= 0) {
+        scrollToSlide(targetIndex);
+      }
+    }
+  }
+
+  const handleGallerySettle = useCallback(() => {
+    const track = galleryTrackRef.current;
+    if (!track || galleryImages.length <= 1) return;
+    const width = track.clientWidth || 1;
+    const settled = Math.max(
+      0,
+      Math.min(galleryImages.length - 1, Math.round(track.scrollLeft / width)),
+    );
+    pendingSlideRef.current = null;
+    setActiveImage(settled);
+    if (lastSettledIndexRef.current !== settled) {
+      lastSettledIndexRef.current = settled;
+      setLiveAnnouncement(`Image ${settled + 1} of ${galleryImages.length}`);
+    }
+  }, [galleryImages.length]);
+
+  useEffect(() => {
+    const track = galleryTrackRef.current;
+    if (!track || galleryImages.length <= 1) return;
+    const supportsScrollEnd = "onscrollend" in window;
+    const onScrollEnd = () => handleGallerySettle();
+    if (supportsScrollEnd) {
+      track.addEventListener("scrollend", onScrollEnd);
+    }
+    const onResize = () => {
+      const idx = lastSettledIndexRef.current % galleryImages.length;
+      track.scrollTo({ left: idx * track.clientWidth, behavior: "auto" });
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      if (supportsScrollEnd) {
+        track.removeEventListener("scrollend", onScrollEnd);
+      }
+      window.removeEventListener("resize", onResize);
+      if (scrollRafRef.current !== null) cancelAnimationFrame(scrollRafRef.current);
+      if (settleTimerRef.current !== null) clearTimeout(settleTimerRef.current);
+    };
+  }, [galleryImages.length, handleGallerySettle]);
 
   function addAndGo(checkout = false) {
     if (isOutOfStock) return;
@@ -352,69 +457,180 @@ function ProductDetailContent({ product, products }: { product: Product; product
 
         <section className="product-detail shell">
           <div className="gallery-column">
-            <div className="main-gallery">
-              <Image
-                src={activeImgSrc}
-                alt={selectedColor ? `${product.name} - ${selectedColor.name}` : product.name}
-                fill
-                priority
-                unoptimized={activeImgSrc.startsWith("data:image/")}
-                sizes="(max-width: 950px) 96vw, 52vw"
-              />
-              {isOutOfStock && <span className="micro-view">Out of stock</span>}
-            </div>
-            {colorGroups.length > 1 && selectedColor && (
-              <div className="pdp-color-bar" role="group" aria-label="Product color options">
-                <span className="pdp-color-label">
-                  Color: <b>{selectedColor.name}</b>
-                </span>
-                <div className="pdp-color-swatches">
-                  {colorGroups.map((group) => {
-                    const isSelected = group.name === selectedColor.name;
-                    return (
-                      <button
-                        type="button"
-                        key={group.name}
-                        className={`pdp-color-swatch ${isSelected ? "selected" : ""}`}
-                        aria-pressed={isSelected}
-                        onClick={() => {
-                          setSelectedColor(group.name);
-                          setActiveImage(0);
-                        }}
-                      >
-                        <span
-                          className="pdp-color-dot"
-                          style={{ backgroundColor: group.hex }}
-                          aria-hidden="true"
-                        />
-                        <span>{group.name}</span>
-                      </button>
-                    );
-                  })}
+            <div
+              className="main-gallery"
+              role="region"
+              aria-roledescription="carousel"
+              aria-label={`${product.name} product images`}
+            >
+              {galleryImages.length > 1 && (
+                <div className="main-gallery-controls">
+                  <button
+                    type="button"
+                    className="main-gallery-arrow"
+                    aria-label="Previous image"
+                    onClick={() => scrollToSlide(currentImageIndex - 1)}
+                  >
+                    <ChevronLeft size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    className="main-gallery-arrow"
+                    aria-label="Next image"
+                    onClick={() => scrollToSlide(currentImageIndex + 1)}
+                  >
+                    <ChevronRight size={18} />
+                  </button>
                 </div>
+              )}
+              <div
+                ref={galleryTrackRef}
+                className={`main-gallery-track ${galleryImages.length > 1 ? "is-swipeable" : ""} ${isDraggingGallery ? "is-dragging" : ""}`.trim()}
+                tabIndex={galleryImages.length > 1 ? 0 : undefined}
+                role="group"
+                aria-label="Product image slides"
+                onScroll={() => {
+                  const track = galleryTrackRef.current;
+                  if (!track || galleryImages.length <= 1) return;
+                  if (!("onscrollend" in globalThis)) {
+                    if (settleTimerRef.current !== null) clearTimeout(settleTimerRef.current);
+                    settleTimerRef.current = setTimeout(handleGallerySettle, 140);
+                  }
+                  if (dragStateRef.current?.active || pendingSlideRef.current !== null) return;
+                  if (scrollRafRef.current !== null) cancelAnimationFrame(scrollRafRef.current);
+                  scrollRafRef.current = requestAnimationFrame(() => {
+                    const width = track.clientWidth || 1;
+                    const nearest = Math.max(
+                      0,
+                      Math.min(galleryImages.length - 1, Math.round(track.scrollLeft / width)),
+                    );
+                    setActiveImage((prev) => (prev === nearest ? prev : nearest));
+                  });
+                }}
+                onKeyDown={(event) => {
+                  if (galleryImages.length <= 1) return;
+                  if (event.key === "ArrowLeft") {
+                    event.preventDefault();
+                    scrollToSlide(currentImageIndex - 1);
+                  } else if (event.key === "ArrowRight") {
+                    event.preventDefault();
+                    scrollToSlide(currentImageIndex + 1);
+                  }
+                }}
+                onPointerDown={(event) => {
+                  if (
+                    event.pointerType !== "mouse" ||
+                    event.button !== 0 ||
+                    galleryImages.length <= 1
+                  ) {
+                    return;
+                  }
+                  const track = galleryTrackRef.current;
+                  if (!track) return;
+                  track.setPointerCapture(event.pointerId);
+                  dragStateRef.current = {
+                    active: true,
+                    startX: event.clientX,
+                    startScrollLeft: track.scrollLeft,
+                    startIndex: currentImageIndex,
+                    moved: false,
+                  };
+                  setIsDraggingGallery(true);
+                }}
+                onPointerMove={(event) => {
+                  const drag = dragStateRef.current;
+                  const track = galleryTrackRef.current;
+                  if (!drag?.active || !track) return;
+                  const dx = event.clientX - drag.startX;
+                  if (Math.abs(dx) > 4) {
+                    drag.moved = true;
+                  }
+                  if (drag.moved) {
+                    track.scrollLeft = drag.startScrollLeft - dx;
+                  }
+                }}
+                onPointerUp={(event) => {
+                  const drag = dragStateRef.current;
+                  const track = galleryTrackRef.current;
+                  if (!drag?.active || !track) return;
+                  const dx = event.clientX - drag.startX;
+                  const width = track.clientWidth || 1;
+                  const startIdx = drag.startIndex;
+                  const moved = drag.moved;
+                  dragStateRef.current = null;
+                  setIsDraggingGallery(false);
+                  if (track.hasPointerCapture(event.pointerId)) {
+                    track.releasePointerCapture(event.pointerId);
+                  }
+                  if (!moved) return;
+                  let targetIdx = startIdx;
+                  if (Math.abs(dx) >= Math.min(45, width * 0.14)) {
+                    if (Math.abs(dx) > width * 0.65) {
+                      targetIdx = Math.max(
+                        0,
+                        Math.min(galleryImages.length - 1, Math.round(track.scrollLeft / width)),
+                      );
+                    } else if (dx < 0) {
+                      targetIdx = Math.min(galleryImages.length - 1, startIdx + 1);
+                    } else {
+                      targetIdx = Math.max(0, startIdx - 1);
+                    }
+                  }
+                  requestAnimationFrame(() => scrollToSlide(targetIdx));
+                }}
+                onPointerCancel={(event) => {
+                  const track = galleryTrackRef.current;
+                  if (track && track.hasPointerCapture(event.pointerId)) {
+                    track.releasePointerCapture(event.pointerId);
+                  }
+                  if (dragStateRef.current?.active) {
+                    const startIdx = dragStateRef.current.startIndex;
+                    dragStateRef.current = null;
+                    setIsDraggingGallery(false);
+                    requestAnimationFrame(() => scrollToSlide(startIdx));
+                  }
+                }}
+              >
+                {galleryImages.map((image, index) => (
+                  <div
+                    className="main-gallery-slide"
+                    key={`${image.slice(0, 40)}-${index}`}
+                    role="group"
+                    aria-roledescription="slide"
+                    aria-label={`${index + 1} of ${galleryImages.length}`}
+                  >
+                    <Image
+                      src={image}
+                      alt={`${product.name} view ${index + 1}`}
+                      fill
+                      priority={index === 0}
+                      draggable={false}
+                      unoptimized={image.startsWith("data:image/")}
+                      sizes="(max-width: 950px) 96vw, 52vw"
+                    />
+                  </div>
+                ))}
               </div>
-            )}
-            {colorGroups.length === 1 && (
-              <div className="pdp-color-bar pdp-color-single">
-                <span className="pdp-color-label">
-                  Color:
-                  <span
-                    className="pdp-color-dot"
-                    style={{ backgroundColor: colorGroups[0].hex }}
-                    aria-hidden="true"
-                  />
-                  <b>{colorGroups[0].name}</b>
+              {galleryImages.length > 1 && (
+                <span className="gallery-slide-counter" aria-hidden="true">
+                  {currentImageIndex + 1} / {galleryImages.length}
                 </span>
-              </div>
-            )}
+              )}
+              {isOutOfStock && <span className="micro-view">Out of stock</span>}
+              <p className="visually-hidden" role="status" aria-live="polite">
+                {liveAnnouncement}
+              </p>
+            </div>
             {galleryImages.length > 1 && (
-              <div className="thumbnails">
+              <div className="thumbnails" role="group" aria-label="Choose product image">
                 {galleryImages.map((image, index) => (
                   <button
                     type="button"
-                    className={index === activeImage ? "selected" : ""}
+                    className={index === currentImageIndex ? "selected" : ""}
+                    aria-pressed={index === currentImageIndex}
+                    aria-label={`View image ${index + 1} of ${galleryImages.length}`}
                     key={`${image.slice(0, 40)}-${index}`}
-                    onClick={() => setActiveImage(index)}
+                    onClick={() => scrollToSlide(index)}
                   >
                     <Image
                       src={image}
@@ -547,6 +763,47 @@ function ProductDetailContent({ product, products }: { product: Product; product
               selected={firmness}
               onSelect={setFirmness}
             />
+            {colorGroups.length > 0 && selectedColor && (
+              <div className="option-group" role="group" aria-label="Select color">
+                <div className="option-heading">
+                  <b>4. Select color</b>
+                  <span>{selectedColor.name}</span>
+                </div>
+                <div className="pdp-color-swatches">
+                  {colorGroups.map((group) => {
+                    const isSelected = group.name === selectedColor.name;
+                    const previewUrl = group.images[0]?.trim();
+                    return (
+                      <button
+                        type="button"
+                        key={group.name}
+                        className={`pdp-color-swatch ${isSelected ? "selected" : ""}`}
+                        aria-pressed={isSelected}
+                        onClick={() => handleSelectColor(group.name)}
+                      >
+                        {previewUrl && (
+                          <span className="pdp-color-thumb" aria-hidden="true">
+                            <Image
+                              src={previewUrl}
+                              alt=""
+                              fill
+                              unoptimized={previewUrl.startsWith("data:image/")}
+                              sizes="28px"
+                            />
+                          </span>
+                        )}
+                        <span
+                          className="pdp-color-dot"
+                          style={{ backgroundColor: group.hex }}
+                          aria-hidden="true"
+                        />
+                        <span>{group.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="quantity-pin">
               <div>

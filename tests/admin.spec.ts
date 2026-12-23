@@ -55,11 +55,22 @@ test.describe("Atelier Control Room", () => {
         page.locator(".admin-toolbar").getByRole("button", { name: /Hide catalog/i }),
       ).toBeVisible();
 
-      // Remove empty custom catalog
+      // Remove empty custom catalog (asks for confirmation first)
       await page
         .locator(".admin-toolbar")
         .getByRole("button", { name: /Remove catalog/i })
         .click();
+      const removeDialog = page.getByRole("dialog", { name: /Remove “Organic Coir”\?/i });
+      await expect(removeDialog).toBeVisible();
+      await removeDialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(organicTab).toBeVisible();
+
+      await page
+        .locator(".admin-toolbar")
+        .getByRole("button", { name: /Remove catalog/i })
+        .click();
+      await expect(removeDialog).toBeVisible();
+      await removeDialog.getByRole("button", { name: "Confirm remove" }).click();
       await expect(organicTab).toHaveCount(0);
 
       // Toggle Hide / Show product on All Catalogs
@@ -72,6 +83,21 @@ test.describe("Atelier Control Room", () => {
       await expect(page.getByRole("button", { name: "Show Natural Latex Mattress" })).toBeVisible();
       await page.getByRole("button", { name: "Show Natural Latex Mattress" }).click();
       await expect(hideProductBtn).toBeVisible();
+
+      // Remove product asks for confirmation first
+      const removeProductBtn = page.getByRole("button", { name: "Remove Natural Latex Mattress" });
+      await removeProductBtn.click();
+      const removeProductDialog = page.getByRole("dialog", {
+        name: /Remove “Natural Latex Mattress”\?/i,
+      });
+      await expect(removeProductDialog).toBeVisible();
+      await removeProductDialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(removeProductBtn).toBeVisible();
+
+      await removeProductBtn.click();
+      await expect(removeProductDialog).toBeVisible();
+      await removeProductDialog.getByRole("button", { name: "Confirm remove" }).click();
+      await expect(removeProductBtn).toHaveCount(0);
 
       // Check Grid and Details views fit across mobile, tablet, and laptop widths
       await page.getByRole("button", { name: "Grid view" }).click();

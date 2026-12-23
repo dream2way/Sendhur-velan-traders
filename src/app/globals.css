@@ -1499,9 +1499,107 @@ h3 {
   border: 1px solid var(--line);
   background: white;
 }
-.main-gallery img {
+.main-gallery-track {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: pan-x pan-y pinch-zoom;
+}
+.main-gallery-track::-webkit-scrollbar {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .main-gallery-track {
+    scroll-behavior: smooth;
+  }
+}
+.main-gallery-track.is-swipeable {
+  cursor: grab;
+  user-select: none;
+}
+.main-gallery-track.is-dragging {
+  cursor: grabbing;
+  scroll-snap-type: none;
+  scroll-behavior: auto;
+}
+.main-gallery-track:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+.main-gallery-slide {
+  position: relative;
+  flex: 0 0 100%;
+  width: 100%;
+  height: 100%;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+.main-gallery-slide img {
   object-fit: contain;
   padding: 8px;
+  pointer-events: none;
+}
+.main-gallery-controls {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  pointer-events: none;
+}
+.main-gallery-arrow {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(69, 6, 16, 0.18);
+  border-radius: 999px;
+  color: var(--wine);
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 12px rgba(42, 5, 11, 0.12);
+  pointer-events: auto;
+  touch-action: manipulation;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.15s ease;
+}
+.main-gallery-arrow:hover {
+  color: white;
+  background: var(--wine);
+}
+.main-gallery-arrow:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.gallery-slide-counter {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  z-index: 2;
+  border-radius: 999px;
+  padding: 4px 10px;
+  color: white;
+  background: rgba(42, 5, 11, 0.78);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  pointer-events: none;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .gallery-warranty,
 .micro-view {
@@ -1583,6 +1681,19 @@ h3 {
   border-radius: 50%;
   border: 1px solid rgba(0, 0, 0, 0.2);
   flex-shrink: 0;
+}
+.pdp-color-thumb {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  overflow: hidden;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  background: white;
+  flex-shrink: 0;
+}
+.pdp-color-thumb img {
+  object-fit: cover;
 }
 .thumbnails {
   display: grid;
@@ -3937,10 +4048,24 @@ h3 {
   margin-top: 14px;
 }
 .admin-confirm-copy {
-  margin: 0 0 16px;
+  margin: 0;
+  padding: 20px 24px;
   color: var(--text);
   font-size: 13px;
   line-height: 1.5;
+}
+dialog.admin-confirm-dialog {
+  margin: auto;
+  border: 0;
+  padding: 0;
+}
+dialog.admin-confirm-dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog.admin-confirm-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(42, 5, 11, 0.55);
 }
 .is-hidden-item {
   opacity: 0.58;

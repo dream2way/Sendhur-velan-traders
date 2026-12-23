@@ -10,14 +10,13 @@ import {
   LayoutGrid,
   List,
   PackagePlus,
-  RotateCcw,
   Search,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
 import Image from "next/image";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ReportExportBar } from "@/components/admin/report-export-bar";
 import { Button } from "@/components/ui";
 import {
@@ -77,6 +76,10 @@ type EditorState = {
   manualVariantMrps: Record<string, true>;
 };
 
+type ConfirmDeleteTarget =
+  | { type: "catalog"; name: string }
+  | { type: "product"; id: string; name: string; category: string };
+
 const MAX_GALLERY_IMAGES = 15;
 
 const allSizes = ["Single", "Double", "Queen", "King", "Custom Bespoke", "Standard"];
@@ -116,18 +119,27 @@ function isValidImageSource(src: string): boolean {
   }
 }
 
-function resizeImageToDataUrl(file: File, targetMaxBytes = 42_000): Promise<string> {
+function resizeImageToDataUrl(file: File, targetMaxBytes = 180_000): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
       const img = new window.Image();
       img.onload = () => {
         const steps = [
-          { maxWidth: 720, quality: 0.72 },
-          { maxWidth: 600, quality: 0.62 },
-          { maxWidth: 480, quality: 0.52 },
-          { maxWidth: 380, quality: 0.45 },
+          { maxWidth: 1600, quality: 0.9 },
+          { maxWidth: 1400, quality: 0.85 },
+          { maxWidth: 1200, quality: 0.82 },
+          { maxWidth: 1000, quality: 0.76 },
+          { maxWidth: 850, quality: 0.7 },
+          { maxWidth: 720, quality: 0.62 },
+          { maxWidth: 600, quality: 0.55 },
         ];
+        const probe = document.createElement("canvas");
+        probe.width = 1;
+        probe.height = 1;
+        const mimeType = probe.toDataURL("image/webp", 0.9).startsWith("data:image/webp")
+          ? "image/webp"
+          : "image/jpeg";
         let output = "";
         for (const step of steps) {
           const scale = img.width > step.maxWidth ? step.maxWidth / img.width : 1;
@@ -139,8 +151,10 @@ function resizeImageToDataUrl(file: File, targetMaxBytes = 42_000): Promise<stri
             resolve(String(reader.result));
             return;
           }
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "high";
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          output = canvas.toDataURL("image/jpeg", step.quality);
+          output = canvas.toDataURL(mimeType, step.quality);
           if (output.length <= targetMaxBytes) {
             break;
           }
@@ -254,7 +268,6 @@ export function ProductManager() {
   const saveProduct = useProductStore((state) => state.saveProduct);
   const toggleProductVisibility = useProductStore((state) => state.toggleProductVisibility);
   const removeProduct = useProductStore((state) => state.removeProduct);
-  const resetProducts = useProductStore((state) => state.resetProducts);
   const settings = useAdminStore((state) => state.settings);
   const saveSettings = useAdminStore((state) => state.saveSettings);
   const toggleCatalogVisibility = useAdminStore((state) => state.toggleCatalogVisibility);
@@ -273,7 +286,9 @@ export function ProductManager() {
   const [viewMode, setViewMode] = useState<"list" | "grid">("list");
   const [newCatalogOpen, setNewCatalogOpen] = useState(false);
   const [newCatalogName, setNewCatalogName] = useState("");
-  const [confirmRemoveCatalog, setConfirmRemoveCatalog] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<ConfirmDeleteTarget | null>(null);
+  const confirmDialogRef = useRef<HTMLDialogElement>(null);
+  const confirmBackdropPressRef = useRef(false);
   const [inlineNewCatalog, setInlineNewCatalog] = useState(false);
   const [customThicknessInput, setCustomThicknessInput] = useState("");
   const [sessionCustomThicknesses, setSessionCustomThicknesses] = useState<string[]>([]);
@@ -285,17 +300,28 @@ export function ProductManager() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!editor && !newCatalogOpen && !confirmRemoveCatalog) return;
+    if (!editor && !newCatalogOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setEditor(null);
         setNewCatalogOpen(false);
-        setConfirmRemoveCatalog(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [confirmRemoveCatalog, editor, newCatalogOpen]);
+  }, [editor, newCatalogOpen]);
+
+  useEffect(() => {
+    const dialog = confirmDialogRef.current;
+    if (!dialog) return;
+    if (confirmDelete) {
+      if (!dialog.open) {
+        dialog.showModal();
+      }
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  }, [confirmDelete]);
 
   const allCatalogs = useMemo(() => {
     const base = hydrated ? storeCatalogs : DEFAULT_CATALOGS;
@@ -354,31 +380,38 @@ export function ProductManager() {
   }
 
   function requestRemoveCatalog(catalogName: string) {
-    const count = products.filter(
-      (p) => p.category.toLowerCase() === catalogName.toLowerCase(),
-    ).length;
-    if (count === 0) {
-      removeCatalog(catalogName);
-      syncCatalogSettings(catalogName);
-      if (activeCatalog.toLowerCase() === catalogName.toLowerCase()) {
-        setActiveCatalog("All");
-      }
-      setToast(`Catalog "${catalogName}" removed.`);
-      return;
-    }
-    setConfirmRemoveCatalog(catalogName);
+    setConfirmDelete({ type: "catalog", name: catalogName });
   }
 
-  function confirmDeleteCatalog() {
-    if (!confirmRemoveCatalog) return;
-    const removed = confirmRemoveCatalog;
-    removeCatalog(removed);
-    syncCatalogSettings(removed);
-    if (activeCatalog.toLowerCase() === removed.toLowerCase()) {
-      setActiveCatalog("All");
+  function requestRemoveProduct(product: Product) {
+    setConfirmDelete({
+      type: "product",
+      id: product.id,
+      name: product.name,
+      category: product.category,
+    });
+  }
+
+  const confirmRemoveCount =
+    confirmDelete?.type === "catalog"
+      ? products.filter((p) => p.category.toLowerCase() === confirmDelete.name.toLowerCase()).length
+      : 0;
+
+  function handleConfirmDelete() {
+    if (!confirmDelete) return;
+    if (confirmDelete.type === "catalog") {
+      const removed = confirmDelete.name;
+      removeCatalog(removed);
+      syncCatalogSettings(removed);
+      if (activeCatalog.toLowerCase() === removed.toLowerCase()) {
+        setActiveCatalog("All");
+      }
+      setToast(`Catalog "${removed}" removed.`);
+    } else {
+      removeProduct(confirmDelete.id);
+      setToast(`"${confirmDelete.name}" removed from catalog.`);
     }
-    setToast(`Catalog "${removed}" removed.`);
-    setConfirmRemoveCatalog(null);
+    setConfirmDelete(null);
   }
 
   const availableThicknesses = useMemo(() => {
@@ -678,19 +711,30 @@ export function ProductManager() {
       const files = selectedFiles.slice(0, remainingSlots);
       const productKey = editor.id || `draft-${Date.now()}`;
       const assignedColor = getActiveUploadColor();
-      const uploaded = await Promise.all(
-        files.map(async (file) => {
-          if (isFirebaseConfigured) {
-            try {
-              const cloudUrl = await uploadProductImageToStorage(file, productKey);
-              if (cloudUrl) return cloudUrl;
-            } catch {
-              // Fall back to compressed local data URL if Firebase Storage bucket rules reject or aren't provisioned.
-            }
-          }
-          return resizeImageToDataUrl(file);
-        }),
+      const existingInlineCount = existingGallery.filter((item) =>
+        item.url.startsWith("data:"),
+      ).length;
+      const perImageFallbackBudget = Math.min(
+        260_000,
+        Math.max(45_000, Math.floor(700_000 / Math.max(1, existingInlineCount + files.length))),
       );
+      let usedFallbackCount = 0;
+      const uploaded: string[] = [];
+      for (const file of files) {
+        let url: string | null = null;
+        if (isFirebaseConfigured) {
+          try {
+            url = await uploadProductImageToStorage(file, productKey);
+          } catch {
+            url = null;
+          }
+        }
+        if (!url) {
+          usedFallbackCount += 1;
+          url = await resizeImageToDataUrl(file, perImageFallbackBudget);
+        }
+        uploaded.push(url);
+      }
       const newEntries: GalleryImageItem[] = uploaded.map((url) => ({
         url,
         colorName: assignedColor.colorName,
@@ -710,7 +754,7 @@ export function ProductManager() {
       );
       setError("");
       setToast(
-        `Uploaded ${uploaded.length} image${uploaded.length > 1 ? "s" : ""}${assignedColor.colorName ? ` (${assignedColor.colorName})` : ""}${selectedFiles.length > remainingSlots ? ` (capped at ${MAX_GALLERY_IMAGES} total)` : ""}.`,
+        `Uploaded ${uploaded.length} image${uploaded.length > 1 ? "s" : ""}${assignedColor.colorName ? ` (${assignedColor.colorName})` : ""}${usedFallbackCount > 0 && isFirebaseConfigured ? " (optimized inline)" : ""}${selectedFiles.length > remainingSlots ? ` (capped at ${MAX_GALLERY_IMAGES} total)` : ""}.`,
       );
     } catch {
       setError("Failed to read uploaded image file.");
@@ -935,24 +979,6 @@ export function ProductManager() {
           />
           <Button
             type="button"
-            variant="ghost"
-            onClick={() => {
-              resetProducts();
-              saveSettings({
-                ...settings,
-                customCatalogs: [],
-                hiddenCatalogs: [],
-                removedCatalogs: [],
-              });
-              setActiveCatalog("All");
-              setToast("Catalog reset to the original 12-product collection.");
-            }}
-          >
-            <RotateCcw size={15} />
-            Reset catalog
-          </Button>
-          <Button
-            type="button"
             variant="gold"
             onClick={() => {
               setNewCatalogName("");
@@ -1165,10 +1191,7 @@ export function ProductManager() {
                           <button
                             type="button"
                             className="admin-inline-button danger"
-                            onClick={() => {
-                              removeProduct(product.id);
-                              setToast("Product removed from catalog.");
-                            }}
+                            onClick={() => requestRemoveProduct(product)}
                             aria-label={`Remove ${product.name}`}
                           >
                             <Trash2 size={14} /> Remove
@@ -1235,10 +1258,7 @@ export function ProductManager() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      removeProduct(product.id);
-                      setToast("Product removed from catalog.");
-                    }}
+                    onClick={() => requestRemoveProduct(product)}
                     aria-label={`Remove ${product.name}`}
                   >
                     <Trash2 size={14} /> Remove
@@ -1285,50 +1305,87 @@ export function ProductManager() {
         </section>
       )}
 
-      {confirmRemoveCatalog && (
-        <div
-          className="admin-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Remove catalog"
-          onClick={() => setConfirmRemoveCatalog(null)}
-        >
-          <div className="admin-modal" onClick={(event) => event.stopPropagation()}>
+      <dialog
+        ref={confirmDialogRef}
+        className="admin-modal admin-confirm-dialog"
+        aria-labelledby="confirm-delete-title"
+        {...({ closedby: "any" } as Record<string, string>)}
+        onClose={() => setConfirmDelete(null)}
+        onPointerDown={(event) => {
+          if ("closedBy" in HTMLDialogElement.prototype) return;
+          const rect = event.currentTarget.getBoundingClientRect();
+          confirmBackdropPressRef.current =
+            event.clientX < rect.left ||
+            event.clientX > rect.right ||
+            event.clientY < rect.top ||
+            event.clientY > rect.bottom;
+        }}
+        onPointerUp={(event) => {
+          if ("closedBy" in HTMLDialogElement.prototype || !confirmBackdropPressRef.current) return;
+          confirmBackdropPressRef.current = false;
+          const rect = event.currentTarget.getBoundingClientRect();
+          const outside =
+            event.clientX < rect.left ||
+            event.clientX > rect.right ||
+            event.clientY < rect.top ||
+            event.clientY > rect.bottom;
+          if (outside) {
+            setConfirmDelete(null);
+          }
+        }}
+      >
+        {confirmDelete && (
+          <>
             <header>
               <div>
-                <span>Catalog Folder</span>
-                <h2>Remove “{confirmRemoveCatalog}”?</h2>
+                <span>
+                  {confirmDelete.type === "catalog" ? "Catalog Folder" : confirmDelete.category}
+                </span>
+                <h2 id="confirm-delete-title">Remove “{confirmDelete.name}”?</h2>
               </div>
               <button
                 type="button"
-                onClick={() => setConfirmRemoveCatalog(null)}
+                onClick={() => setConfirmDelete(null)}
                 aria-label="Close dialog"
               >
                 <X />
               </button>
             </header>
             <p className="admin-confirm-copy">
-              This catalog contains{" "}
-              <b>
-                {
-                  products.filter(
-                    (p) => p.category.toLowerCase() === confirmRemoveCatalog.toLowerCase(),
-                  ).length
-                }
-              </b>{" "}
-              product(s). Removing it will also remove those products from the catalog.
+              {confirmDelete.type === "catalog" ? (
+                confirmRemoveCount > 0 ? (
+                  <>
+                    This catalog contains <b>{confirmRemoveCount}</b>{" "}
+                    {confirmRemoveCount === 1 ? "product" : "products"}. Removing it will also
+                    remove {confirmRemoveCount === 1 ? "that product" : "those products"} from the
+                    catalog.
+                  </>
+                ) : (
+                  <>Are you sure you want to remove the “{confirmDelete.name}” catalog?</>
+                )
+              ) : (
+                <>
+                  Are you sure you want to remove “{confirmDelete.name}” from the “
+                  {confirmDelete.category}” catalog? This action cannot be undone.
+                </>
+              )}
             </p>
             <footer>
-              <Button type="button" variant="ghost" onClick={() => setConfirmRemoveCatalog(null)}>
+              <Button
+                type="button"
+                variant="ghost"
+                autoFocus
+                onClick={() => setConfirmDelete(null)}
+              >
                 Cancel
               </Button>
-              <Button type="button" onClick={confirmDeleteCatalog}>
+              <Button type="button" onClick={handleConfirmDelete}>
                 Confirm remove
               </Button>
             </footer>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </dialog>
 
       {newCatalogOpen && (
         <div

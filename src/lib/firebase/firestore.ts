@@ -311,27 +311,6 @@ async function commitInChunks(
   }
 }
 
-export async function resetFirestoreProducts(products: Product[]) {
-  const services = getFirebaseServices();
-  if (!services) return;
-  const existing = await getDocs(collection(services.db, "products"));
-  const seedIds = new Set(products.map((p) => p.id));
-  const ops: BatchOp[] = [];
-  for (const existingDoc of existing.docs) {
-    if (!seedIds.has(existingDoc.id)) {
-      ops.push({ type: "delete", ref: existingDoc.ref });
-    }
-  }
-  for (const product of products) {
-    ops.push({
-      type: "set",
-      ref: doc(services.db, "products", product.id),
-      data: stripUndefined(product) as unknown as Record<string, unknown>,
-    });
-  }
-  await commitInChunks(services.db, ops);
-}
-
 export async function adjustFirestoreStock(
   products: Product[],
   items: Array<{ productId: string; quantity: number }>,

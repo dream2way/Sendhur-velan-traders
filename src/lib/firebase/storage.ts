@@ -11,9 +11,8 @@ export async function uploadProductImageToStorage(
   const services = getFirebaseServices();
   if (!services) return null;
 
-  // Fail fast when Firebase Storage bucket is not provisioned (e.g., before Blaze billing upgrade).
-  services.storage.maxUploadRetryTime = 4000;
-  services.storage.maxOperationRetryTime = 4000;
+  services.storage.maxUploadRetryTime = 25000;
+  services.storage.maxOperationRetryTime = 25000;
 
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
   const storageRef = ref(services.storage, `products/${productKey}/${Date.now()}-${safeName}`);
@@ -24,17 +23,18 @@ export async function uploadProductImageToStorage(
         contentType: file.type || "image/jpeg",
       }),
       new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("storage-upload-timeout")), 4500),
+        setTimeout(() => reject(new Error("storage-upload-timeout")), 30000),
       ),
     ]);
     return await getDownloadURL(snapshot.ref);
   } catch (err) {
     const code = (err as { code?: string })?.code ?? "";
     const message = err instanceof Error ? err.message : "";
+    console.warn("Firebase Storage upload failed:", code || message, err);
     if (
-      message === "storage-upload-timeout" ||
       code.includes("bucket-not-found") ||
-      code.includes("project-not-found")
+      code.includes("project-not-found") ||
+      code.includes("no-default-bucket")
     ) {
       storageUnavailableForSession = true;
     }
