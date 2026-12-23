@@ -155,6 +155,27 @@ test.describe("Sendhur Velan Traders Storefront", () => {
 
     await expect(page.getByRole("heading", { name: "Natural Latex Mattress" })).toBeVisible();
 
+    // Seed an active test coupon in local store since Firestore is aborted during E2E tests
+    await page.evaluate(() => {
+      const raw = window.localStorage.getItem("svt-admin");
+      const parsed = raw ? JSON.parse(raw) : { state: {}, version: 0 };
+      parsed.state = {
+        ...(parsed.state || {}),
+        coupons: [
+          {
+            id: "coupon-firstsleep",
+            code: "FIRSTSLEEP",
+            discount: 10,
+            active: true,
+            uses: 0,
+            limit: 50,
+          },
+        ],
+      };
+      window.localStorage.setItem("svt-admin", JSON.stringify(parsed));
+    });
+    await page.reload();
+
     // Apply coupon
     await page.getByLabel("Coupon code").fill("FIRSTSLEEP");
     await page.getByRole("button", { name: "Apply", exact: true }).click();
