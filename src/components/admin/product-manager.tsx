@@ -59,6 +59,7 @@ type EditorState = {
   slug: string;
   category: string;
   badge: string;
+  warranty: string;
   description: string;
   price: number;
   originalPrice: number;
@@ -234,6 +235,7 @@ function makeEditor(product?: Product, defaultCategory = "Natural Latex"): Edito
       slug: product.slug,
       category: product.category,
       badge: product.badge,
+      warranty: product.warranty ?? "",
       description: product.description,
       price: product.price,
       originalPrice: product.originalPrice,
@@ -268,6 +270,7 @@ function makeEditor(product?: Product, defaultCategory = "Natural Latex"): Edito
     slug: "",
     category: defaultCategory,
     badge: "NEW ARRIVAL",
+    warranty: "",
     description: "",
     price: 15999,
     originalPrice: 20999,
@@ -1082,7 +1085,7 @@ export function ProductManager() {
       originalPrice,
       rating: existing?.rating ?? 4.8,
       reviewCount: existing?.reviewCount ?? 0,
-      ...(existing?.warranty ? { warranty: existing.warranty } : {}),
+      ...(editor.warranty.trim() ? { warranty: editor.warranty.trim() } : {}),
       architecture: editor.architecture.trim() || category,
       firmness: editor.firmness,
       thicknesses: editor.thicknesses,
@@ -2328,6 +2331,19 @@ export function ProductManager() {
                           ...editor,
                           certifications: event.target.value,
                           specsTouched: true,
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Warranty
+                    <input
+                      value={editor.warranty}
+                      placeholder="e.g. 2 Years Warranty"
+                      onChange={(event) =>
+                        setEditor({
+                          ...editor,
+                          warranty: event.target.value,
                         })
                       }
                     />

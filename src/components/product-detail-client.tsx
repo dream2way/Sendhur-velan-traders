@@ -642,6 +642,7 @@ function ProductDetailContent({ product, products }: { product: Product; product
                   {currentImageIndex + 1} / {galleryImages.length}
                 </span>
               )}
+              {product.warranty && <span className="gallery-warranty">{product.warranty}</span>}
               {isOutOfStock && <span className="micro-view">Out of stock</span>}
               <p className="visually-hidden" role="status" aria-live="polite">
                 {liveAnnouncement}
@@ -984,6 +985,7 @@ function ProductDetailContent({ product, products }: { product: Product; product
               ["Selected depth", thickness],
               ["Firmness index", firmness],
               ["Craft origin", origin],
+              ...(product.warranty ? [["Warranty", product.warranty] as [string, string]] : []),
               ["Certifications", certifications],
             ].map(([key, value]) => (
               <div key={key}>

@@ -142,9 +142,10 @@ export function ProductCard({ product }: { product: Product }) {
             </>
           )}
         </div>
-        {stockCue && (
+        {(product.warranty || stockCue) && (
           <div className="warranty">
-            <span>{stockCue}</span>
+            {product.warranty || ""}
+            {stockCue && <span>{stockCue}</span>}
           </div>
         )}
         {isOutOfStock ? (

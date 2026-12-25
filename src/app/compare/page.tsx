@@ -195,6 +195,12 @@ export default function ComparePage() {
                     ))}
                   </tr>
                   <tr>
+                    <td>Warranty</td>
+                    {compared.map((item) => (
+                      <td key={item.id}>{item.warranty || "—"}</td>
+                    ))}
+                  </tr>
+                  <tr>
                     <td>Availability</td>
                     {compared.map((item) => {
                       const outOfStock =
