@@ -30,7 +30,7 @@ export default function PrivacyPolicyPage() {
         },
         {
           heading: "Data Protection & Security",
-          body: "We never sell or rent customer contact records. Payment card and UPI settlement details will be processed exclusively through RBI-compliant tokenized gateways upon Stage B integration.",
+          body: "We never sell or rent customer contact records. Online card, UPI, and netbanking payment details are processed exclusively through RBI-compliant Razorpay tokenized checkout.",
         },
       ]}
     />

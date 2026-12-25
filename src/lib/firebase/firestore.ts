@@ -66,7 +66,7 @@ export function subscribeProducts(
     (snap) => {
       onLoaded?.();
       if (snap.empty) {
-        if (hasSeenNonEmpty) onData([]);
+        if (!snap.metadata.fromCache || hasSeenNonEmpty) onData([]);
         return;
       }
       hasSeenNonEmpty = true;
@@ -553,14 +553,29 @@ export async function getUserCommerceFromFirestore(
   };
 }
 
-export async function updateUserAddressesInFirestore(uid: string, addresses: SavedAddress[]) {
+async function writeUserFields(uid: string, fields: Record<string, unknown>) {
   const services = getFirebaseServices();
   if (!services) return;
-  await setDoc(
-    doc(services.db, "users", uid),
-    { addresses: stripUndefined(addresses) },
-    { merge: true },
-  );
+  const userRef = doc(services.db, "users", uid);
+  const snap = await getDoc(userRef);
+  if (snap.exists()) {
+    await updateDoc(userRef, fields);
+  } else {
+    const authUser = services.auth.currentUser;
+    await setDoc(userRef, {
+      id: uid,
+      name: authUser?.displayName || "Client",
+      email: authUser?.email || "",
+      phone: authUser?.phoneNumber || "",
+      role: "customer",
+      addresses: [],
+      ...fields,
+    });
+  }
+}
+
+export async function updateUserAddressesInFirestore(uid: string, addresses: SavedAddress[]) {
+  await writeUserFields(uid, { addresses: stripUndefined(addresses) });
 }
 
 export async function updateUserCommerceInFirestore(
@@ -568,13 +583,7 @@ export async function updateUserCommerceInFirestore(
   cart: CartLine[],
   wishlist: string[],
 ) {
-  const services = getFirebaseServices();
-  if (!services) return;
-  await setDoc(
-    doc(services.db, "users", uid),
-    { cart: stripUndefined(cart), wishlist },
-    { merge: true },
-  );
+  await writeUserFields(uid, { cart: stripUndefined(cart), wishlist });
 }
 
 // ---------- Database Seeding ----------

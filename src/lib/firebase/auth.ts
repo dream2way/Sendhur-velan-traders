@@ -49,6 +49,7 @@ async function toSessionUser(firebaseUser: User, extraPhone = ""): Promise<Sessi
     phone: docData.phone,
     role: docData.role,
     addresses: docData.addresses,
+    emailVerified: firebaseUser.emailVerified,
   };
 }
 
@@ -81,9 +82,11 @@ export async function firebaseSignIn(
   if (!services) return { ok: false, error: "Firebase is not configured." };
 
   try {
-    const credential = await signInWithEmailAndPassword(services.auth, email.trim(), password);
-    const user = await toSessionUser(credential.user);
-    return { ok: true, user };
+    return await withAuthBarrier(async () => {
+      const credential = await signInWithEmailAndPassword(services.auth, email.trim(), password);
+      const user = await toSessionUser(credential.user);
+      return { ok: true, user };
+    });
   } catch (error) {
     return { ok: false, error: mapFirebaseAuthError(error) };
   }
@@ -111,7 +114,7 @@ export async function firebaseRegister({
         password,
       );
       await updateProfile(credential.user, { displayName: name.trim() });
-      if (isConfiguredAdminEmail(email) && !credential.user.emailVerified) {
+      if (!credential.user.emailVerified) {
         await sendEmailVerification(credential.user).catch(() => undefined);
       }
       const user = await toSessionUser(credential.user, phone.trim());
@@ -214,6 +217,7 @@ export function subscribeFirebaseAuth(
             ? "admin"
             : "customer",
         addresses: [],
+        emailVerified: firebaseUser.emailVerified,
       });
     }
   });

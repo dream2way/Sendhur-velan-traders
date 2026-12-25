@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { products as seedProducts, type Product } from "@/data/products";
+import type { Product } from "@/data/products";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import {
   adjustFirestoreStock,
@@ -11,14 +11,7 @@ import {
 } from "@/lib/firebase/firestore";
 import { useCommerceStore } from "@/store/commerce-store";
 
-export const DEFAULT_CATALOGS = [
-  "Natural Latex",
-  "Orthopedic",
-  "Memory Foam",
-  "Premium Foam",
-  "Luxury Hybrid",
-  "Pillows & Accessories",
-];
+export const DEFAULT_CATALOGS: string[] = [];
 
 function mergeCatalogNames(existing: string[], additions: string[]): string[] {
   const result = [...existing];
@@ -42,8 +35,8 @@ type ProductStore = {
   setRemovedCatalogsFromCloud: (removedCatalogs: string[]) => void;
   markCloudLoaded: () => void;
   addCatalog: (name: string) => void;
-  removeCatalog: (name: string) => void;
-  saveProduct: (product: Product) => void;
+  removeCatalog: (name: string) => Promise<boolean>;
+  saveProduct: (product: Product) => Promise<boolean>;
   toggleProductVisibility: (productId: string) => boolean;
   removeProduct: (productId: string) => void;
   adjustStock: (
@@ -56,11 +49,11 @@ type ProductStore = {
 export const useProductStore = create<ProductStore>()(
   persist(
     (set, get) => ({
-      products: seedProducts,
-      catalogs: DEFAULT_CATALOGS,
+      products: [],
+      catalogs: [],
       customCatalogs: [],
       removedDefaultCatalogs: [],
-      cloudLoaded: false,
+      cloudLoaded: !isFirebaseConfigured,
       setProducts: (products) =>
         set((state) => {
           const removedSet = new Set(state.removedDefaultCatalogs.map((c) => c.toLowerCase()));
@@ -114,11 +107,12 @@ export const useProductStore = create<ProductStore>()(
           ),
         }));
       },
-      removeCatalog: (name) => {
+      removeCatalog: async (name) => {
         const target = name.trim().toLowerCase();
-        if (!target) return;
-        const removedProducts = get().products.filter(
-          (product) => product.category.toLowerCase() === target,
+        if (!target) return false;
+        const snapshot = get();
+        const removedProducts = snapshot.products.filter(
+          (product) => product.category.trim().toLowerCase() === target,
         );
         const defaultMatch = DEFAULT_CATALOGS.find((d) => d.toLowerCase() === target);
         set((state) => ({
@@ -127,20 +121,31 @@ export const useProductStore = create<ProductStore>()(
           removedDefaultCatalogs: defaultMatch
             ? mergeCatalogNames(state.removedDefaultCatalogs, [defaultMatch])
             : state.removedDefaultCatalogs,
-          products: state.products.filter((product) => product.category.toLowerCase() !== target),
+          products: state.products.filter(
+            (product) => product.category.trim().toLowerCase() !== target,
+          ),
         }));
         if (isFirebaseConfigured && removedProducts.length > 0) {
-          for (const product of removedProducts) {
-            void deleteFirestoreProduct(product.id).catch((err) => {
-              console.error(err);
-              useCommerceStore
-                .getState()
-                .setToast("Removed locally, but cloud sync failed. Check admin permissions.");
+          try {
+            await Promise.all(removedProducts.map((product) => deleteFirestoreProduct(product.id)));
+          } catch (err) {
+            console.error(err);
+            set({
+              catalogs: snapshot.catalogs,
+              customCatalogs: snapshot.customCatalogs,
+              removedDefaultCatalogs: snapshot.removedDefaultCatalogs,
+              products: snapshot.products,
             });
+            useCommerceStore
+              .getState()
+              .setToast("Could not remove catalog in cloud. Changes rolled back.");
+            return false;
           }
         }
+        return true;
       },
-      saveProduct: (product) => {
+      saveProduct: async (product) => {
+        const snapshot = get();
         const cleanCat = product.category.trim();
         const isDefault = DEFAULT_CATALOGS.some((d) => d.toLowerCase() === cleanCat.toLowerCase());
         set((state) => ({
@@ -156,16 +161,25 @@ export const useProductStore = create<ProductStore>()(
           ),
         }));
         if (isFirebaseConfigured) {
-          void upsertFirestoreProduct(product).catch((err) => {
+          try {
+            await upsertFirestoreProduct(product);
+          } catch (err) {
             console.error(err);
-            useCommerceStore
-              .getState()
-              .setToast("Saved locally, but cloud sync failed. Check admin login/permissions.");
-          });
+            set({
+              products: snapshot.products,
+              catalogs: snapshot.catalogs,
+              customCatalogs: snapshot.customCatalogs,
+              removedDefaultCatalogs: snapshot.removedDefaultCatalogs,
+            });
+            useCommerceStore.getState().setToast("Cloud sync failed; product changes rolled back.");
+            return false;
+          }
         }
+        return true;
       },
       toggleProductVisibility: (productId) => {
-        const target = get().products.find((p) => p.id === productId);
+        const snapshot = get().products;
+        const target = snapshot.find((p) => p.id === productId);
         if (!target) return false;
         const nextHidden = !target.hidden;
         const updated: Product = { ...target, hidden: nextHidden };
@@ -175,23 +189,26 @@ export const useProductStore = create<ProductStore>()(
         if (isFirebaseConfigured) {
           void upsertFirestoreProduct(updated).catch((err) => {
             console.error(err);
+            set({ products: snapshot });
             useCommerceStore
               .getState()
-              .setToast("Updated locally, but cloud sync failed. Check admin permissions.");
+              .setToast("Cloud sync failed; visibility change rolled back.");
           });
         }
         return nextHidden;
       },
       removeProduct: (productId) => {
+        const snapshot = get().products;
         set((state) => ({
           products: state.products.filter((product) => product.id !== productId),
         }));
         if (isFirebaseConfigured) {
           void deleteFirestoreProduct(productId).catch((err) => {
             console.error(err);
+            set({ products: snapshot });
             useCommerceStore
               .getState()
-              .setToast("Removed locally, but cloud sync failed. Check admin permissions.");
+              .setToast("Cloud sync failed; product deletion rolled back.");
           });
         }
       },
@@ -220,7 +237,8 @@ export const useProductStore = create<ProductStore>()(
         if (isFirebaseConfigured && options?.syncRemote !== false) {
           void adjustFirestoreStock(snapshot, items, direction).catch((err) => {
             console.error(err);
-            useCommerceStore.getState().setToast("Stock updated locally, but cloud sync failed.");
+            set({ products: snapshot });
+            useCommerceStore.getState().setToast("Cloud sync failed; stock change rolled back.");
           });
         }
       },
@@ -244,9 +262,10 @@ export const useProductStore = create<ProductStore>()(
           : [];
         const removedSet = new Set(removedDefaultCatalogs.map((c) => c.toLowerCase()));
         const activeDefaults = DEFAULT_CATALOGS.filter((c) => !removedSet.has(c.toLowerCase()));
-        const catalogs = Array.isArray(persisted.catalogs)
-          ? persisted.catalogs
-          : mergeCatalogNames(activeDefaults, [...customCatalogs, ...list.map((p) => p.category)]);
+        const catalogs = mergeCatalogNames(activeDefaults, [
+          ...customCatalogs,
+          ...list.map((p) => p.category),
+        ]);
         return {
           ...currentState,
           ...persisted,
@@ -254,11 +273,10 @@ export const useProductStore = create<ProductStore>()(
           customCatalogs,
           removedDefaultCatalogs,
           products: list.map((p) => {
-            const seed = seedProducts.find((s) => s.id === p.id);
+            const fallbackStock = p.stock === "Out of stock" ? 0 : p.stock === "In stock" ? 12 : 6;
             return {
-              ...seed,
               ...p,
-              stockCount: p.stockCount ?? seed?.stockCount ?? (p.stock === "In stock" ? 12 : 6),
+              stockCount: p.stockCount ?? fallbackStock,
               variantPrices: p.variantPrices ?? {},
             };
           }),

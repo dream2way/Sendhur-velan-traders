@@ -29,7 +29,6 @@ import {
   formatPrice,
   getCategoryProfile,
   isProductVisible,
-  products as seedProducts,
   type Product,
   resolveProductColors,
 } from "@/data/products";
@@ -45,9 +44,15 @@ import { useCommerceStore } from "@/store/commerce-store";
 import { useProductStore } from "@/store/product-store";
 
 const reviewSchema = z.object({
-  customer: z.string().min(2, "Enter your name."),
-  title: z.string().min(3, "Enter a brief review headline."),
-  comment: z.string().min(10, "Share a short note on comfort and support."),
+  customer: z.string().min(2, "Enter your name.").max(100, "Name must be 100 characters or fewer."),
+  title: z
+    .string()
+    .min(3, "Enter a brief review headline.")
+    .max(150, "Headline must be 150 characters or fewer."),
+  comment: z
+    .string()
+    .min(10, "Share a short note on comfort and support.")
+    .max(2000, "Review must be 2000 characters or fewer."),
 });
 
 type ReviewForm = z.infer<typeof reviewSchema>;
@@ -76,7 +81,7 @@ export function ProductDetailClient() {
   const activeSlug = pathSlug || params?.slug || "";
 
   const hiddenCatalogs = hydrated ? (storeHiddenCatalogs ?? []) : [];
-  const activeProducts = (hydrated ? storeProducts : seedProducts).filter((item) =>
+  const activeProducts = (hydrated ? storeProducts : []).filter((item) =>
     isProductVisible(item, hiddenCatalogs),
   );
   const product = activeProducts.find((item) => item.slug === activeSlug);
@@ -106,9 +111,9 @@ function ProductDetailContent({ product, products }: { product: Product; product
   const origin = product.origin ?? profile.origin;
   const certifications = product.certifications ?? profile.certifications;
   const hospitalityTag = product.hospitalityTag ?? profile.hospitalityTag;
-  const hospitalityNote = product.hospitalityNote ?? profile.hospitalityNote;
 
   const [activeImage, setActiveImage] = useState(0);
+  const [showAllThumbnails, setShowAllThumbnails] = useState(false);
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
   const [isDraggingGallery, setIsDraggingGallery] = useState(false);
   const galleryTrackRef = useRef<HTMLDivElement>(null);
@@ -189,10 +194,7 @@ function ProductDetailContent({ product, products }: { product: Product; product
     [allReviews, hydrated, product.id, product.name],
   );
 
-  const extraReviews = useMemo(
-    () => productReviews.filter((review) => !/^review-[1-5]$/.test(review.id)),
-    [productReviews],
-  );
+  const extraReviews = productReviews;
 
   const effectiveReviewCount = product.reviewCount + extraReviews.length;
 
@@ -289,21 +291,42 @@ function ProductDetailContent({ product, products }: { product: Product; product
   }, [colorGroups, product.images]);
   const currentImageIndex = activeImage % galleryImages.length;
 
+  const syncColorForImageIndex = useCallback(
+    (index: number) => {
+      const targetUrl = galleryImages[index];
+      if (!targetUrl || !colorGroups.length) return;
+      if (selectedColor?.images.includes(targetUrl)) return;
+      const owner = colorGroups.find((group) => group.images.includes(targetUrl));
+      if (owner) {
+        setSelectedColor(owner.name);
+      }
+    },
+    [colorGroups, galleryImages, selectedColor],
+  );
+
   const scrollToSlide = useCallback(
-    (targetIndex: number, behavior?: ScrollBehavior) => {
+    (targetIndex: number, behavior?: ScrollBehavior, skipColorSync = false) => {
       const total = galleryImages.length;
       if (total <= 1) return;
       const normalized = ((targetIndex % total) + total) % total;
-      pendingSlideRef.current = normalized;
       setActiveImage(normalized);
+      if (!skipColorSync) {
+        syncColorForImageIndex(normalized);
+      }
       const track = galleryTrackRef.current;
       if (!track) return;
+      const targetLeft = normalized * track.clientWidth;
+      if (Math.abs(track.scrollLeft - targetLeft) < 2) {
+        pendingSlideRef.current = null;
+        return;
+      }
+      pendingSlideRef.current = normalized;
       const prefersReducedMotion =
         typeof window !== "undefined" &&
         window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const resolvedBehavior = prefersReducedMotion ? "auto" : (behavior ?? "smooth");
       track.scrollTo({
-        left: normalized * track.clientWidth,
+        left: targetLeft,
         behavior: resolvedBehavior,
       });
       if (resolvedBehavior === "auto") {
@@ -314,7 +337,7 @@ function ProductDetailContent({ product, products }: { product: Product; product
         }
       }
     },
-    [galleryImages.length],
+    [galleryImages.length, syncColorForImageIndex],
   );
 
   function handleSelectColor(colorName: string) {
@@ -324,7 +347,7 @@ function ProductDetailContent({ product, products }: { product: Product; product
     if (firstColorImg) {
       const targetIndex = galleryImages.indexOf(firstColorImg);
       if (targetIndex >= 0) {
-        scrollToSlide(targetIndex);
+        scrollToSlide(targetIndex, undefined, true);
       }
     }
   }
@@ -339,11 +362,12 @@ function ProductDetailContent({ product, products }: { product: Product; product
     );
     pendingSlideRef.current = null;
     setActiveImage(settled);
+    syncColorForImageIndex(settled);
     if (lastSettledIndexRef.current !== settled) {
       lastSettledIndexRef.current = settled;
       setLiveAnnouncement(`Image ${settled + 1} of ${galleryImages.length}`);
     }
-  }, [galleryImages.length]);
+  }, [galleryImages.length, syncColorForImageIndex]);
 
   useEffect(() => {
     const track = galleryTrackRef.current;
@@ -603,6 +627,9 @@ function ProductDetailContent({ product, products }: { product: Product; product
                       alt={`${product.name} view ${index + 1}`}
                       fill
                       priority={index === 0}
+                      fetchPriority={index === 0 ? "high" : "low"}
+                      loading={index === 0 ? undefined : "lazy"}
+                      decoding="async"
                       draggable={false}
                       unoptimized={image.startsWith("data:image/")}
                       sizes="(max-width: 950px) 96vw, 52vw"
@@ -621,35 +648,56 @@ function ProductDetailContent({ product, products }: { product: Product; product
               </p>
             </div>
             {galleryImages.length > 1 && (
-              <div className="thumbnails" role="group" aria-label="Choose product image">
-                {galleryImages.map((image, index) => (
+              <>
+                <div className="thumbnails" role="group" aria-label="Choose product image">
+                  {(galleryImages.length > 4 && !showAllThumbnails
+                    ? galleryImages.slice(0, 4)
+                    : galleryImages
+                  ).map((image, index) => (
+                    <button
+                      type="button"
+                      className={index === currentImageIndex ? "selected" : ""}
+                      aria-pressed={index === currentImageIndex}
+                      aria-label={`View image ${index + 1} of ${galleryImages.length}`}
+                      key={`${image.slice(0, 40)}-${index}`}
+                      onClick={() => scrollToSlide(index)}
+                    >
+                      <Image
+                        src={image}
+                        alt={`${product.name} view ${index + 1}`}
+                        fill
+                        loading="lazy"
+                        decoding="async"
+                        unoptimized={image.startsWith("data:image/")}
+                        sizes="130px"
+                      />
+                    </button>
+                  ))}
+                  {galleryImages.length > 4 && !showAllThumbnails && (
+                    <button
+                      type="button"
+                      className={`thumbnails-more-btn ${currentImageIndex >= 4 ? "selected" : ""}`}
+                      aria-expanded={false}
+                      aria-label={`Show all ${galleryImages.length} images`}
+                      onClick={() => setShowAllThumbnails(true)}
+                    >
+                      <strong>+{galleryImages.length - 4}</strong>
+                      <span>Show all</span>
+                    </button>
+                  )}
+                </div>
+                {galleryImages.length > 4 && showAllThumbnails && (
                   <button
                     type="button"
-                    className={index === currentImageIndex ? "selected" : ""}
-                    aria-pressed={index === currentImageIndex}
-                    aria-label={`View image ${index + 1} of ${galleryImages.length}`}
-                    key={`${image.slice(0, 40)}-${index}`}
-                    onClick={() => scrollToSlide(index)}
+                    className="thumbnails-toggle-btn"
+                    aria-expanded={true}
+                    onClick={() => setShowAllThumbnails(false)}
                   >
-                    <Image
-                      src={image}
-                      alt={`${product.name} view ${index + 1}`}
-                      fill
-                      unoptimized={image.startsWith("data:image/")}
-                      sizes="130px"
-                    />
+                    Show 4 images
                   </button>
-                ))}
-              </div>
+                )}
+              </>
             )}
-            <div className="hospitality-note">
-              <span>✺</span>
-              <div>
-                <b>Atelier material specification</b>
-                <p>{hospitalityNote}</p>
-              </div>
-              <em>{hospitalityTag}</em>
-            </div>
           </div>
 
           <div className="product-config">
@@ -693,11 +741,16 @@ function ProductDetailContent({ product, products }: { product: Product; product
               )}
             </div>
             <div className="price-panel">
-              <strong>{formatPrice(pricing.price)}</strong>{" "}
-              <s>{formatPrice(pricing.originalPrice)}</s>{" "}
-              <mark>
-                Save {formatPrice(pricing.savings)} ({pricing.discountPercentage}% off)
-              </mark>
+              <strong>{formatPrice(pricing.price)}</strong>
+              {pricing.savings > 0 && pricing.originalPrice > pricing.price && (
+                <>
+                  {" "}
+                  <s>{formatPrice(pricing.originalPrice)}</s>{" "}
+                  <mark>
+                    Save {formatPrice(pricing.savings)} ({pricing.discountPercentage}% off)
+                  </mark>
+                </>
+              )}
               <p>
                 Price shown for <b>{size}</b> · <b>{thickness}</b>. Inclusive of all GST &amp;
                 white-glove delivery across eligible zones.
@@ -766,18 +819,28 @@ function ProductDetailContent({ product, products }: { product: Product; product
               <div className="option-group" role="group" aria-label="Select color">
                 <div className="option-heading">
                   <b>4. Select color</b>
-                  <span>{selectedColor.name}</span>
+                  <span className="pdp-color-heading-meta">
+                    <span
+                      className="pdp-color-dot"
+                      style={{ backgroundColor: selectedColor.hex }}
+                      title={selectedColor.hex.toUpperCase()}
+                      aria-hidden="true"
+                    />
+                    <span>{selectedColor.name}</span>
+                  </span>
                 </div>
                 <div className="pdp-color-swatches">
                   {colorGroups.map((group) => {
                     const isSelected = group.name === selectedColor.name;
                     const previewUrl = group.images[0]?.trim();
+                    const hexUpper = group.hex.toUpperCase();
                     return (
                       <button
                         type="button"
                         key={group.name}
                         className={`pdp-color-swatch ${isSelected ? "selected" : ""}`}
                         aria-pressed={isSelected}
+                        title={`${group.name} (${hexUpper})`}
                         onClick={() => handleSelectColor(group.name)}
                       >
                         {previewUrl && (
@@ -786,6 +849,8 @@ function ProductDetailContent({ product, products }: { product: Product; product
                               src={previewUrl}
                               alt=""
                               fill
+                              loading="lazy"
+                              decoding="async"
                               unoptimized={previewUrl.startsWith("data:image/")}
                               sizes="28px"
                             />
@@ -1145,10 +1210,7 @@ function ProductDetailContent({ product, products }: { product: Product; product
               <div className="admin-form-grid">
                 <label>
                   Your name
-                  <input
-                    {...reviewForm.register("customer")}
-                    placeholder="e.g. Karthik Subramanian"
-                  />
+                  <input {...reviewForm.register("customer")} placeholder="Enter your name" />
                   {reviewForm.formState.errors.customer && (
                     <small className="form-error">
                       {reviewForm.formState.errors.customer.message}
@@ -1200,7 +1262,9 @@ function ProductDetailContent({ product, products }: { product: Product; product
                 <Button type="button" variant="ghost" onClick={() => setReviewModalOpen(false)}>
                   Cancel
                 </Button>
-                <Button type="submit">Submit for moderation</Button>
+                <Button type="submit" disabled={reviewForm.formState.isSubmitting}>
+                  {reviewForm.formState.isSubmitting ? "Submitting..." : "Submit for moderation"}
+                </Button>
               </footer>
             </form>
           </div>

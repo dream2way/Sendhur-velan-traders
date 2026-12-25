@@ -42,7 +42,9 @@ export type RegisteredAccount = {
   addresses: SavedAddress[];
 };
 
-export type SessionUser = Omit<RegisteredAccount, "passwordHash">;
+export type SessionUser = Omit<RegisteredAccount, "passwordHash"> & {
+  emailVerified?: boolean;
+};
 
 type AuthResult = { ok: boolean; error?: string; user?: SessionUser };
 
@@ -68,43 +70,7 @@ type AuthState = {
   setDefaultAddress: (addressId: string) => void;
 };
 
-// Demo-only accounts for offline local preview when Firebase is not configured.
-const initialAccounts: RegisteredAccount[] = isFirebaseConfigured
-  ? []
-  : [
-      {
-        id: "acc-customer-1",
-        name: "Dr. Arvind Narayanan",
-        email: "arvind.narayanan@example.com",
-        phone: "+91 98401 54321",
-        passwordHash: "c75f28325cfa028ea13872f977a29e0e87c99a4f390fe260f24d7e1f05fb8d75",
-        role: "customer",
-        addresses: [
-          {
-            id: "addr-1",
-            label: "Home · R.A. Puram",
-            fullName: "Dr. Arvind Narayanan",
-            mobile: "+91 98401 54321",
-            pin: "600028",
-            house: "Villa 4B, Royal Palms Enclave",
-            street: "Greenways Road, R.A. Puram",
-            landmark: "Near Chettinad Palace",
-            city: "Chennai",
-            state: "Tamil Nadu",
-            isDefault: true,
-          },
-        ],
-      },
-      {
-        id: "acc-admin-1",
-        name: "Atelier Administrator",
-        email: "admin@sendhurvelantraders.com",
-        phone: "+91 98840 47459",
-        passwordHash: "e86f78a8a3caf0b60d8e74e5942aa6d86dc150cd3c03338aef25b7d2d7e3acc7",
-        role: "admin",
-        addresses: [],
-      },
-    ];
+const initialAccounts: RegisteredAccount[] = [];
 
 async function hashLocalPassword(secret: string): Promise<string> {
   if (typeof globalThis.crypto?.subtle?.digest === "function") {
@@ -153,7 +119,7 @@ export const useAuthStore = create<AuthState>()(
         if (!found) {
           return { ok: false, error: "Invalid email address or password." };
         }
-        const safe = stripPasswordHash(found);
+        const safe: SessionUser = { ...stripPasswordHash(found), emailVerified: true };
         set({ user: safe });
         return { ok: true, user: safe };
       },
@@ -192,7 +158,7 @@ export const useAuthStore = create<AuthState>()(
           role: "customer",
           addresses: [],
         };
-        const safe = stripPasswordHash(created);
+        const safe: SessionUser = { ...stripPasswordHash(created), emailVerified: true };
         set((state) => ({
           accounts: [...state.accounts, created],
           user: safe,
@@ -234,13 +200,14 @@ export const useAuthStore = create<AuthState>()(
       addAddress: (address) => {
         const currentUser = get().user;
         if (!currentUser) return;
+        const previousAddresses = currentUser.addresses;
         const newAddr: SavedAddress = { ...address, id: `addr-${Date.now()}` };
         const base =
-          address.isDefault || currentUser.addresses.length === 0
-            ? currentUser.addresses.map((a) => ({ ...a, isDefault: false }))
-            : currentUser.addresses;
+          address.isDefault || previousAddresses.length === 0
+            ? previousAddresses.map((a) => ({ ...a, isDefault: false }))
+            : previousAddresses;
         const nextAddresses = [
-          { ...newAddr, isDefault: address.isDefault || currentUser.addresses.length === 0 },
+          { ...newAddr, isDefault: address.isDefault || previousAddresses.length === 0 },
           ...base,
         ];
 
@@ -252,13 +219,23 @@ export const useAuthStore = create<AuthState>()(
         }));
 
         if (isFirebaseConfigured) {
-          void updateUserAddressesInFirestore(currentUser.id, nextAddresses).catch(console.error);
+          void updateUserAddressesInFirestore(currentUser.id, nextAddresses).catch((err) => {
+            console.error(err);
+            set((state) => ({
+              user: state.user ? { ...state.user, addresses: previousAddresses } : null,
+              accounts: state.accounts.map((acc) =>
+                acc.id === currentUser.id ? { ...acc, addresses: previousAddresses } : acc,
+              ),
+            }));
+            useCommerceStore.getState().setToast("Could not save address to cloud.");
+          });
         }
       },
       removeAddress: (addressId) => {
         const currentUser = get().user;
         if (!currentUser) return;
-        const remaining = currentUser.addresses.filter((a) => a.id !== addressId);
+        const previousAddresses = currentUser.addresses;
+        const remaining = previousAddresses.filter((a) => a.id !== addressId);
         if (remaining.length > 0 && !remaining.some((a) => a.isDefault)) {
           remaining[0] = { ...remaining[0], isDefault: true };
         }
@@ -269,13 +246,23 @@ export const useAuthStore = create<AuthState>()(
           ),
         }));
         if (isFirebaseConfigured) {
-          void updateUserAddressesInFirestore(currentUser.id, remaining).catch(console.error);
+          void updateUserAddressesInFirestore(currentUser.id, remaining).catch((err) => {
+            console.error(err);
+            set((state) => ({
+              user: state.user ? { ...state.user, addresses: previousAddresses } : null,
+              accounts: state.accounts.map((acc) =>
+                acc.id === currentUser.id ? { ...acc, addresses: previousAddresses } : acc,
+              ),
+            }));
+            useCommerceStore.getState().setToast("Could not remove address from cloud.");
+          });
         }
       },
       setDefaultAddress: (addressId) => {
         const currentUser = get().user;
         if (!currentUser) return;
-        const nextAddresses = currentUser.addresses.map((a) => ({
+        const previousAddresses = currentUser.addresses;
+        const nextAddresses = previousAddresses.map((a) => ({
           ...a,
           isDefault: a.id === addressId,
         }));
@@ -286,7 +273,16 @@ export const useAuthStore = create<AuthState>()(
           ),
         }));
         if (isFirebaseConfigured) {
-          void updateUserAddressesInFirestore(currentUser.id, nextAddresses).catch(console.error);
+          void updateUserAddressesInFirestore(currentUser.id, nextAddresses).catch((err) => {
+            console.error(err);
+            set((state) => ({
+              user: state.user ? { ...state.user, addresses: previousAddresses } : null,
+              accounts: state.accounts.map((acc) =>
+                acc.id === currentUser.id ? { ...acc, addresses: previousAddresses } : acc,
+              ),
+            }));
+            useCommerceStore.getState().setToast("Could not update default address in cloud.");
+          });
         }
       },
     }),

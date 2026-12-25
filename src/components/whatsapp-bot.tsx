@@ -59,20 +59,9 @@ export function WhatsAppBot() {
     setMessage(templates[nextTopic] ?? `Hello, I have an enquiry about ${nextTopic}.`);
   }
 
-  function handleSend(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSend(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const cleanMsg = message.trim() || `Enquiry: ${topic}`;
-
-    if (name.trim().length >= 2 || phone.trim().length >= 8) {
-      addEnquiry({
-        name: name.trim() || "WhatsApp Visitor",
-        phone: phone.trim() || "Via WhatsApp Chat",
-        email: "whatsapp-enquiry@sendhurvelantraders.com",
-        topic,
-        dimensions: "Shared via WhatsApp Bot",
-        notes: cleanMsg,
-      });
-    }
 
     const fullText = [
       `Topic: ${topic}`,
@@ -85,8 +74,38 @@ export function WhatsAppBot() {
 
     const waUrl = `https://wa.me/919884047459?text=${encodeURIComponent(fullText)}`;
     window.open(waUrl, "_blank", "noopener,noreferrer");
-    setSentNotice(true);
-    setToast("Opening WhatsApp enquiry chat with our sleep concierge.");
+
+    const trimmedName = name.trim();
+    const trimmedPhone = phone.trim();
+    if (trimmedName.length >= 2 || trimmedPhone.length >= 6) {
+      const safeName = (
+        trimmedName.length >= 2
+          ? trimmedName
+          : trimmedName
+            ? `${trimmedName} (Visitor)`
+            : "WhatsApp Visitor"
+      ).slice(0, 100);
+      const safePhone = (trimmedPhone.length >= 6 ? trimmedPhone : "Via WhatsApp Chat").slice(
+        0,
+        30,
+      );
+      const safeNotes = (cleanMsg.length >= 2 ? cleanMsg : `Enquiry: ${topic}`).slice(0, 2000);
+      const ok = await addEnquiry({
+        name: safeName,
+        phone: safePhone,
+        email: "whatsapp-enquiry@sendhurvelantraders.com",
+        topic: topic.slice(0, 120),
+        dimensions: "Shared via WhatsApp Bot",
+        notes: safeNotes,
+      });
+      setSentNotice(ok);
+      if (ok) {
+        setToast("Opening WhatsApp enquiry chat with our sleep concierge.");
+      }
+    } else {
+      setSentNotice(true);
+      setToast("Opening WhatsApp enquiry chat with our sleep concierge.");
+    }
   }
 
   return (

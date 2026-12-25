@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { SiteChrome } from "@/components/site-chrome";
-import { Button } from "@/components/ui";
 
 export function NotFoundView() {
   useEffect(() => {
@@ -40,11 +39,11 @@ export function NotFoundView() {
           atelier collection.
         </p>
         <div className="not-found-actions">
-          <Link href="/catalog">
-            <Button>Explore all mattresses</Button>
+          <Link href="/catalog" className="button button-wine">
+            Explore all mattresses
           </Link>
-          <Link href="/">
-            <Button variant="gold">Return home</Button>
+          <Link href="/" className="button button-gold">
+            Return home
           </Link>
         </div>
       </main>

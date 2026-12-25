@@ -58,6 +58,8 @@ type PaymentIntentDoc = {
   amountPaise: number;
   payable: number;
   status: "created" | "verified" | "failed";
+  failureReason?: string;
+  conflictProductName?: string;
   couponId?: string;
   customerRecord: {
     id: string;
@@ -140,7 +142,12 @@ async function finalizeVerifiedOrder(
   razorpayPaymentId: string,
 ): Promise<
   | { conflict: false; order: Record<string, unknown> }
-  | { conflict: true; productName: string }
+  | {
+      conflict: true;
+      reason: "INSUFFICIENT_STOCK" | "COUPON_EXHAUSTED";
+      productName: string;
+      alreadyFailed?: boolean;
+    }
 > {
   const intentRef = db.collection("payment_intents").doc(razorpayOrderId);
 
@@ -179,6 +186,18 @@ async function finalizeVerifiedOrder(
       }
     }
 
+    if (
+      intent.status === "failed" &&
+      (intent.failureReason === "INSUFFICIENT_STOCK" || intent.failureReason === "COUPON_EXHAUSTED")
+    ) {
+      return {
+        conflict: true,
+        reason: intent.failureReason,
+        productName: intent.conflictProductName || "An item",
+        alreadyFailed: true,
+      };
+    }
+
     const productRefs = new Map<string, FirebaseFirestore.DocumentReference>();
     for (const line of intent.orderPayload.lineItems) {
       if (line.unitPrice <= 0) continue;
@@ -213,11 +232,48 @@ async function finalizeVerifiedOrder(
         tx.update(intentRef, {
           status: "failed",
           failureReason: "INSUFFICIENT_STOCK",
+          conflictProductName: data.name,
           razorpayPaymentId,
           updatedAt: FieldValue.serverTimestamp(),
         });
-        return { conflict: true, productName: data.name };
+        return {
+          conflict: true,
+          reason: "INSUFFICIENT_STOCK",
+          productName: data.name,
+          alreadyFailed: false,
+        };
       }
+    }
+
+    // Validate coupon inside transaction before mutating stock or customer records.
+    let couponUsesToSet: number | null = null;
+    if (couponRef) {
+      const couponData =
+        (couponSnap?.data() as {
+          code?: string;
+          active?: boolean;
+          uses?: number;
+          limit?: number;
+        }) ?? {};
+      const uses = Number(couponData.uses ?? 0);
+      const limit = Number(couponData.limit ?? 0);
+      if (!couponSnap?.exists || couponData.active === false || uses >= limit) {
+        const failedCode = couponData.code || intent.orderPayload.couponCode || "Applied coupon";
+        tx.update(intentRef, {
+          status: "failed",
+          failureReason: "COUPON_EXHAUSTED",
+          conflictProductName: failedCode,
+          razorpayPaymentId,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        return {
+          conflict: true,
+          reason: "COUPON_EXHAUSTED",
+          productName: failedCode,
+          alreadyFailed: false,
+        };
+      }
+      couponUsesToSet = uses + 1;
     }
 
     // Decrement product stock atomically
@@ -242,13 +298,8 @@ async function finalizeVerifiedOrder(
     }
 
     // Increment coupon usage atomically
-    if (couponRef && couponSnap?.exists) {
-      const couponData = couponSnap.data() as { uses?: number; limit?: number };
-      const uses = Number(couponData.uses ?? 0);
-      const limit = Number(couponData.limit ?? 0);
-      if (uses < limit) {
-        tx.update(couponRef, { uses: uses + 1 });
-      }
+    if (couponRef && couponUsesToSet !== null) {
+      tx.update(couponRef, { uses: couponUsesToSet });
     }
 
     // Upsert customer ledger
@@ -328,13 +379,16 @@ async function initiateAutoRefund(
       razorpayPaymentId,
       err,
     });
-    await db.collection("payment_intents").doc(razorpayOrderId).set(
-      {
-        refundStatus: "manual_review",
-        refundError: err instanceof Error ? err.message : String(err),
-      },
-      { merge: true },
-    );
+    await db
+      .collection("payment_intents")
+      .doc(razorpayOrderId)
+      .set(
+        {
+          refundStatus: "manual_review",
+          refundError: err instanceof Error ? err.message : String(err),
+        },
+        { merge: true },
+      );
   }
 }
 
@@ -482,10 +536,18 @@ async function prepareValidatedOrder(reqBody: CreateOrderRequestBody): Promise<
       typeof product.category === "string" &&
       hiddenCatalogSet.has(product.category.trim().toLowerCase());
     if (product.hidden === true || categoryHidden) {
-      return { ok: false, statusCode: 409, body: { error: `${product.name} is currently unavailable.` } };
+      return {
+        ok: false,
+        statusCode: 409,
+        body: { error: `${product.name} is currently unavailable.` },
+      };
     }
     if (product.stock === "Out of stock") {
-      return { ok: false, statusCode: 409, body: { error: `${product.name} is currently out of stock.` } };
+      return {
+        ok: false,
+        statusCode: 409,
+        body: { error: `${product.name} is currently out of stock.` },
+      };
     }
     if (product.stock === "In stock") {
       const availableCount = typeof product.stockCount === "number" ? product.stockCount : 10;
@@ -506,7 +568,11 @@ async function prepareValidatedOrder(reqBody: CreateOrderRequestBody): Promise<
   for (const item of normalizedItems) {
     const product = productDocs.get(item.productId)!;
     const cleanSize = item.size.startsWith("Custom") ? "Custom Bespoke" : item.size;
-    if (Array.isArray(product.sizes) && product.sizes.length > 0 && !product.sizes.includes(cleanSize)) {
+    if (
+      Array.isArray(product.sizes) &&
+      product.sizes.length > 0 &&
+      !product.sizes.includes(cleanSize)
+    ) {
       return {
         ok: false,
         statusCode: 400,
@@ -578,11 +644,7 @@ async function prepareValidatedOrder(reqBody: CreateOrderRequestBody): Promise<
 
   if (reqBody.couponCode?.trim()) {
     const code = reqBody.couponCode.trim().toUpperCase();
-    const couponSnap = await db
-      .collection("coupons")
-      .where("code", "==", code)
-      .limit(1)
-      .get();
+    const couponSnap = await db.collection("coupons").where("code", "==", code).limit(1).get();
 
     if (couponSnap.empty) {
       return { ok: false, statusCode: 400, body: { error: `Coupon "${code}" is not valid.` } };
@@ -597,7 +659,11 @@ async function prepareValidatedOrder(reqBody: CreateOrderRequestBody): Promise<
       limit: number;
     };
     if (!coupon.active) {
-      return { ok: false, statusCode: 409, body: { error: `Coupon ${coupon.code} is currently paused.` } };
+      return {
+        ok: false,
+        statusCode: 409,
+        body: { error: `Coupon ${coupon.code} is currently paused.` },
+      };
     }
     if (coupon.uses >= coupon.limit) {
       return {
@@ -612,7 +678,7 @@ async function prepareValidatedOrder(reqBody: CreateOrderRequestBody): Promise<
   }
 
   const afterCoupon = Math.max(0, subtotal - discountAmount);
-  const paymentDiscount = reqBody.payment === "upi" ? Math.round(afterCoupon * 0.02) : 0;
+  const paymentDiscount = 0;
   const qualifiesFreeDelivery = subtotal >= freeDeliveryThreshold;
   const deliveryFee =
     !deliverySetupEnabled || subtotal === 0 || qualifiesFreeDelivery
@@ -734,10 +800,13 @@ async function handleCreateOrder(reqBody: CreateOrderRequestBody) {
     orderPayload,
   };
 
-  await db.collection("payment_intents").doc(rzpOrder.id).set({
-    ...intentDoc,
-    createdAt: FieldValue.serverTimestamp(),
-  });
+  await db
+    .collection("payment_intents")
+    .doc(rzpOrder.id)
+    .set({
+      ...intentDoc,
+      createdAt: FieldValue.serverTimestamp(),
+    });
 
   return {
     statusCode: 200,
@@ -808,7 +877,7 @@ async function handleHandoverOrder(reqBody: CreateOrderRequestBody) {
       if (qty <= 0) continue;
 
       const currentCount = typeof data.stockCount === "number" ? data.stockCount : 10;
-      if (data.stock === "In stock" && currentCount < qty) {
+      if (data.stock === "Out of stock" || currentCount < qty) {
         throw new Error(`INSUFFICIENT_STOCK:${data.name}`);
       }
       const nextCount = Math.max(0, currentCount - qty);
@@ -820,13 +889,20 @@ async function handleHandoverOrder(reqBody: CreateOrderRequestBody) {
       });
     }
 
-    if (couponRef && couponSnap?.exists) {
-      const couponData = couponSnap.data() as { uses?: number; limit?: number };
+    if (couponRef) {
+      const couponData =
+        (couponSnap?.data() as {
+          code?: string;
+          active?: boolean;
+          uses?: number;
+          limit?: number;
+        }) ?? {};
       const uses = Number(couponData.uses ?? 0);
       const limit = Number(couponData.limit ?? 0);
-      if (uses < limit) {
-        tx.update(couponRef, { uses: uses + 1 });
+      if (!couponSnap?.exists || couponData.active === false || uses >= limit) {
+        throw new Error(`COUPON_EXHAUSTED:${couponData.code ?? ""}`);
       }
+      tx.update(couponRef, { uses: uses + 1 });
     }
 
     if (customerSnap.exists) {
@@ -884,12 +960,11 @@ export const api = onRequest({ cors: true }, async (req, res) => {
       const creds = getRazorpayCredentials();
       const smtpConfigured = Boolean(
         process.env.SMTP_HOST?.trim() &&
-          process.env.SMTP_USER?.trim() &&
-          process.env.SMTP_PASS?.trim(),
+        process.env.SMTP_USER?.trim() &&
+        process.env.SMTP_PASS?.trim(),
       );
       const whatsappConfigured = Boolean(
-        process.env.WHATSAPP_PHONE_NUMBER_ID?.trim() &&
-          process.env.WHATSAPP_ACCESS_TOKEN?.trim(),
+        process.env.WHATSAPP_PHONE_NUMBER_ID?.trim() && process.env.WHATSAPP_ACCESS_TOKEN?.trim(),
       );
       res.status(200).json({
         ok: true,
@@ -900,7 +975,10 @@ export const api = onRequest({ cors: true }, async (req, res) => {
       return;
     }
 
-    if (req.method === "POST" && (path === "/api/payments/create-order" || path === "/payments/create-order")) {
+    if (
+      req.method === "POST" &&
+      (path === "/api/payments/create-order" || path === "/payments/create-order")
+    ) {
       const result = await handleCreateOrder((req.body ?? {}) as CreateOrderRequestBody);
       res.status(result.statusCode).json(result.body);
       return;
@@ -916,12 +994,24 @@ export const api = onRequest({ cors: true }, async (req, res) => {
           res.status(409).json({ error: `${itemName} does not have enough stock remaining.` });
           return;
         }
+        if (handoverErr instanceof Error && handoverErr.message.startsWith("COUPON_EXHAUSTED:")) {
+          const code = handoverErr.message.slice("COUPON_EXHAUSTED:".length);
+          res.status(409).json({
+            error: code
+              ? `Coupon ${code} is no longer available or reached its redemption limit.`
+              : "Applied coupon is no longer available.",
+          });
+          return;
+        }
         throw handoverErr;
       }
       return;
     }
 
-    if (req.method === "POST" && (path === "/api/payments/verify-order" || path === "/payments/verify-order")) {
+    if (
+      req.method === "POST" &&
+      (path === "/api/payments/verify-order" || path === "/payments/verify-order")
+    ) {
       const creds = getRazorpayCredentials();
       if (!creds) {
         res.status(503).json({ error: "Razorpay credentials not configured." });
@@ -949,9 +1039,14 @@ export const api = onRequest({ cors: true }, async (req, res) => {
       try {
         const result = await finalizeVerifiedOrder(razorpayOrderId, razorpayPaymentId);
         if (result.conflict) {
-          await initiateAutoRefund(creds, razorpayOrderId, razorpayPaymentId);
+          if (!result.alreadyFailed) {
+            await initiateAutoRefund(creds, razorpayOrderId, razorpayPaymentId);
+          }
           res.status(409).json({
-            error: `${result.productName} just sold out before payment settled. An automatic refund has been initiated.`,
+            error:
+              result.reason === "COUPON_EXHAUSTED"
+                ? `Coupon ${result.productName} was exhausted before payment settled. An automatic refund has been initiated.`
+                : `${result.productName} just sold out before payment settled. An automatic refund has been initiated.`,
           });
           return;
         }
@@ -967,7 +1062,9 @@ export const api = onRequest({ cors: true }, async (req, res) => {
     }
 
     if (req.method === "GET" && (path === "/api/orders/track" || path === "/orders/track")) {
-      const orderId = String(req.query.orderId ?? "").trim().toUpperCase();
+      const orderId = String(req.query.orderId ?? "")
+        .trim()
+        .toUpperCase();
       if (!orderId || orderId.includes("/")) {
         res.status(400).json({ error: "Valid orderId query parameter is required." });
         return;
@@ -1003,7 +1100,10 @@ export const api = onRequest({ cors: true }, async (req, res) => {
       return;
     }
 
-    if (req.method === "POST" && (path === "/api/payments/webhook" || path === "/payments/webhook")) {
+    if (
+      req.method === "POST" &&
+      (path === "/api/payments/webhook" || path === "/payments/webhook")
+    ) {
       const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
       const signature = req.header("x-razorpay-signature") ?? "";
       if (!webhookSecret || !signature || !req.rawBody) {
@@ -1011,10 +1111,7 @@ export const api = onRequest({ cors: true }, async (req, res) => {
         return;
       }
 
-      const expected = crypto
-        .createHmac("sha256", webhookSecret)
-        .update(req.rawBody)
-        .digest("hex");
+      const expected = crypto.createHmac("sha256", webhookSecret).update(req.rawBody).digest("hex");
       if (!timingSafeHexEqual(expected, signature)) {
         res.status(401).json({ error: "Invalid webhook signature." });
         return;
@@ -1029,7 +1126,7 @@ export const api = onRequest({ cors: true }, async (req, res) => {
       if (event.event === "payment.captured" && entity?.order_id && entity?.id) {
         try {
           const result = await finalizeVerifiedOrder(entity.order_id, entity.id);
-          if (result.conflict) {
+          if (result.conflict && !result.alreadyFailed) {
             const creds = getRazorpayCredentials();
             if (creds) {
               await initiateAutoRefund(creds, entity.order_id, entity.id);
@@ -1109,10 +1206,7 @@ export const onOrderCreatedSendEmail = onDocumentCreated("orders/{orderId}", asy
       orderId: event.params.orderId,
       error: result.error,
     });
-    await snap.ref.set(
-      { emailStatus: "failed", emailError: result.error },
-      { merge: true },
-    );
+    await snap.ref.set({ emailStatus: "failed", emailError: result.error }, { merge: true });
   }
 });
 
@@ -1165,10 +1259,7 @@ export const onOrderCreatedSendWhatsApp = onDocumentCreated("orders/{orderId}", 
       orderId: event.params.orderId,
       error: result.error,
     });
-    await snap.ref.set(
-      { whatsappStatus: "failed", whatsappError: result.error },
-      { merge: true },
-    );
+    await snap.ref.set({ whatsappStatus: "failed", whatsappError: result.error }, { merge: true });
   }
 });
 
@@ -1178,8 +1269,7 @@ export const onOrderCreatedSendWhatsApp = onDocumentCreated("orders/{orderId}", 
  */
 export const onOrderCancelledRestoreStock = onDocumentUpdated("orders/{orderId}", async (event) => {
   const before = event.data?.before.data() as
-    | { status?: string; stockRestored?: boolean }
-    | undefined;
+    { status?: string; stockRestored?: boolean } | undefined;
   const after = event.data?.after.data() as
     | {
         status?: string;
@@ -1191,13 +1281,9 @@ export const onOrderCancelledRestoreStock = onDocumentUpdated("orders/{orderId}"
   if (!before || !after) return;
 
   const shouldRestore =
-    before.status !== "Cancelled" &&
-    after.status === "Cancelled" &&
-    after.stockRestored !== true;
+    before.status !== "Cancelled" && after.status === "Cancelled" && after.stockRestored !== true;
   const shouldRededuct =
-    before.status === "Cancelled" &&
-    after.status !== "Cancelled" &&
-    after.stockRestored === true;
+    before.status === "Cancelled" && after.status !== "Cancelled" && after.stockRestored === true;
 
   if (!shouldRestore && !shouldRededuct) return;
 
@@ -1220,9 +1306,14 @@ export const onOrderCancelledRestoreStock = onDocumentUpdated("orders/{orderId}"
 
   await db.runTransaction(async (tx) => {
     const orderSnap = await tx.get(event.data!.after.ref);
-    const currentOrder = orderSnap.data() as { stockRestored?: boolean } | undefined;
-    if (shouldRestore && currentOrder?.stockRestored === true) return;
-    if (shouldRededuct && currentOrder?.stockRestored !== true) return;
+    const currentOrder = orderSnap.data() as
+      { status?: string; stockRestored?: boolean } | undefined;
+    const liveShouldRestore =
+      currentOrder?.status === "Cancelled" && currentOrder?.stockRestored !== true;
+    const liveShouldRededuct =
+      currentOrder?.status !== "Cancelled" && currentOrder?.stockRestored === true;
+    if (shouldRestore && !liveShouldRestore) return;
+    if (shouldRededuct && !liveShouldRededuct) return;
 
     if (qtyByProduct.size > 0) {
       const refs = Array.from(qtyByProduct.keys()).map((pid) => db.collection("products").doc(pid));
@@ -1275,9 +1366,7 @@ export const onOrderCancelledRestoreStock = onDocumentUpdated("orders/{orderId}"
   }
 
   logger.info(
-    shouldRestore
-      ? "Restored stock for cancelled order"
-      : "Re-deducted stock for reopened order",
+    shouldRestore ? "Restored stock for cancelled order" : "Re-deducted stock for reopened order",
     {
       orderId: event.params.orderId,
       products: Array.from(qtyByProduct.entries()),

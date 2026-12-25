@@ -157,8 +157,35 @@ export function OrderManager() {
             type="button"
             variant="ghost"
             onClick={() => {
-              exportOrdersCsv(matching);
-              setToast(`Exported ${matching.length} orders to CSV.`);
+              if (tab === "returns") {
+                downloadCsv(
+                  `svt-returns-${new Date().toISOString().slice(0, 10)}.csv`,
+                  [
+                    "Return ID",
+                    "Order ID",
+                    "Customer",
+                    "Email",
+                    "Type",
+                    "Reason",
+                    "Status",
+                    "Created",
+                  ],
+                  matchingReturns.map((r) => [
+                    r.id,
+                    r.orderId,
+                    r.customer,
+                    r.email,
+                    r.type,
+                    r.reason,
+                    r.status,
+                    r.createdAt,
+                  ]),
+                );
+                setToast(`Exported ${matchingReturns.length} return requests to CSV.`);
+              } else {
+                exportOrdersCsv(matching);
+                setToast(`Exported ${matching.length} orders to CSV.`);
+              }
             }}
           >
             <Download size={15} /> Export CSV
@@ -324,7 +351,7 @@ export function OrderManager() {
                     </td>
                     <td>
                       <select
-                        className="status-select"
+                        className={`status-select status-${ret.status.toLowerCase().replaceAll(" ", "-")}`}
                         value={ret.status}
                         onChange={(event) =>
                           updateReturnStatus(ret.id, event.target.value as ReturnStatus)
@@ -510,7 +537,7 @@ export function CustomerManager() {
   const matchingEnquiries = useMemo(
     () =>
       enquiries.filter((item) =>
-        `${item.id} ${item.name} ${item.topic} ${item.notes}`
+        `${item.id} ${item.name} ${item.email} ${item.phone} ${item.topic} ${item.dimensions} ${item.notes} ${item.status}`
           .toLowerCase()
           .includes(query.toLowerCase()),
       ),
@@ -706,7 +733,7 @@ export function CustomerManager() {
                       <td>{item.notes}</td>
                       <td>
                         <select
-                          className="status-select"
+                          className={`status-select status-${item.status.toLowerCase().replaceAll(" ", "-")}`}
                           value={item.status}
                           onChange={(event) =>
                             updateEnquiryStatus(item.id, event.target.value as EnquiryStatus)

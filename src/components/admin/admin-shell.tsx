@@ -22,6 +22,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
+import { ToastBanner } from "@/components/site-chrome";
 import { Button } from "@/components/ui";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { isConfiguredAdminEmail, isFirebaseConfigured } from "@/lib/firebase/config";
@@ -226,26 +227,6 @@ export function AdminShell({
               Continue with Google
             </Button>
           )}
-          {!isFirebaseConfigured && (
-            <div className="auth-demo-box">
-              <div>
-                <KeyRound size={15} />
-                <span>
-                  Local mode admin: <b>admin@sendhurvelantraders.com</b> / <b>Admin@123</b>
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setEmail("admin@sendhurvelantraders.com");
-                  setPassword("Admin@123");
-                  setLoginError("");
-                }}
-              >
-                Auto-fill
-              </button>
-            </div>
-          )}
           <div className="admin-gate-footer">
             <Link href="/">← Return to storefront</Link>
             {user && (
@@ -255,6 +236,7 @@ export function AdminShell({
             )}
           </div>
         </form>
+        <ToastBanner />
       </div>
     );
   }
@@ -365,6 +347,7 @@ export function AdminShell({
         </header>
         {children}
       </main>
+      <ToastBanner />
     </div>
   );
 }

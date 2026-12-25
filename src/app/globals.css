@@ -7,6 +7,7 @@
   --wine-dark: #480713;
   --wine-soft: #8b172a;
   --gold: #c49a24;
+  --gold-text: #845e00;
   --gold-light: #e6c85c;
   --cream: #fff8f6;
   --blush: #f5e9e8;
@@ -36,7 +37,8 @@ body {
 }
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
 }
 button,
@@ -92,7 +94,7 @@ h3 {
 }
 .eyebrow {
   display: inline-block;
-  color: var(--gold);
+  color: var(--gold-text);
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.1em;
@@ -122,6 +124,7 @@ h3 {
 }
 .section-heading.split {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: end;
   gap: 24px;
@@ -344,7 +347,7 @@ h3 {
 }
 .mobile-overlay {
   position: fixed;
-  z-index: 100;
+  z-index: 220;
   inset: 0;
   background: rgba(28, 5, 9, 0.48);
 }
@@ -354,6 +357,7 @@ h3 {
   height: 100%;
   flex-direction: column;
   gap: 0;
+  overflow-y: auto;
   padding: 24px;
   background: var(--cream);
   box-shadow: 12px 0 30px rgba(0, 0, 0, 0.12);
@@ -507,6 +511,29 @@ h3 {
   font-size: 16px;
 }
 
+.simple-hero {
+  background: linear-gradient(180deg, #fff 0%, var(--cream) 100%);
+  border-bottom: 1px solid var(--line);
+  padding: 44px 0 40px;
+}
+.simple-hero-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  text-align: center;
+}
+.simple-hero-brand {
+  display: flex;
+  justify-content: center;
+}
+.simple-hero-logo {
+  width: min(300px, 72vw);
+  height: auto;
+  object-fit: contain;
+}
+
 .benefits-strip {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -594,7 +621,7 @@ h3 {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: var(--gold);
+  color: var(--gold-text);
   font-size: 11px;
   font-weight: 800;
   text-transform: uppercase;
@@ -664,7 +691,7 @@ h3 {
 }
 .product-category {
   display: block;
-  color: var(--gold);
+  color: var(--gold-text);
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.05em;
@@ -1062,11 +1089,15 @@ h3 {
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
-.footer a:not(.footer-brand) {
+.footer-grid > div a:not(.footer-brand) {
   display: block;
   margin: 7px 0;
   color: #e5c9c7;
   font-size: 12px;
+}
+.footer-bottom a {
+  display: inline;
+  color: #e5c9c7;
 }
 .footer a[href^="tel:"] {
   font-variant-numeric: tabular-nums;
@@ -1678,6 +1709,11 @@ h3 {
   color: white;
   background: var(--wine);
 }
+.pdp-color-heading-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .pdp-color-dot {
   display: inline-block;
   width: 14px;
@@ -1685,6 +1721,7 @@ h3 {
   border-radius: 50%;
   border: 1px solid rgba(0, 0, 0, 0.2);
   flex-shrink: 0;
+  forced-color-adjust: none;
 }
 .pdp-color-thumb {
   position: relative;
@@ -1719,6 +1756,54 @@ h3 {
 }
 .thumbnails button.selected {
   border: 2px solid var(--gold);
+}
+.thumbnails button.thumbnails-more-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 1px dashed #b99792;
+  background: var(--cream);
+  color: var(--wine);
+  cursor: pointer;
+}
+.thumbnails button.thumbnails-more-btn:hover {
+  border-color: var(--wine);
+  background: #f9efed;
+}
+.thumbnails button.thumbnails-more-btn strong {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+.thumbnails button.thumbnails-more-btn span {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.thumbnails-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 8px;
+  padding: 6px 12px;
+  border: 1px solid #dcc8c5;
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--wine);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.thumbnails-toggle-btn:hover {
+  border-color: var(--wine);
+}
+.thumbnails button:focus-visible,
+.thumbnails-toggle-btn:focus-visible {
+  outline: 2px solid var(--wine);
+  outline-offset: 2px;
 }
 .hospitality-note {
   display: flex;
@@ -2012,6 +2097,12 @@ h3 {
   min-height: 35px;
   margin-top: 6px;
   padding: 7px;
+  border-color: rgba(101, 10, 25, 0.32);
+  color: var(--wine);
+  background: white;
+}
+.consult:hover {
+  background: var(--blush);
 }
 .trust-cards {
   display: grid;
@@ -2226,6 +2317,7 @@ h3 {
   text-transform: uppercase;
 }
 .rating-bars {
+  display: flow-root;
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 5px;
@@ -2818,7 +2910,10 @@ h3 {
 }
 .booking-confirmation > div:first-child {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
+  gap: 6px 12px;
   padding: 9px;
   border: 1px solid #904353;
   color: var(--gold-light);
@@ -3025,6 +3120,12 @@ h3 {
   .hero-image {
     min-height: 350px;
   }
+  .simple-hero {
+    padding: 32px 0 28px;
+  }
+  .simple-hero-logo {
+    width: min(230px, 68vw);
+  }
   .benefits-strip {
     grid-template-columns: repeat(3, 1fr);
   }
@@ -3065,7 +3166,7 @@ h3 {
   .filter-drawer-overlay {
     display: block;
     position: fixed;
-    z-index: 80;
+    z-index: 220;
     inset: 0;
     background: rgba(31, 4, 9, 0.45);
   }
@@ -3547,7 +3648,7 @@ h3 {
 }
 .admin-header > div:first-of-type > span,
 .admin-kicker {
-  color: var(--gold);
+  color: var(--gold-text);
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.13em;
@@ -3677,7 +3778,7 @@ h3 {
 .admin-stats small {
   display: block;
   margin-top: 3px;
-  color: #907b7f;
+  color: #6c585b;
   font-size: 10px;
 }
 .admin-grid-two {
@@ -3712,7 +3813,7 @@ h3 {
 }
 .order-pipeline {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
   gap: 13px;
 }
 .order-pipeline div {
@@ -4327,12 +4428,38 @@ dialog.admin-confirm-dialog::backdrop {
   font-size: 12px;
 }
 .status-select {
-  border: 0;
+  border: 1px solid #dcc8c5;
   border-radius: 12px;
   padding: 5px 8px;
+  color: var(--text);
+  background: #fffbfa;
   font-size: 10px;
   font-weight: 800;
   outline-color: var(--wine);
+}
+.status-requested,
+.status-pending {
+  border-color: #eed691;
+  color: #7a4a0b;
+  background: #fff4d1;
+}
+.status-approved,
+.status-contacted,
+.status-pickup-scheduled {
+  border-color: #b6d9e0;
+  color: #0d5864;
+  background: #e1f3f6;
+}
+.status-refunded,
+.status-quoted {
+  border-color: #b8dcc5;
+  color: #286042;
+  background: #e1f2e7;
+}
+.status-rejected {
+  border-color: #ebb7bf;
+  color: #9c1a2a;
+  background: #fbe8ea;
 }
 .admin-customer-grid,
 .admin-review-grid {
@@ -4428,8 +4555,11 @@ dialog.admin-confirm-dialog::backdrop {
   align-items: end;
   gap: 10px;
 }
-.admin-inline-form .button {
+.admin-inline-form .button,
+.admin-inline-form .form-error {
   grid-column: 1 / -1;
+}
+.admin-inline-form .button {
   min-height: 39px;
   padding: 8px 12px;
 }
@@ -4622,8 +4752,10 @@ dialog.admin-confirm-dialog::backdrop {
     background: rgba(39, 5, 9, 0.54);
   }
   .admin-mobile-overlay > aside {
+    position: relative;
     width: min(285px, 84vw);
     height: 100%;
+    overflow-y: auto;
     padding: 22px 13px;
     background: #450610;
   }
@@ -4745,6 +4877,12 @@ dialog.admin-confirm-dialog::backdrop {
     padding: 18px;
   }
   .admin-form-grid .full {
+    grid-column: auto;
+  }
+  .admin-specs-grid {
+    grid-template-columns: 1fr;
+  }
+  .admin-specs-grid .full {
     grid-column: auto;
   }
   .admin-pricing-row {
@@ -5305,7 +5443,7 @@ dialog.admin-confirm-dialog::backdrop {
 }
 .admin-order-meta small {
   display: block;
-  color: var(--gold);
+  color: var(--gold-text);
   font-size: 9px;
   font-weight: 800;
   text-transform: uppercase;
@@ -5344,7 +5482,7 @@ dialog.admin-confirm-dialog::backdrop {
   margin-left: 6px;
 }
 .review-product-tag {
-  color: var(--gold) !important;
+  color: var(--gold-text) !important;
   font-size: 10px !important;
   font-weight: 800;
   text-transform: uppercase;
@@ -5628,6 +5766,32 @@ dialog.admin-confirm-dialog::backdrop {
   font-size: 13px;
 }
 .account-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.account-verify-banner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+  padding: 14px 18px;
+  border: 1px solid #d4af37;
+  background: #fff9e6;
+}
+.account-verify-banner strong {
+  display: block;
+  color: var(--wine);
+  font-size: 14px;
+}
+.account-verify-banner p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.account-verify-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -6226,6 +6390,11 @@ dialog.admin-confirm-dialog::backdrop {
   border: 1px solid rgba(0, 0, 0, 0.22);
   border-radius: 50%;
   cursor: pointer;
+  forced-color-adjust: none;
+}
+.admin-color-chip:focus-visible {
+  outline: 2px solid var(--wine);
+  outline-offset: 2px;
 }
 .admin-color-chip.active {
   outline: 2px solid var(--wine);
@@ -6250,16 +6419,45 @@ dialog.admin-confirm-dialog::backdrop {
   color: white;
   background: var(--wine);
 }
+.admin-color-code-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px solid #dcc8c5;
+  border-radius: 4px;
+  background: white;
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.admin-custom-color-block {
+  display: grid;
+  gap: 5px;
+}
 .admin-custom-color-inputs {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
 .admin-custom-color-inputs input[type="text"] {
   flex: 1;
+  min-width: 140px;
   margin-top: 0;
   padding: 6px 8px;
   font-size: 12px;
+}
+.admin-custom-color-inputs input.admin-hex-input {
+  flex: 0 0 92px;
+  min-width: 92px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-transform: uppercase;
+}
+.admin-custom-color-inputs input[type="color"]:focus-visible {
+  outline: 2px solid var(--wine);
+  outline-offset: 2px;
 }
 .admin-custom-color-inputs input[type="color"],
 .admin-gallery-custom-row input[type="color"] {
@@ -6309,6 +6507,17 @@ dialog.admin-confirm-dialog::backdrop {
 .admin-gallery-thumb img {
   object-fit: contain;
   padding: 2px;
+}
+.admin-gallery-empty-slot {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
 }
 .admin-gallery-select-check {
   position: absolute;
@@ -6363,10 +6572,19 @@ dialog.admin-confirm-dialog::backdrop {
   color: var(--text);
   overflow: hidden;
 }
-.admin-gallery-color-pill span:last-child {
+.admin-gallery-color-name {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.admin-gallery-color-code {
+  flex-shrink: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--muted);
 }
 .admin-color-dot {
   width: 12px;
@@ -6374,6 +6592,7 @@ dialog.admin-confirm-dialog::backdrop {
   border-radius: 50%;
   border: 1px solid rgba(0, 0, 0, 0.25);
   flex-shrink: 0;
+  forced-color-adjust: none;
 }
 .admin-variant-table-wrap {
   overflow-x: auto;
@@ -6453,9 +6672,10 @@ dialog.admin-confirm-dialog::backdrop {
 }
 .wa-bot-panel {
   width: min(365px, calc(100vw - 32px));
+  max-height: min(82vh, 580px);
+  overflow-y: auto;
   border: 1px solid #d5e5dc;
   border-radius: 10px;
-  overflow: hidden;
   background: #efeae2;
   box-shadow: 0 18px 46px rgba(24, 34, 29, 0.24);
 }

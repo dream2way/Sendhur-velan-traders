@@ -23,11 +23,11 @@ import {
   buildProductSpecifications,
   formatPrice,
   getCategoryProfile,
+  normalizeHexColor,
   type Product,
   PRODUCT_COLOR_PRESETS,
   type ProductColorOption,
   type ProductLayer,
-  products as seedProducts,
   type VariantOverride,
 } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -44,7 +44,7 @@ import {
 import { buildProductsSection } from "@/lib/report-export";
 import { useAdminStore } from "@/store/admin-store";
 import { useCommerceStore } from "@/store/commerce-store";
-import { DEFAULT_CATALOGS, useProductStore } from "@/store/product-store";
+import { useProductStore } from "@/store/product-store";
 
 type GalleryImageItem = {
   url: string;
@@ -90,7 +90,7 @@ type ConfirmDeleteTarget =
   | { type: "catalog"; name: string }
   | { type: "product"; id: string; name: string; category: string };
 
-const MAX_GALLERY_IMAGES = 15;
+const MAX_GALLERY_IMAGES = 60;
 
 const allSizes = ["Single", "Double", "Queen", "King", "Custom Bespoke", "Standard"];
 const allThicknesses = [
@@ -215,10 +215,17 @@ function makeGalleryFromProduct(product: Product): GalleryImageItem[] {
 function makeEditor(product?: Product, defaultCategory = "Natural Latex"): EditorState {
   if (product) {
     const profile = getCategoryProfile(product.category);
+    const baseDiscount = calculateDiscountFromMrp(product.price, product.originalPrice);
     const manualVariantMrps: Record<string, true> = {};
     for (const [key, override] of Object.entries(product.variantPrices ?? {})) {
       if (override.originalPrice !== undefined && override.originalPrice > 0) {
-        manualVariantMrps[key] = true;
+        const expectedAuto =
+          override.price > 0
+            ? resolveAutoMrp(override.price, baseDiscount, product.price, product.originalPrice)
+            : undefined;
+        if (expectedAuto === undefined || override.originalPrice !== expectedAuto) {
+          manualVariantMrps[key] = true;
+        }
       }
     }
     return {
@@ -303,7 +310,7 @@ export function ProductManager() {
   const toggleCatalogVisibility = useAdminStore((state) => state.toggleCatalogVisibility);
   const setToast = useCommerceStore((state) => state.setToast);
 
-  const products = hydrated ? storeProducts : seedProducts;
+  const products = useMemo(() => (hydrated ? storeProducts : []), [hydrated, storeProducts]);
   const hiddenCatalogs = useMemo(
     () => (hydrated ? (settings.hiddenCatalogs ?? []) : []),
     [hydrated, settings.hiddenCatalogs],
@@ -324,10 +331,19 @@ export function ProductManager() {
   const [sessionCustomThicknesses, setSessionCustomThicknesses] = useState<string[]>([]);
   const [uploadColorMode, setUploadColorMode] = useState<string>("");
   const [uploadCustomColorName, setUploadCustomColorName] = useState("");
-  const [uploadCustomColorHex, setUploadCustomColorHex] = useState("#d96b27");
+  const [uploadCustomColorHex, setUploadCustomColorHex] = useState("#7c3aed");
+  const [uploadCustomColorHexInput, setUploadCustomColorHexInput] = useState("#7C3AED");
+  const [customColorError, setCustomColorError] = useState("");
   const [dragGalleryIndex, setDragGalleryIndex] = useState<number | null>(null);
+  const [uploadingImages, setUploadingImages] = useState(false);
   const [editor, setEditor] = useState<EditorState | null>(null);
+  const editorSessionRef = useRef(0);
+  const editorSessionKey = editor ? editor.id || "__new__" : "__closed__";
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    editorSessionRef.current += 1;
+  }, [editorSessionKey]);
 
   useEffect(() => {
     if (!editor && !newCatalogOpen) return;
@@ -354,7 +370,7 @@ export function ProductManager() {
   }, [confirmDelete]);
 
   const allCatalogs = useMemo(() => {
-    const base = hydrated ? storeCatalogs : DEFAULT_CATALOGS;
+    const base = hydrated ? storeCatalogs : [];
     const merged = [...base];
     for (const product of products) {
       const clean = product.category.trim();
@@ -431,12 +447,13 @@ export function ProductManager() {
     if (!confirmDelete) return;
     if (confirmDelete.type === "catalog") {
       const removed = confirmDelete.name;
-      removeCatalog(removed);
-      syncCatalogSettings(removed);
       if (activeCatalog.toLowerCase() === removed.toLowerCase()) {
         setActiveCatalog("All");
       }
       setToast(`Catalog "${removed}" removed.`);
+      void removeCatalog(removed).then((ok) => {
+        if (ok) syncCatalogSettings(removed);
+      });
     } else {
       removeProduct(confirmDelete.id);
       setToast(`"${confirmDelete.name}" removed from catalog.`);
@@ -566,7 +583,9 @@ export function ProductManager() {
         ? editor.discountPercent === ""
           ? editor.originalPrice
           : calculateMrpFromDiscount(nextPrice, editor.discountPercent)
-        : 0;
+        : editor.discountPercent === ""
+          ? editor.originalPrice
+          : 0;
     const nextVariantPrices = syncAutoVariantMrps(
       editor.variantPrices,
       editor.manualVariantMrps,
@@ -681,9 +700,10 @@ export function ProductManager() {
 
   function getActiveUploadColor(): { colorName: string; colorHex: string; customColor: boolean } {
     if (uploadColorMode === "__custom__") {
+      const validHex = normalizeHexColor(uploadCustomColorHexInput) ?? uploadCustomColorHex;
       return {
         colorName: uploadCustomColorName.trim(),
-        colorHex: uploadCustomColorHex || "#d96b27",
+        colorHex: validHex || "#7c3aed",
         customColor: true,
       };
     }
@@ -696,6 +716,37 @@ export function ProductManager() {
       colorHex: preset?.hex ?? "#d6c3a5",
       customColor: !preset,
     };
+  }
+
+  function syncCustomColorHex(raw: string) {
+    setUploadCustomColorHexInput(raw);
+    setCustomColorError("");
+    const normalized = normalizeHexColor(raw);
+    if (normalized) {
+      setUploadCustomColorHex(normalized);
+    }
+  }
+
+  function applyCustomColorToSelection() {
+    if (!editor?.selectedGalleryIndexes.length) return;
+    const cleanName = uploadCustomColorName.trim();
+    const normalizedHex = normalizeHexColor(uploadCustomColorHexInput);
+    if (!cleanName) {
+      setCustomColorError("Enter a color name (e.g. Purple Floral).");
+      return;
+    }
+    if (!normalizedHex) {
+      setCustomColorError("Enter a valid hex color code (e.g. #7C3AED).");
+      return;
+    }
+    setCustomColorError("");
+    setUploadCustomColorHex(normalizedHex);
+    setUploadCustomColorHexInput(normalizedHex.toUpperCase());
+    applyColorToSelected({
+      colorName: cleanName,
+      colorHex: normalizedHex,
+      customColor: true,
+    });
   }
 
   function applyColorToSelected(color: {
@@ -725,20 +776,39 @@ export function ProductManager() {
 
   function handleColorChipSelect(mode: string) {
     setUploadColorMode(mode);
-    if (mode === "__custom__" || !editor?.selectedGalleryIndexes.length) return;
+    setCustomColorError("");
+    if (mode === "__custom__") {
+      if (!uploadCustomColorHexInput.trim()) {
+        setUploadCustomColorHexInput(uploadCustomColorHex.toUpperCase());
+      }
+      return;
+    }
     if (!mode) {
-      applyColorToSelected({ colorName: "", colorHex: "#d6c3a5", customColor: false });
-    } else {
-      const preset = PRODUCT_COLOR_PRESETS.find((p) => p.name === mode);
+      if (editor?.selectedGalleryIndexes.length) {
+        applyColorToSelected({ colorName: "", colorHex: "#d6c3a5", customColor: false });
+      }
+      return;
+    }
+    const preset = PRODUCT_COLOR_PRESETS.find((p) => p.name === mode);
+    const resolvedHex = preset?.hex ?? "#d6c3a5";
+    setUploadCustomColorName(preset?.name ?? mode);
+    setUploadCustomColorHex(resolvedHex);
+    setUploadCustomColorHexInput(resolvedHex.toUpperCase());
+    if (editor?.selectedGalleryIndexes.length) {
       applyColorToSelected({
         colorName: preset?.name ?? mode,
-        colorHex: preset?.hex ?? "#d6c3a5",
+        colorHex: resolvedHex,
         customColor: !preset,
       });
     }
   }
 
   function toggleGallerySelection(index: number) {
+    const currentItem = editor?.gallery[index];
+    const shouldPrefill =
+      Boolean(editor) &&
+      editor?.selectedGalleryIndexes.length === 0 &&
+      !editor.selectedGalleryIndexes.includes(index);
     setEditor((prev) => {
       if (!prev) return null;
       const exists = prev.selectedGalleryIndexes.includes(index);
@@ -749,6 +819,24 @@ export function ProductManager() {
           : [...prev.selectedGalleryIndexes, index],
       };
     });
+    if (shouldPrefill && currentItem?.colorName) {
+      const itemHex = normalizeHexColor(currentItem.colorHex) ?? "#d6c3a5";
+      const preset = PRODUCT_COLOR_PRESETS.find(
+        (p) => p.name.toLowerCase() === currentItem.colorName.trim().toLowerCase(),
+      );
+      setCustomColorError("");
+      if (preset && preset.hex.toLowerCase() === itemHex.toLowerCase()) {
+        setUploadColorMode(preset.name);
+        setUploadCustomColorName(preset.name);
+        setUploadCustomColorHex(preset.hex);
+        setUploadCustomColorHexInput(preset.hex.toUpperCase());
+      } else {
+        setUploadColorMode("__custom__");
+        setUploadCustomColorName(currentItem.colorName);
+        setUploadCustomColorHex(itemHex);
+        setUploadCustomColorHexInput(itemHex.toUpperCase());
+      }
+    }
   }
 
   function moveGalleryItem(fromIndex: number, toIndex: number) {
@@ -779,6 +867,8 @@ export function ProductManager() {
       event.target.value = "";
       return;
     }
+    const uploadSession = editorSessionRef.current;
+    setUploadingImages(true);
     try {
       const selectedFiles = Array.from(event.target.files);
       const files = selectedFiles.slice(0, remainingSlots);
@@ -794,6 +884,7 @@ export function ProductManager() {
       let usedFallbackCount = 0;
       const uploaded: string[] = [];
       for (const file of files) {
+        if (editorSessionRef.current !== uploadSession) return;
         let url: string | null = null;
         if (isFirebaseConfigured) {
           try {
@@ -808,6 +899,7 @@ export function ProductManager() {
         }
         uploaded.push(url);
       }
+      if (editorSessionRef.current !== uploadSession) return;
       const newEntries: GalleryImageItem[] = uploaded.map((url) => ({
         url,
         colorName: assignedColor.colorName,
@@ -830,13 +922,17 @@ export function ProductManager() {
         `Uploaded ${uploaded.length} image${uploaded.length > 1 ? "s" : ""}${assignedColor.colorName ? ` (${assignedColor.colorName})` : ""}${usedFallbackCount > 0 && isFirebaseConfigured ? " (optimized inline)" : ""}${selectedFiles.length > remainingSlots ? ` (capped at ${MAX_GALLERY_IMAGES} total)` : ""}.`,
       );
     } catch {
-      setError("Failed to read uploaded image file.");
+      if (editorSessionRef.current === uploadSession) {
+        setError("Failed to read uploaded image file.");
+      }
+    } finally {
+      setUploadingImages(false);
     }
     event.target.value = "";
   }
 
   function save() {
-    if (!editor) return;
+    if (!editor || uploadingImages) return;
     const name = editor.name.trim();
     const category = editor.category.trim();
     const price = Math.round(Number(editor.price));
@@ -900,17 +996,17 @@ export function ProductManager() {
     const validGallery = editor.gallery
       .map((item) => ({ ...item, url: item.url.trim() }))
       .filter((item) => item.url.length > 0);
-    const primaryImage = validGallery[0]?.url || "/images/mattress-1.jpg";
-    if (!isValidImageSource(primaryImage)) {
+    const invalidImage = validGallery.find((item) => !isValidImageSource(item.url));
+    if (invalidImage) {
       setError(
-        "Image path must be a local /images/... path, an uploaded image, or https://images.unsplash.com.",
+        "Every image URL must be a local /images/... path, an uploaded image, or https://images.unsplash.com.",
       );
       return;
     }
-    const safeGallery = validGallery.filter((item) => isValidImageSource(item.url));
+    const primaryImage = validGallery[0]?.url || "/images/mattress-1.jpg";
+    const safeGallery = validGallery;
     const hasNamedColors = safeGallery.some((item) => item.colorName.trim().length > 0);
     let colorsPayload: ProductColorOption[] | undefined;
-    let finalImages: string[];
 
     if (hasNamedColors) {
       const grouped = new Map<string, ProductColorOption>();
@@ -931,11 +1027,12 @@ export function ProductManager() {
         }
       }
       colorsPayload = Array.from(grouped.values());
-      finalImages = Array.from(new Set(colorsPayload.flatMap((group) => group.images)));
     } else {
       colorsPayload = undefined;
-      finalImages = safeGallery.length ? safeGallery.map((item) => item.url) : [primaryImage];
     }
+    const finalImages = safeGallery.length
+      ? Array.from(new Set(safeGallery.map((item) => item.url)))
+      : [primaryImage];
 
     const inlineImageBytes = finalImages
       .filter((src) => src.startsWith("data:"))
@@ -1013,8 +1110,9 @@ export function ProductManager() {
       specifications: buildProductSpecifications(basePayload),
     };
 
-    saveProduct(item);
-    syncCatalogSettings();
+    void saveProduct(item).then((ok) => {
+      if (ok) syncCatalogSettings();
+    });
     setToast(existing ? "Product changes saved to the storefront." : "Product added to catalog.");
     setEditor(null);
   }
@@ -1154,191 +1252,192 @@ export function ProductManager() {
         })}
       </nav>
 
-      {viewMode === "list" ? (
-        <section className="admin-panel admin-catalog-list-panel">
-          <div className="admin-table-wrap">
-            <table className="admin-table admin-catalog-table">
-              <thead>
-                <tr>
-                  <th>Product</th>
-                  <th>Catalog</th>
-                  <th>Price</th>
-                  <th>Stock</th>
-                  <th>Variants</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((product) => {
-                  const img = product.images[0] || "/images/mattress-1.jpg";
-                  const productHidden = Boolean(product.hidden);
-                  return (
-                    <tr key={product.id} className={productHidden ? "is-hidden-item" : ""}>
-                      <td>
-                        <div className="admin-list-product">
-                          <div className="admin-list-thumb">
-                            <Image
-                              src={img}
-                              alt={product.name}
-                              fill
-                              unoptimized={img.startsWith("data:image/")}
-                              sizes="44px"
-                            />
+      {filtered.length > 0 &&
+        (viewMode === "list" ? (
+          <section className="admin-panel admin-catalog-list-panel">
+            <div className="admin-table-wrap">
+              <table className="admin-table admin-catalog-table">
+                <thead>
+                  <tr>
+                    <th>Product</th>
+                    <th>Catalog</th>
+                    <th>Price</th>
+                    <th>Stock</th>
+                    <th>Variants</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((product) => {
+                    const img = product.images[0] || "/images/mattress-1.jpg";
+                    const productHidden = Boolean(product.hidden);
+                    return (
+                      <tr key={product.id} className={productHidden ? "is-hidden-item" : ""}>
+                        <td>
+                          <div className="admin-list-product">
+                            <div className="admin-list-thumb">
+                              <Image
+                                src={img}
+                                alt={product.name}
+                                fill
+                                unoptimized={img.startsWith("data:image/")}
+                                sizes="44px"
+                              />
+                            </div>
+                            <div>
+                              <b>{product.name}</b>
+                              <small>
+                                /{product.slug}
+                                {productHidden ? " · Hidden" : ""}
+                              </small>
+                            </div>
                           </div>
-                          <div>
-                            <b>{product.name}</b>
-                            <small>
-                              /{product.slug}
-                              {productHidden ? " · Hidden" : ""}
-                            </small>
+                        </td>
+                        <td>
+                          <span className="admin-catalog-pill">{product.category}</span>
+                        </td>
+                        <td>
+                          <b>{formatPrice(product.price)}</b>
+                          <small>
+                            <s>{formatPrice(product.originalPrice)}</s> ·{" "}
+                            {product.discountPercentage}% off
+                          </small>
+                        </td>
+                        <td>
+                          <span
+                            className={`status ${
+                              productHidden
+                                ? "status-cancelled"
+                                : product.stock === "In stock"
+                                  ? "status-delivered"
+                                  : product.stock === "Out of stock"
+                                    ? "status-cancelled"
+                                    : "status-in-production"
+                            }`}
+                          >
+                            {productHidden
+                              ? "Hidden"
+                              : `${product.stock}${product.stockCount !== undefined ? ` (${product.stockCount})` : ""}`}
+                          </span>
+                        </td>
+                        <td>
+                          <small>
+                            {product.sizes.join(", ")} · {product.thicknesses.join(", ")}
+                          </small>
+                        </td>
+                        <td>
+                          <div className="admin-list-actions">
+                            <button
+                              type="button"
+                              className="admin-inline-button"
+                              onClick={() => {
+                                const nextHidden = toggleProductVisibility(product.id);
+                                setToast(
+                                  nextHidden
+                                    ? `"${product.name}" hidden from storefront.`
+                                    : `"${product.name}" is now visible on storefront.`,
+                                );
+                              }}
+                              aria-label={
+                                productHidden ? `Show ${product.name}` : `Hide ${product.name}`
+                              }
+                            >
+                              {productHidden ? <Eye size={14} /> : <EyeOff size={14} />}{" "}
+                              {productHidden ? "Show" : "Hide"}
+                            </button>
+                            <button
+                              type="button"
+                              className="admin-inline-button"
+                              onClick={() => {
+                                setError("");
+                                setInlineNewCatalog(false);
+                                setEditor(makeEditor(product));
+                              }}
+                              aria-label={`Edit ${product.name}`}
+                            >
+                              <Edit3 size={14} /> Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="admin-inline-button danger"
+                              onClick={() => requestRemoveProduct(product)}
+                              aria-label={`Remove ${product.name}`}
+                            >
+                              <Trash2 size={14} /> Remove
+                            </button>
                           </div>
-                        </div>
-                      </td>
-                      <td>
-                        <span className="admin-catalog-pill">{product.category}</span>
-                      </td>
-                      <td>
-                        <b>{formatPrice(product.price)}</b>
-                        <small>
-                          <s>{formatPrice(product.originalPrice)}</s> · {product.discountPercentage}
-                          % off
-                        </small>
-                      </td>
-                      <td>
-                        <span
-                          className={`status ${
-                            productHidden
-                              ? "status-cancelled"
-                              : product.stock === "In stock"
-                                ? "status-delivered"
-                                : product.stock === "Out of stock"
-                                  ? "status-cancelled"
-                                  : "status-in-production"
-                          }`}
-                        >
-                          {productHidden
-                            ? "Hidden"
-                            : `${product.stock}${product.stockCount !== undefined ? ` (${product.stockCount})` : ""}`}
-                        </span>
-                      </td>
-                      <td>
-                        <small>
-                          {product.sizes.join(", ")} · {product.thicknesses.join(", ")}
-                        </small>
-                      </td>
-                      <td>
-                        <div className="admin-list-actions">
-                          <button
-                            type="button"
-                            className="admin-inline-button"
-                            onClick={() => {
-                              const nextHidden = toggleProductVisibility(product.id);
-                              setToast(
-                                nextHidden
-                                  ? `"${product.name}" hidden from storefront.`
-                                  : `"${product.name}" is now visible on storefront.`,
-                              );
-                            }}
-                            aria-label={
-                              productHidden ? `Show ${product.name}` : `Hide ${product.name}`
-                            }
-                          >
-                            {productHidden ? <Eye size={14} /> : <EyeOff size={14} />}{" "}
-                            {productHidden ? "Show" : "Hide"}
-                          </button>
-                          <button
-                            type="button"
-                            className="admin-inline-button"
-                            onClick={() => {
-                              setError("");
-                              setInlineNewCatalog(false);
-                              setEditor(makeEditor(product));
-                            }}
-                            aria-label={`Edit ${product.name}`}
-                          >
-                            <Edit3 size={14} /> Edit
-                          </button>
-                          <button
-                            type="button"
-                            className="admin-inline-button danger"
-                            onClick={() => requestRemoveProduct(product)}
-                            aria-label={`Remove ${product.name}`}
-                          >
-                            <Trash2 size={14} /> Remove
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      ) : (
-        <section className="admin-drive-grid">
-          {filtered.map((product) => {
-            const img = product.images[0] || "/images/mattress-1.jpg";
-            const productHidden = Boolean(product.hidden);
-            return (
-              <article
-                className={`admin-drive-card ${productHidden ? "is-hidden-item" : ""}`.trim()}
-                key={product.id}
-              >
-                <div className="admin-drive-thumb">
-                  <Image
-                    src={img}
-                    alt={product.name}
-                    fill
-                    unoptimized={img.startsWith("data:image/")}
-                    sizes="180px"
-                  />
-                  {productHidden && <span className="admin-hidden-badge">Hidden</span>}
-                </div>
-                <div className="admin-drive-body">
-                  <h2>{product.name}</h2>
-                  <p>{formatPrice(product.price)}</p>
-                </div>
-                <footer className="admin-drive-footer-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const nextHidden = toggleProductVisibility(product.id);
-                      setToast(
-                        nextHidden
-                          ? `"${product.name}" hidden from storefront.`
-                          : `"${product.name}" is now visible on storefront.`,
-                      );
-                    }}
-                    aria-label={productHidden ? `Show ${product.name}` : `Hide ${product.name}`}
-                  >
-                    {productHidden ? <Eye size={14} /> : <EyeOff size={14} />}{" "}
-                    {productHidden ? "Show" : "Hide"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setError("");
-                      setInlineNewCatalog(false);
-                      setEditor(makeEditor(product));
-                    }}
-                    aria-label={`Edit ${product.name}`}
-                  >
-                    <Edit3 size={14} /> Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => requestRemoveProduct(product)}
-                    aria-label={`Remove ${product.name}`}
-                  >
-                    <Trash2 size={14} /> Remove
-                  </button>
-                </footer>
-              </article>
-            );
-          })}
-        </section>
-      )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ) : (
+          <section className="admin-drive-grid">
+            {filtered.map((product) => {
+              const img = product.images[0] || "/images/mattress-1.jpg";
+              const productHidden = Boolean(product.hidden);
+              return (
+                <article
+                  className={`admin-drive-card ${productHidden ? "is-hidden-item" : ""}`.trim()}
+                  key={product.id}
+                >
+                  <div className="admin-drive-thumb">
+                    <Image
+                      src={img}
+                      alt={product.name}
+                      fill
+                      unoptimized={img.startsWith("data:image/")}
+                      sizes="180px"
+                    />
+                    {productHidden && <span className="admin-hidden-badge">Hidden</span>}
+                  </div>
+                  <div className="admin-drive-body">
+                    <h2>{product.name}</h2>
+                    <p>{formatPrice(product.price)}</p>
+                  </div>
+                  <footer className="admin-drive-footer-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextHidden = toggleProductVisibility(product.id);
+                        setToast(
+                          nextHidden
+                            ? `"${product.name}" hidden from storefront.`
+                            : `"${product.name}" is now visible on storefront.`,
+                        );
+                      }}
+                      aria-label={productHidden ? `Show ${product.name}` : `Hide ${product.name}`}
+                    >
+                      {productHidden ? <Eye size={14} /> : <EyeOff size={14} />}{" "}
+                      {productHidden ? "Show" : "Hide"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError("");
+                        setInlineNewCatalog(false);
+                        setEditor(makeEditor(product));
+                      }}
+                      aria-label={`Edit ${product.name}`}
+                    >
+                      <Edit3 size={14} /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => requestRemoveProduct(product)}
+                      aria-label={`Remove ${product.name}`}
+                    >
+                      <Trash2 size={14} /> Remove
+                    </button>
+                  </footer>
+                </article>
+              );
+            })}
+          </section>
+        ))}
 
       {!filtered.length && (
         <section className="admin-empty">
@@ -1490,7 +1589,7 @@ export function ProductManager() {
                   autoFocus
                   value={newCatalogName}
                   onChange={(event) => setNewCatalogName(event.target.value)}
-                  placeholder="e.g. Organic Coir, Kids Collection, Hotel Suite"
+                  placeholder="e.g. Foam, Kids Collection, Hotel Suite"
                   required
                 />
               </label>
@@ -1704,7 +1803,13 @@ export function ProductManager() {
                       setEditor((prev) => {
                         if (!prev) return null;
                         if (!nextUrl) {
-                          return { ...prev, gallery: prev.gallery.slice(1) };
+                          if (prev.gallery.length <= 1) {
+                            return { ...prev, gallery: [] };
+                          }
+                          return {
+                            ...prev,
+                            gallery: [{ ...prev.gallery[0], url: "" }, ...prev.gallery.slice(1)],
+                          };
                         }
                         if (prev.gallery.length === 0) {
                           return {
@@ -1748,6 +1853,16 @@ export function ProductManager() {
                               ? uploadCustomColorName.trim() || "Custom"
                               : uploadColorMode || "Single / Default"}
                           </b>
+                          {uploadColorMode && (
+                            <code className="admin-color-code-badge">
+                              {(uploadColorMode === "__custom__"
+                                ? (normalizeHexColor(uploadCustomColorHexInput) ??
+                                  uploadCustomColorHex)
+                                : (PRODUCT_COLOR_PRESETS.find((p) => p.name === uploadColorMode)
+                                    ?.hex ?? uploadCustomColorHex)
+                              ).toUpperCase()}
+                            </code>
+                          )}
                         </>
                       )}
                     </span>
@@ -1794,6 +1909,7 @@ export function ProductManager() {
                     </button>
                     {PRODUCT_COLOR_PRESETS.map((preset) => {
                       const isSelected = uploadColorMode === preset.name;
+                      const hexUpper = preset.hex.toUpperCase();
                       return (
                         <button
                           type="button"
@@ -1801,8 +1917,8 @@ export function ProductManager() {
                           className={`admin-color-chip ${isSelected ? "active" : ""}`}
                           style={{ backgroundColor: preset.hex }}
                           onClick={() => handleColorChipSelect(preset.name)}
-                          title={preset.name}
-                          aria-label={preset.name}
+                          title={`${preset.name} (${hexUpper})`}
+                          aria-label={`${preset.name} ${hexUpper}`}
                           aria-pressed={isSelected}
                         />
                       );
@@ -1811,43 +1927,86 @@ export function ProductManager() {
                       type="button"
                       className={`admin-color-chip admin-color-chip-custom ${uploadColorMode === "__custom__" ? "active" : ""}`}
                       onClick={() => handleColorChipSelect("__custom__")}
-                      title="Custom color"
+                      title="Custom color name & hex code"
                       aria-pressed={uploadColorMode === "__custom__"}
                     >
                       + Custom
                     </button>
                   </div>
                   {uploadColorMode === "__custom__" && (
-                    <div className="admin-custom-color-inputs">
-                      <input
-                        type="text"
-                        value={uploadCustomColorName}
-                        onChange={(event) => setUploadCustomColorName(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-                            event.preventDefault();
-                            if (editor.selectedGalleryIndexes.length > 0) {
-                              applyColorToSelected(getActiveUploadColor());
+                    <div className="admin-custom-color-block">
+                      <div className="admin-custom-color-inputs">
+                        <input
+                          type="text"
+                          value={uploadCustomColorName}
+                          onChange={(event) => {
+                            setUploadCustomColorName(event.target.value);
+                            if (customColorError) setCustomColorError("");
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                              event.preventDefault();
+                              applyCustomColorToSelection();
                             }
-                          }
-                        }}
-                        placeholder="Custom color name (e.g. Multi, Floral Pink)"
-                        aria-label="Custom color name"
-                      />
-                      <input
-                        type="color"
-                        value={uploadCustomColorHex}
-                        onChange={(event) => setUploadCustomColorHex(event.target.value)}
-                        aria-label="Pick custom color swatch"
-                      />
-                      {editor.selectedGalleryIndexes.length > 0 && (
-                        <button
-                          type="button"
-                          className="admin-paint-btn active"
-                          onClick={() => applyColorToSelected(getActiveUploadColor())}
-                        >
-                          Apply ({editor.selectedGalleryIndexes.length})
-                        </button>
+                          }}
+                          placeholder="Color name (e.g. Purple Floral)"
+                          aria-label="Custom color name"
+                          aria-invalid={Boolean(customColorError && !uploadCustomColorName.trim())}
+                        />
+                        <input
+                          type="text"
+                          className="admin-hex-input"
+                          value={uploadCustomColorHexInput}
+                          onChange={(event) => syncCustomColorHex(event.target.value)}
+                          onBlur={() => {
+                            const normalized = normalizeHexColor(uploadCustomColorHexInput);
+                            if (normalized) {
+                              setUploadCustomColorHex(normalized);
+                              setUploadCustomColorHexInput(normalized.toUpperCase());
+                            }
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                              event.preventDefault();
+                              applyCustomColorToSelection();
+                            }
+                          }}
+                          maxLength={7}
+                          placeholder="#7C3AED"
+                          aria-label="Hex color code"
+                          aria-invalid={Boolean(
+                            customColorError && !normalizeHexColor(uploadCustomColorHexInput),
+                          )}
+                          autoCorrect="off"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                        />
+                        <input
+                          type="color"
+                          value={uploadCustomColorHex}
+                          onChange={(event) => {
+                            const picked = event.target.value;
+                            setUploadCustomColorHex(picked);
+                            setUploadCustomColorHexInput(picked.toUpperCase());
+                            setCustomColorError("");
+                          }}
+                          aria-label="Pick custom color swatch"
+                          title={`Color picker (${uploadCustomColorHex.toUpperCase()})`}
+                        />
+                        {editor.selectedGalleryIndexes.length > 0 && (
+                          <button
+                            type="button"
+                            className="admin-paint-btn active"
+                            onClick={applyCustomColorToSelection}
+                          >
+                            Apply ({editor.selectedGalleryIndexes.length})
+                          </button>
+                        )}
+                      </div>
+                      {customColorError && (
+                        <small className="form-error" role="status">
+                          {customColorError}
+                        </small>
                       )}
                     </div>
                   )}
@@ -1881,13 +2040,17 @@ export function ProductManager() {
                           onDragEnd={() => setDragGalleryIndex(null)}
                         >
                           <div className="admin-gallery-thumb">
-                            <Image
-                              src={item.url}
-                              alt={`Gallery ${index + 1}`}
-                              fill
-                              unoptimized={item.url.startsWith("data:image/")}
-                              sizes="100px"
-                            />
+                            {item.url.trim() ? (
+                              <Image
+                                src={item.url}
+                                alt={`Gallery ${index + 1}`}
+                                fill
+                                unoptimized={item.url.startsWith("data:image/")}
+                                sizes="100px"
+                              />
+                            ) : (
+                              <span className="admin-gallery-empty-slot">Empty slot</span>
+                            )}
                             <span
                               className={`admin-gallery-select-check ${isSelected ? "checked" : ""}`}
                               aria-hidden="true"
@@ -1910,7 +2073,14 @@ export function ProductManager() {
                               <X size={11} />
                             </button>
                           </div>
-                          <div className="admin-gallery-color-pill">
+                          <div
+                            className="admin-gallery-color-pill"
+                            title={
+                              item.colorName
+                                ? `${item.colorName} (${item.colorHex.toUpperCase()})`
+                                : "Default"
+                            }
+                          >
                             <span
                               className="admin-color-dot"
                               style={{
@@ -1918,7 +2088,14 @@ export function ProductManager() {
                               }}
                               aria-hidden="true"
                             />
-                            <span>{item.colorName || "Default"}</span>
+                            <span className="admin-gallery-color-name">
+                              {item.colorName || "Default"}
+                            </span>
+                            {item.colorName && (
+                              <code className="admin-gallery-color-code">
+                                {item.colorHex.toUpperCase()}
+                              </code>
+                            )}
                           </div>
                         </div>
                       );
@@ -2189,7 +2366,9 @@ export function ProductManager() {
               <Button type="button" variant="ghost" onClick={() => setEditor(null)}>
                 Cancel
               </Button>
-              <Button type="submit">Save product</Button>
+              <Button type="submit" disabled={uploadingImages}>
+                {uploadingImages ? "Uploading images..." : "Save product"}
+              </Button>
             </footer>
           </form>
         </div>

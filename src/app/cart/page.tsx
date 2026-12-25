@@ -21,7 +21,7 @@ import { type UseFormReturn, useForm } from "react-hook-form";
 import { z } from "zod";
 import { SiteChrome } from "@/components/site-chrome";
 import { Button, QuantitySelector } from "@/components/ui";
-import { formatPrice, isProductVisible, products as seedProducts } from "@/data/products";
+import { formatPrice, isProductVisible } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { downloadOrderInvoice } from "@/lib/invoice";
@@ -126,7 +126,7 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
   const placeOrder = useAdminStore((state) => state.placeOrder);
   const recordConfirmedOrder = useAdminStore((state) => state.recordConfirmedOrder);
 
-  const products = hydrated ? storeProducts : seedProducts;
+  const products = useMemo(() => (hydrated ? storeProducts : []), [hydrated, storeProducts]);
   const isBuyNowMode = hydrated && mode === "buy-now";
   const activeCart = useMemo(
     () => (hydrated ? (isBuyNowMode ? (buyNowItem ? [buyNowItem] : []) : cart) : []),
@@ -203,7 +203,7 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
 
   const couponSaving = appliedCoupon ? Math.round(subtotal * (appliedCoupon.discount / 100)) : 0;
   const afterCoupon = Math.max(0, subtotal - couponSaving);
-  const paymentDiscount = payment === "upi" ? Math.round(afterCoupon * 0.02) : 0;
+  const paymentDiscount = 0;
   const deliverySetupEnabled = settings.deliverySetupEnabled !== false;
   const qualifiesFreeDelivery = subtotal >= settings.freeDeliveryThreshold;
   const deliveryFee =
@@ -453,6 +453,7 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
             size: line.size,
             thickness: line.thickness,
             firmness: line.firmness,
+            ...(line.color ? { color: line.color } : {}),
             quantity: line.quantity,
           })),
           customer: values.fullName.trim(),
@@ -502,7 +503,7 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
       orderItems.push({
         productId: "complimentary-protector",
         sku: "SVT-GIFT-PROT",
-        name: "Luxury Organic Bamboo Mattress Protector",
+        name: "Luxury Bamboo Mattress Protector",
         size: "Matched",
         thickness: "Quilted",
         firmness: "Complimentary Gift",
@@ -596,8 +597,8 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
                   >
                     Clear unavailable items
                   </Button>
-                  <Link href="/catalog">
-                    <Button variant="gold">Explore mattresses</Button>
+                  <Link href="/catalog" className="button button-gold">
+                    Explore mattresses
                   </Link>
                 </div>
               </section>
@@ -753,8 +754,8 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
                       <div>
                         <b>Royal house privilege · complimentary addition</b>
                         <p>
-                          Luxury Organic Bamboo Mattress Protector (Value ₹2,499) has been
-                          automatically added to your order at zero charge.
+                          Luxury Bamboo Mattress Protector (Value ₹2,499) has been automatically
+                          added to your order at zero charge.
                         </p>
                       </div>
                       <em>Free gift</em>
@@ -836,15 +837,15 @@ function EmptyCart() {
       <span>♧</span>
       <h1>Your sanctuary cart is resting.</h1>
       <p>
-        Explore our organic latex, orthopedic, and luxury hybrid collection to begin configuring
-        your sleep suite.
+        Explore our natural latex, orthopedic, foam, and luxury hybrid collection to begin
+        configuring your sleep suite.
       </p>
       <div className="empty-cart-actions">
-        <Link href="/catalog">
-          <Button>Explore mattresses</Button>
+        <Link href="/catalog" className="button button-wine">
+          Explore mattresses
         </Link>
-        <Link href="/orders/track">
-          <Button variant="gold">Track an order</Button>
+        <Link href="/orders/track" className="button button-gold">
+          Track an order
         </Link>
       </div>
     </section>
@@ -986,13 +987,13 @@ function AddressSection({
   setDelivery: (value: string) => void;
 }) {
   const fields: Array<[keyof Omit<AddressForm, "terms">, string, string]> = [
-    ["fullName", "Full name", "Dr. Arvind Narayanan"],
-    ["mobile", "Mobile number", "+91 98401 54321"],
-    ["email", "Email address (for tax invoice & updates)", "arvind@example.com"],
-    ["pin", "PIN code", "600028"],
-    ["house", "House / flat no. & estate name", "Villa 4B, Royal Palms Enclave"],
-    ["street", "Street address & colony", "Greenways Road, R.A. Puram"],
-    ["landmark", "Prominent landmark (optional)", "Near Chettinad Palace"],
+    ["fullName", "Full name", "Enter your full name"],
+    ["mobile", "Mobile number", "+91 98840 47459"],
+    ["email", "Email address (for tax invoice & updates)", "you@example.com"],
+    ["pin", "PIN code", "600001"],
+    ["house", "House / flat no. & estate name", "Flat / House No. & Building"],
+    ["street", "Street address & colony", "Street name & locality"],
+    ["landmark", "Prominent landmark (optional)", "Nearby landmark (optional)"],
     ["city", "City", "Chennai"],
     ["state", "State", "Tamil Nadu"],
   ];
@@ -1089,7 +1090,7 @@ function PaymentSection({
   onPay: () => void;
 }) {
   const methods: Array<{ value: string; title: string; tag: string }> = [
-    { value: "upi", title: "UPI", tag: "2% Off" },
+    { value: "upi", title: "UPI", tag: "" },
     { value: "card", title: "Card", tag: "No-Cost EMI" },
     { value: "netbanking", title: "Net Banking", tag: "" },
   ];
@@ -1198,15 +1199,25 @@ function BookingConfirmation({
         <em>{order.deliverySlot || "Estimated delivery: 3–5 business days"}</em>
       </strong>
       <div>
-        <Link href={`/orders/track?orderId=${encodeURIComponent(order.id)}`}>
-          <Button type="button" variant="outline" className="full-width">
-            <PackageSearch size={14} /> Track shipment
-          </Button>
+        <Link
+          href={`/orders/track?orderId=${encodeURIComponent(order.id)}`}
+          className="button button-outline full-width"
+        >
+          <PackageSearch size={14} /> Track shipment
         </Link>
         <Button
           type="button"
           variant="outline"
-          onClick={() => downloadOrderInvoice(order, storeName, supportEmail)}
+          onClick={async () => {
+            try {
+              await downloadOrderInvoice(order, storeName, supportEmail);
+            } catch (error) {
+              console.error(error);
+              useCommerceStore
+                .getState()
+                .setToast("Unable to generate invoice PDF. Please try again.");
+            }
+          }}
         >
           <Download size={14} /> Download invoice
         </Button>

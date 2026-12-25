@@ -88,12 +88,16 @@ export function FirebaseProvider() {
   }, [user?.role, setReviews]);
 
   // Subscribe to role-scoped collections (full admin feeds vs customer's own orders/returns).
+  const userId = user?.id ?? null;
+  const userEmail = user?.email ?? "";
+  const userRole = user?.role ?? null;
+  const userEmailVerified = user?.emailVerified !== false;
   useEffect(() => {
     if (!isFirebaseConfigured) return;
     const previousUserId = prevUserIdRef.current;
-    prevUserIdRef.current = user?.id ?? null;
+    prevUserIdRef.current = userId;
 
-    if (!user) {
+    if (!userId) {
       setAdminSessionActive(false);
       setCustomers([]);
       setEnquiries([]);
@@ -107,7 +111,7 @@ export function FirebaseProvider() {
       return;
     }
 
-    if (user.role === "admin") {
+    if (userRole === "admin") {
       setAdminSessionActive(true);
       const unsubOrders = subscribeAllOrders(setOrders);
       const unsubCustomers = subscribeCustomers(setCustomers);
@@ -127,14 +131,20 @@ export function FirebaseProvider() {
     setCustomers([]);
     setEnquiries([]);
     setSubscribers([]);
-    const unsubUserOrders = subscribeUserOrders(user.email, setOrders);
-    const unsubUserReturns = subscribeUserReturns(user.email, setReturns);
+    if (!userEmailVerified) {
+      return;
+    }
+    const unsubUserOrders = subscribeUserOrders(userEmail, setOrders);
+    const unsubUserReturns = subscribeUserReturns(userEmail, setReturns);
     return () => {
       unsubUserOrders();
       unsubUserReturns();
     };
   }, [
-    user,
+    userId,
+    userEmail,
+    userRole,
+    userEmailVerified,
     setAdminSessionActive,
     setOrders,
     setCustomers,
@@ -147,15 +157,24 @@ export function FirebaseProvider() {
   useEffect(() => {
     commerceReadyUidRef.current = null;
     lastSyncedCommerceRef.current = "";
-    if (!isFirebaseConfigured || !user?.id) {
+    if (!isFirebaseConfigured || !userId) {
       return;
     }
-    const activeUid = user.id;
+    const activeUid = userId;
+    const initialSnapshot = JSON.stringify({
+      cart: useCommerceStore.getState().cart,
+      wishlist: useCommerceStore.getState().wishlist,
+    });
     let cancelled = false;
     void getUserCommerceFromFirestore(activeUid)
       .then((cloud) => {
         if (cancelled) return;
-        hydrateCloudCommerce(activeUid, cloud.cart, cloud.wishlist);
+        const currentSnapshot = JSON.stringify({
+          cart: useCommerceStore.getState().cart,
+          wishlist: useCommerceStore.getState().wishlist,
+        });
+        const mutatedInFlight = currentSnapshot !== initialSnapshot;
+        hydrateCloudCommerce(activeUid, cloud.cart, cloud.wishlist, mutatedInFlight);
         commerceReadyUidRef.current = activeUid;
         const latest = useCommerceStore.getState();
         const sig = JSON.stringify({ cart: latest.cart, wishlist: latest.wishlist });
@@ -176,16 +195,16 @@ export function FirebaseProvider() {
     return () => {
       cancelled = true;
     };
-  }, [user?.id, hydrateCloudCommerce]);
+  }, [userId, hydrateCloudCommerce]);
 
   // Sync signed-in customer's cart & wishlist to Firestore users/{uid}.
   useEffect(() => {
-    if (!isFirebaseConfigured || !user?.id || commerceReadyUidRef.current !== user.id) return;
+    if (!isFirebaseConfigured || !userId || commerceReadyUidRef.current !== userId) return;
     const sig = JSON.stringify({ cart, wishlist });
     if (sig === lastSyncedCommerceRef.current) return;
     lastSyncedCommerceRef.current = sig;
-    void updateUserCommerceInFirestore(user.id, cart, wishlist).catch(console.error);
-  }, [user?.id, cart, wishlist]);
+    void updateUserCommerceInFirestore(userId, cart, wishlist).catch(console.error);
+  }, [userId, cart, wishlist]);
 
   return null;
 }

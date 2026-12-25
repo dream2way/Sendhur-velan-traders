@@ -1,10 +1,32 @@
 import type { MetadataRoute } from "next";
-import { products } from "@/data/products";
 import { absoluteUrl } from "@/lib/site";
 
 export const dynamic = "force-static";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+async function fetchLiveProductSlugs(): Promise<string[]> {
+  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim();
+  if (!projectId) return [];
+  try {
+    const res = await fetch(
+      `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/products?pageSize=100`,
+      { cache: "no-store" },
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      documents?: Array<{
+        fields?: { slug?: { stringValue?: string }; hidden?: { booleanValue?: boolean } };
+      }>;
+    };
+    return (data.documents ?? [])
+      .filter((doc) => doc.fields?.hidden?.booleanValue !== true)
+      .map((doc) => doc.fields?.slug?.stringValue?.trim() ?? "")
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const lastModified = new Date();
 
   const staticRoutes: Array<{
@@ -21,8 +43,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/terms", changeFrequency: "yearly", priority: 0.3 },
   ];
 
-  const productEntries: MetadataRoute.Sitemap = products.map((product) => ({
-    url: absoluteUrl(`/products/${product.slug}`),
+  const liveSlugs = await fetchLiveProductSlugs();
+  const productEntries: MetadataRoute.Sitemap = liveSlugs.map((slug) => ({
+    url: absoluteUrl(`/products/${slug}`),
     lastModified,
     changeFrequency: "weekly",
     priority: 0.85,

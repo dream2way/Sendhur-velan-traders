@@ -29,8 +29,11 @@ export function MarketingManager() {
   const [code, setCode] = useState("");
   const [discount, setDiscount] = useState(10);
   const [limit, setLimit] = useState(100);
+  const [formError, setFormError] = useState("");
+  const [isCreating, setIsCreating] = useState(false);
 
-  function createCoupon() {
+  async function createCoupon() {
+    if (isCreating) return;
     const clean = code.trim().toUpperCase();
     const intDiscount = Math.round(discount);
     const intLimit = Math.round(limit);
@@ -39,21 +42,42 @@ export function MarketingManager() {
       !Number.isInteger(discount) ||
       !Number.isInteger(limit) ||
       intDiscount < 1 ||
-      intDiscount > 90 ||
-      intLimit < 1
+      intDiscount > 100 ||
+      intLimit < 1 ||
+      intLimit > 10000
     ) {
-      setToast("Enter an alphanumeric coupon code (3–20 chars), whole discount (1–90%), and cap.");
+      const msg =
+        "Enter an alphanumeric coupon code (3–20 chars), whole discount (1–100%), and usage cap (1–10,000).";
+      setFormError(msg);
+      setToast(msg);
       return;
     }
     if (coupons.some((c) => c.code.toUpperCase() === clean)) {
-      setToast(`Coupon ${clean} already exists.`);
+      const msg = `Coupon ${clean} already exists.`;
+      setFormError(msg);
+      setToast(msg);
       return;
     }
-    addCoupon({ code: clean, discount: intDiscount, active: true, limit: intLimit });
-    setCode("");
-    setDiscount(10);
-    setLimit(100);
-    setToast(`Coupon ${clean} is now live at checkout.`);
+    setFormError("");
+    setIsCreating(true);
+    try {
+      const created = await addCoupon({
+        code: clean,
+        discount: intDiscount,
+        active: true,
+        limit: intLimit,
+      });
+      if (!created) {
+        setFormError("Could not save coupon to Firebase. Check your admin sign-in and try again.");
+        return;
+      }
+      setCode("");
+      setDiscount(10);
+      setLimit(100);
+      setToast(`Coupon ${clean} is now live at checkout.`);
+    } finally {
+      setIsCreating(false);
+    }
   }
 
   return (
@@ -67,12 +91,22 @@ export function MarketingManager() {
             </div>
             <Tag size={20} />
           </div>
-          <div className="admin-inline-form">
+          <form
+            className="admin-inline-form"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              void createCoupon();
+            }}
+          >
             <label>
               Coupon code
               <input
                 value={code}
-                onChange={(event) => setCode(event.target.value)}
+                onChange={(event) => {
+                  setCode(event.target.value);
+                  if (formError) setFormError("");
+                }}
                 placeholder="e.g. REST10"
               />
             </label>
@@ -81,11 +115,13 @@ export function MarketingManager() {
               <input
                 type="number"
                 min="1"
-                max="90"
+                max="100"
+                step="1"
                 value={discount || ""}
                 onChange={(event) => {
                   const val = Number(event.target.value);
                   setDiscount(Number.isFinite(val) ? val : 0);
+                  if (formError) setFormError("");
                 }}
               />
             </label>
@@ -95,18 +131,21 @@ export function MarketingManager() {
                 type="number"
                 min="1"
                 max="10000"
+                step="1"
                 value={limit || ""}
                 onChange={(event) => {
                   const val = Number(event.target.value);
                   setLimit(Number.isFinite(val) ? val : 0);
+                  if (formError) setFormError("");
                 }}
               />
             </label>
-            <Button type="button" onClick={createCoupon}>
+            {formError && <small className="form-error">{formError}</small>}
+            <Button type="submit" disabled={isCreating}>
               <Plus size={16} />
-              Create coupon
+              {isCreating ? "Creating..." : "Create coupon"}
             </Button>
-          </div>
+          </form>
           <p className="admin-note">
             Active coupons validate live during checkout in `/cart` and automatically increment uses
             when an order is placed.
@@ -344,18 +383,16 @@ export function SettingsManager() {
   const savedSettings = useAdminStore((state) => state.settings);
   const saveSettings = useAdminStore((state) => state.saveSettings);
   const setToast = useCommerceStore((state) => state.setToast);
-  const settingsKey = hydrated
-    ? `hydrated-${savedSettings.storeName}-${savedSettings.supportEmail}-${savedSettings.freeDeliveryThreshold}-${savedSettings.ordersEnabled}-${savedSettings.deliverySetupEnabled}-${savedSettings.orderNotice}-${JSON.stringify(savedSettings.hiddenCatalogs ?? [])}-${JSON.stringify(savedSettings.customCatalogs ?? [])}-${JSON.stringify(savedSettings.removedCatalogs ?? [])}`
-    : "ssr";
 
   return (
     <SettingsForm
-      key={settingsKey}
+      key={hydrated ? "hydrated" : "ssr"}
       savedSettings={savedSettings}
-      onToggleDeliverySetup={(nextSettings) => {
-        saveSettings(nextSettings);
+      onToggleDeliverySetup={(enabled) => {
+        const next = { ...savedSettings, deliverySetupEnabled: enabled };
+        saveSettings(next);
         setToast(
-          nextSettings.deliverySetupEnabled
+          enabled
             ? "Delivery option enabled on checkout."
             : "Delivery option hidden from checkout.",
         );
@@ -374,14 +411,15 @@ function SettingsForm({
   onSave,
 }: {
   savedSettings: StoreSettings;
-  onToggleDeliverySetup: (settings: StoreSettings) => void;
+  onToggleDeliverySetup: (enabled: boolean) => void;
   onSave: (settings: StoreSettings) => void;
 }) {
   const setToast = useCommerceStore((state) => state.setToast);
-  const [settings, setSettings] = useState<StoreSettings>(savedSettings);
+  const [draft, setDraft] = useState<Partial<StoreSettings>>({});
+  const settings: StoreSettings = { ...savedSettings, ...draft };
 
   function update<K extends keyof StoreSettings>(key: K, value: StoreSettings[K]) {
-    setSettings((current) => ({ ...current, [key]: value }));
+    setDraft((current) => ({ ...current, [key]: value }));
   }
 
   function handleSaveClick() {
@@ -396,11 +434,16 @@ function SettingsForm({
       return;
     }
     onSave({
-      ...settings,
+      ...savedSettings,
+      ...draft,
       storeName,
       supportEmail,
       orderNotice: settings.orderNotice.trim(),
+      hiddenCatalogs: savedSettings.hiddenCatalogs,
+      customCatalogs: savedSettings.customCatalogs,
+      removedCatalogs: savedSettings.removedCatalogs,
     });
+    setDraft({});
   }
 
   return (
@@ -461,14 +504,7 @@ function SettingsForm({
                 aria-checked={settings.deliverySetupEnabled}
                 aria-label="Toggle Delivery option"
                 className={`settings-toggle-btn ${settings.deliverySetupEnabled ? "is-on" : "is-off"}`}
-                onClick={() => {
-                  const next = {
-                    ...settings,
-                    deliverySetupEnabled: !settings.deliverySetupEnabled,
-                  };
-                  setSettings(next);
-                  onToggleDeliverySetup(next);
-                }}
+                onClick={() => onToggleDeliverySetup(!settings.deliverySetupEnabled)}
               >
                 <span className="toggle-track" aria-hidden="true">
                   <span className="toggle-thumb" />
@@ -526,7 +562,7 @@ function FirebaseStatusPanel() {
 
   const checklist = getFirebaseEnvChecklist();
 
-  async function handleSeedFirestore() {
+  async function handleSyncFirestore() {
     if (!isFirebaseConfigured) {
       setToast("Add NEXT_PUBLIC_FIREBASE_* keys to .env.local first.");
       return;
@@ -575,10 +611,10 @@ function FirebaseStatusPanel() {
         variant="gold"
         className="full-width"
         disabled={!isFirebaseConfigured || seeding}
-        onClick={handleSeedFirestore}
+        onClick={handleSyncFirestore}
       >
         <Database size={14} />{" "}
-        {seeding ? "Syncing to Firestore..." : "Seed / Sync Data to Firestore"}
+        {seeding ? "Syncing to Firestore..." : "Sync Store Data to Firestore"}
       </Button>
       {syncMessage && (
         <p

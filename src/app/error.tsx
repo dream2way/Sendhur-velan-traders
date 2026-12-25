@@ -23,10 +23,8 @@ export default function GlobalError({
           <Button type="button" onClick={reset}>
             Try again
           </Button>
-          <Link href="/">
-            <Button type="button" variant="gold">
-              Return home
-            </Button>
+          <Link href="/" className="button button-gold">
+            Return home
           </Link>
         </div>
       </main>

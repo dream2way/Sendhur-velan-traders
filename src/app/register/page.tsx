@@ -93,12 +93,15 @@ export default function RegisterPage() {
             <h1>Signed in as {user.name}</h1>
             <p>You already have an active session for {user.email}.</p>
             <div className="empty-cart-actions" style={{ marginTop: 16 }}>
-              <Link href={user.role === "admin" ? "/admin" : "/account"}>
-                <Button>{user.role === "admin" ? "Open Admin Console" : "Go to My Account"}</Button>
+              <Link
+                href={user.role === "admin" ? "/admin" : "/account"}
+                className="button button-wine"
+              >
+                {user.role === "admin" ? "Open Admin Console" : "Go to My Account"}
               </Link>
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 onClick={async () => {
                   await logout();
                   setToast("Signed out. You can register a new account.");
@@ -126,7 +129,7 @@ export default function RegisterPage() {
           <form onSubmit={handleSubmit(onSubmit)} className="auth-form">
             <label>
               Full name
-              <input {...register("name")} placeholder="Meenakshi Sundaram" />
+              <input {...register("name")} placeholder="Enter your full name" />
               {errors.name && <small className="form-error">{errors.name.message}</small>}
             </label>
             <label>

@@ -11,7 +11,7 @@ import { z } from "zod";
 import { ConciergeModal } from "@/components/concierge-modal";
 import { WhatsAppBot } from "@/components/whatsapp-bot";
 import { Button } from "@/components/ui";
-import { isProductVisible, products as seedProducts } from "@/data/products";
+import { isProductVisible } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { SITE_EMAIL, SITE_PHONE_PRIMARY, SITE_PHONE_SECONDARY } from "@/lib/site";
 import { useAdminStore } from "@/store/admin-store";
@@ -90,7 +90,7 @@ export function Navbar() {
   const storeProducts = useProductStore((state) => state.products);
   const hiddenCatalogs = useAdminStore((state) => state.settings.hiddenCatalogs);
 
-  const activeProducts = hydrated ? storeProducts : seedProducts;
+  const activeProducts = hydrated ? storeProducts : [];
   const activeHiddenCatalogs = hydrated ? (hiddenCatalogs ?? []) : [];
 
   const cartCount = hydrated
@@ -357,7 +357,7 @@ export function Footer() {
             {displayName.toUpperCase()} — Where Comfort Meets Luxury. Handcrafted mattresses
             combining natural comfort, ergonomic support, and royal sleep heritage.
           </p>
-          <small>✺ Eco-certified organic latex &amp; master hand-tufting · {displayEmail}</small>
+          <small>✺ Handcrafted mattresses &amp; master tailoring · {displayEmail}</small>
         </div>
         <div>
           <h3>Shop</h3>
@@ -441,7 +441,7 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
       <CompareBar />
       <ConciergeModal />
       <WhatsAppBot />
-      <Toast />
+      <ToastBanner />
     </>
   );
 }
@@ -454,7 +454,7 @@ function CompareBar() {
   const storeProducts = useProductStore((state) => state.products);
   const hiddenCatalogs = useAdminStore((state) => state.settings.hiddenCatalogs ?? []);
 
-  const visibleProducts = (hydrated ? storeProducts : seedProducts).filter((p) =>
+  const visibleProducts = (hydrated ? storeProducts : []).filter((p) =>
     isProductVisible(p, hydrated ? hiddenCatalogs : []),
   );
   const visibleCompareIds = hydrated
@@ -479,7 +479,7 @@ function CompareBar() {
   );
 }
 
-function Toast() {
+export function ToastBanner() {
   const toast = useCommerceStore((state) => state.toast);
   const dismiss = useCommerceStore((state) => state.dismissToast);
 

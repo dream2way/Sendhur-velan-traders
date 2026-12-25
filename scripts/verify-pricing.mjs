@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {
-  products,
-  getCategoryProfile,
   formatPrice,
+  getCategoryProfile,
+  normalizeHexColor,
   resolveProductColors,
 } from "../src/data/products.ts";
 import {
@@ -15,23 +15,29 @@ import {
   variantKey,
 } from "../src/lib/pricing.ts";
 
-assert.equal(products.length, 12, "Expected 12 seed products");
+const latexFixture = {
+  id: "natural-latex",
+  price: 18999,
+  originalPrice: 24999,
+  sizes: ["Single", "Double", "Queen", "King", "Custom Bespoke"],
+  thicknesses: ['4" Guest', '6" Standard', '8" Royal', '10" Emperor'],
+  stockCount: 14,
+  variantPrices: {},
+};
 
-const latex = products.find((p) => p.id === "natural-latex");
-assert.ok(latex, "natural-latex product exists");
-assert.ok((latex.stockCount ?? 0) > 0, "natural-latex has positive stockCount");
+assert.ok(latexFixture.stockCount > 0, "fixture has positive stockCount");
 
-const base = calculateVariantPricing(latex, "Single", '4" Guest');
+const base = calculateVariantPricing(latexFixture, "Single", '4" Guest');
 assert.equal(base.price, 18999, 'Base price matches Single 4" Guest');
 assert.equal(base.originalPrice, 24999, 'Base MRP matches Single 4" Guest');
 assert.ok(base.sku.startsWith("SVT-"), "Generates deterministic SKU");
 
-const queen8 = calculateVariantPricing(latex, "Queen", '8" Royal');
+const queen8 = calculateVariantPricing(latexFixture, "Queen", '8" Royal');
 assert.ok(queen8.price > base.price, 'Queen 8" should cost more than Single 4"');
 
 const overridden = calculateVariantPricing(
   {
-    ...latex,
+    ...latexFixture,
     variantPrices: {
       [variantKey("Queen", '8" Royal')]: {
         price: 35500,
@@ -48,13 +54,11 @@ assert.equal(overridden.originalPrice, 44000);
 assert.equal(overridden.sku, "SVT-CUSTOM-Q8");
 assert.equal(overridden.isOverride, true);
 
-const custom = calculateVariantPricing(latex, "Custom Bespoke", '8" Royal', "78 x 72");
+const custom = calculateVariantPricing(latexFixture, "Custom Bespoke", '8" Royal', "78 x 72");
 assert.ok(custom.price > queen8.price, "78x72 custom should scale appropriately");
 
-const memFoam = products.find((p) => p.id === "celestial-memory");
-assert.ok(memFoam);
 assert.notEqual(
-  memFoam.coreMaterial,
+  getCategoryProfile("Memory Foam").coreMaterial,
   getCategoryProfile("Natural Latex").coreMaterial,
   "Memory foam should have its own coreMaterial, not Natural Latex",
 );
@@ -113,6 +117,11 @@ assert.equal(travel1.price, 970, 'Base 1" Slim uses exact starting price');
 assert.ok(travel2.price > travel1.price, '2" Travel scales higher than 1" Slim');
 assert.ok(custom5.price > travel2.price, 'Custom 5" scales higher than 2" Travel');
 
+assert.equal(normalizeHexColor("#A855F7"), "#a855f7", "Normalizes 6-digit hex code");
+assert.equal(normalizeHexColor("7c3aed"), "#7c3aed", "Adds leading # when omitted");
+assert.equal(normalizeHexColor("#F0A"), "#ff00aa", "Expands 3-digit shorthand hex");
+assert.equal(normalizeHexColor("not-a-hex"), null, "Rejects invalid hex color code");
+
 assert.deepEqual(
   resolveProductColors({ images: ["/images/mattress-1.jpg"], colors: undefined }),
   [],
@@ -121,11 +130,12 @@ assert.deepEqual(
 const multiColor = resolveProductColors({
   images: ["/a.jpg", "/b.jpg", "/c.jpg"],
   colors: [
-    { name: "Orange", hex: "#d96b27", images: ["/a.jpg"] },
+    { name: "Orange", hex: "d96b27", images: ["/a.jpg"] },
     { name: "Blue", hex: "#2563eb", images: ["/b.jpg"] },
   ],
 });
 assert.equal(multiColor.length, 2, "Preserves multi-color groups");
+assert.equal(multiColor[0].hex, "#d96b27", "Normalizes color hex without leading #");
 assert.deepEqual(
   multiColor[0].images,
   ["/a.jpg", "/c.jpg"],
@@ -133,7 +143,6 @@ assert.deepEqual(
 );
 
 console.log("VERIFICATION_PASSED:", {
-  productsCount: products.length,
   latexBase: formatPrice(base.price),
   latexQueen8: formatPrice(queen8.price),
   overriddenQueen8: formatPrice(overridden.price),

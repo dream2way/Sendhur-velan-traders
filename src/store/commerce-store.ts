@@ -32,7 +32,12 @@ type CommerceState = {
   removeFromCart: (lineId: string) => void;
   removeLinesFromCart: (lineIds: string[]) => void;
   clearCart: () => void;
-  hydrateCloudCommerce: (uid: string, cloudCart?: CartLine[], cloudWishlist?: string[]) => void;
+  hydrateCloudCommerce: (
+    uid: string,
+    cloudCart?: CartLine[],
+    cloudWishlist?: string[],
+    preserveLocalChanges?: boolean,
+  ) => void;
   clearSessionCommerce: () => void;
   toggleWishlist: (productId: string) => void;
   toggleCompare: (productId: string, validProductIds?: string[]) => void;
@@ -93,12 +98,15 @@ export const useCommerceStore = create<CommerceState>()(
           },
         }),
       updateBuyNowQuantity: (quantity) =>
-        set((state) => ({
-          buyNowItem:
-            !state.buyNowItem || quantity < 1
-              ? null
-              : { ...state.buyNowItem, quantity: Math.floor(quantity) },
-        })),
+        set((state) => {
+          const safeQuantity = Number.isFinite(quantity) ? Math.floor(quantity) : 0;
+          return {
+            buyNowItem:
+              !state.buyNowItem || safeQuantity < 1
+                ? null
+                : { ...state.buyNowItem, quantity: safeQuantity },
+          };
+        }),
       clearBuyNow: () => set({ buyNowItem: null }),
       updateQuantity: (lineId, quantity) =>
         set((state) => {
@@ -125,12 +133,18 @@ export const useCommerceStore = create<CommerceState>()(
           };
         }),
       clearCart: () => set({ cart: [] }),
-      hydrateCloudCommerce: (uid, cloudCart = [], cloudWishlist = []) =>
+      hydrateCloudCommerce: (
+        uid,
+        cloudCart = [],
+        cloudWishlist = [],
+        preserveLocalChanges = false,
+      ) =>
         set((state) => {
-          // Only merge local guest items when transitioning from an anonymous session (!ownerUid).
-          // If ownerUid already matches (same user on another device) or belonged to another user,
-          // treat cloud state as authoritative so deletions sync and accounts never leak.
-          if (state.ownerUid !== null) {
+          // Merge local items only when transitioning from an anonymous guest session (!ownerUid),
+          // or when the same account mutated cart/wishlist while the async cloud fetch was in flight.
+          const shouldMergeWithLocal =
+            state.ownerUid === null || (state.ownerUid === uid && preserveLocalChanges);
+          if (!shouldMergeWithLocal) {
             return {
               ownerUid: uid,
               cart: cloudCart,
@@ -144,7 +158,8 @@ export const useCommerceStore = create<CommerceState>()(
                 local.productId === remote.productId &&
                 local.size === remote.size &&
                 local.thickness === remote.thickness &&
-                local.firmness === remote.firmness,
+                local.firmness === remote.firmness &&
+                (local.color ?? "") === (remote.color ?? ""),
             );
             if (matchIdx >= 0) {
               mergedCart[matchIdx] = {

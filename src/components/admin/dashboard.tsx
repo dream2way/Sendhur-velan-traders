@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { ReportExportBar } from "@/components/admin/report-export-bar";
-import { formatPrice, products as seedProducts } from "@/data/products";
+import { formatPrice, isProductVisible } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { buildCompleteStoreReport } from "@/lib/report-export";
 import { useAdminStore } from "@/store/admin-store";
@@ -25,6 +25,7 @@ export function AdminDashboard() {
   const storeEnquiries = useAdminStore((state) => state.enquiries);
   const storeReturns = useAdminStore((state) => state.returns);
   const storeSubscribers = useAdminStore((state) => state.subscribers);
+  const hiddenCatalogs = useAdminStore((state) => state.settings.hiddenCatalogs ?? []);
   const storeProducts = useProductStore((state) => state.products);
 
   const orders = hydrated ? storeOrders : [];
@@ -34,7 +35,8 @@ export function AdminDashboard() {
   const enquiries = hydrated ? storeEnquiries : [];
   const returns = hydrated ? storeReturns : [];
   const subscribers = hydrated ? storeSubscribers : [];
-  const products = hydrated ? storeProducts : seedProducts;
+  const allProducts = hydrated ? storeProducts : [];
+  const products = allProducts.filter((p) => isProductVisible(p, hydrated ? hiddenCatalogs : []));
 
   const revenue = orders
     .filter((o) => o.status !== "Cancelled")
@@ -71,7 +73,7 @@ export function AdminDashboard() {
             buildReport={() =>
               buildCompleteStoreReport({
                 orders,
-                products,
+                products: allProducts,
                 customers,
                 returns,
                 enquiries,

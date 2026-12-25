@@ -40,6 +40,7 @@ function ConciergeModalContent({ topic, onClose }: { topic: string; onClose: () 
   const setToast = useCommerceStore((state) => state.setToast);
   const addEnquiry = useAdminStore((state) => state.addEnquiry);
   const [submittedNote, setSubmittedNote] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const {
     register,
@@ -75,19 +76,25 @@ function ConciergeModalContent({ topic, onClose }: { topic: string; onClose: () 
   }
 
   async function onSubmit(values: EnquiryForm) {
-    const ok = await addEnquiry({
-      name: values.name.trim(),
-      phone: values.phone.trim(),
-      email: values.email.trim(),
-      topic: values.topic,
-      dimensions: values.dimensions?.trim() || "Standard / Not specified",
-      notes: values.notes.trim(),
-    });
-    if (!ok) return;
-    setSubmittedNote(
-      `Hello Sendhur Velan Traders, I just submitted an enquiry (${values.topic}): ${values.notes}`,
-    );
-    setToast("Your sleep concierge enquiry has been registered.");
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const ok = await addEnquiry({
+        name: values.name.trim(),
+        phone: values.phone.trim(),
+        email: values.email.trim(),
+        topic: values.topic,
+        dimensions: values.dimensions?.trim() || "Standard / Not specified",
+        notes: values.notes.trim(),
+      });
+      if (!ok) return;
+      setSubmittedNote(
+        `Hello Sendhur Velan Traders, I just submitted an enquiry (${values.topic}): ${values.notes}`,
+      );
+      setToast("Your sleep concierge enquiry has been registered.");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -136,7 +143,7 @@ function ConciergeModalContent({ topic, onClose }: { topic: string; onClose: () 
             <div className="admin-form-grid">
               <label>
                 Full name
-                <input {...register("name")} placeholder="e.g. Meenakshi Sundaram" />
+                <input {...register("name")} placeholder="Enter your full name" />
                 {errors.name && <small className="form-error">{errors.name.message}</small>}
               </label>
               <label>
@@ -182,7 +189,9 @@ function ConciergeModalContent({ topic, onClose }: { topic: string; onClose: () 
               <Button type="button" variant="ghost" onClick={onClose}>
                 Cancel
               </Button>
-              <Button type="submit">Send enquiry</Button>
+              <Button type="submit" disabled={submitting}>
+                {submitting ? "Sending..." : "Send enquiry"}
+              </Button>
             </footer>
           </form>
         )}

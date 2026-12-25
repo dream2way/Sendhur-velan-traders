@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { SiteChrome } from "@/components/site-chrome";
-import { Button } from "@/components/ui";
 
 type PolicySection = {
   heading: string;
@@ -41,11 +40,11 @@ export function PolicyPage({
         </div>
 
         <div className="policy-actions">
-          <Link href="/catalog">
-            <Button>Explore mattresses</Button>
+          <Link href="/catalog" className="button button-wine">
+            Explore mattresses
           </Link>
-          <Link href="/orders/track">
-            <Button variant="gold">Track an order</Button>
+          <Link href="/orders/track" className="button button-gold">
+            Track an order
           </Link>
         </div>
       </main>

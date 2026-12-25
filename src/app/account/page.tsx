@@ -23,6 +23,7 @@ import { formatPrice } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { downloadOrderInvoice } from "@/lib/invoice";
+import { checkPincodeServiceability } from "@/lib/pricing";
 import { type AdminOrder, type ReturnRequest, useAdminStore } from "@/store/admin-store";
 import { useAuthStore } from "@/store/auth-store";
 import { useCommerceStore } from "@/store/commerce-store";
@@ -32,7 +33,10 @@ const addressSchema = z.object({
   label: z.string().min(2, "Enter a label (e.g. Home)"),
   fullName: z.string().min(2, "Enter recipient name"),
   mobile: z.string().regex(/^[0-9+ -]{8,16}$/, "Enter valid mobile"),
-  pin: z.string().regex(/^\d{6}$/, "6-digit PIN required"),
+  pin: z
+    .string()
+    .regex(/^\d{6}$/, "6-digit PIN required")
+    .refine((val) => checkPincodeServiceability(val).valid, "Enter a valid Indian PIN code"),
   house: z.string().min(2, "Enter house/flat"),
   street: z.string().min(2, "Enter street"),
   landmark: z.string().optional(),
@@ -47,6 +51,8 @@ export default function AccountPage() {
   const user = useAuthStore((state) => state.user);
   const authReady = useAuthStore((state) => state.authReady);
   const logout = useAuthStore((state) => state.logout);
+  const resendVerification = useAuthStore((state) => state.resendVerification);
+  const refreshSession = useAuthStore((state) => state.refreshSession);
   const addAddress = useAuthStore((state) => state.addAddress);
   const removeAddress = useAuthStore((state) => state.removeAddress);
   const setDefaultAddress = useAuthStore((state) => state.setDefaultAddress);
@@ -65,6 +71,9 @@ export default function AccountPage() {
   const [returnType, setReturnType] = useState<ReturnRequest["type"]>("Size Exchange");
   const [returnReason, setReturnReason] = useState("");
   const [cancellingOrderId, setCancellingOrderId] = useState<string | null>(null);
+  const [isSubmittingReturn, setIsSubmittingReturn] = useState(false);
+  const [isResendingVerify, setIsResendingVerify] = useState(false);
+  const [isRefreshingVerify, setIsRefreshingVerify] = useState(false);
 
   const activeUser = hydrated ? user : null;
   const orders = useMemo(() => (hydrated ? storeOrders : []), [hydrated, storeOrders]);
@@ -137,24 +146,64 @@ export default function AccountPage() {
 
   async function handleSubmitReturn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isSubmittingReturn) return;
     if (!returnOrder || !activeUser || returnReason.trim().length < 8) {
       setToast("Please describe the reason for your request (at least 8 characters).");
       return;
     }
-    const created = await requestReturn({
-      orderId: returnOrder.id,
-      customer: activeUser.name,
-      email: activeUser.email,
-      type: returnType,
-      reason: returnReason.trim(),
-    });
-    if (!created) {
-      setToast("Could not submit return request right now. Please try again.");
+    if (returnReason.trim().length > 1500) {
+      setToast("Please keep your return reason under 1500 characters.");
       return;
     }
-    setReturnOrder(null);
-    setReturnReason("");
-    setToast("Return / exchange request submitted for review.");
+    setIsSubmittingReturn(true);
+    try {
+      const created = await requestReturn({
+        orderId: returnOrder.id,
+        customer: activeUser.name,
+        email: activeUser.email,
+        type: returnType,
+        reason: returnReason.trim(),
+      });
+      if (!created) {
+        setToast("Could not submit return request right now. Please try again.");
+        return;
+      }
+      setReturnOrder(null);
+      setReturnReason("");
+      setToast("Return / exchange request submitted for review.");
+    } finally {
+      setIsSubmittingReturn(false);
+    }
+  }
+
+  async function handleResendVerification() {
+    if (isResendingVerify) return;
+    setIsResendingVerify(true);
+    try {
+      const result = await resendVerification();
+      setToast(
+        result.ok
+          ? "Verification email sent. Please check your inbox and spam folder."
+          : result.error || "Unable to resend verification email right now.",
+      );
+    } finally {
+      setIsResendingVerify(false);
+    }
+  }
+
+  async function handleRefreshVerification() {
+    if (isRefreshingVerify) return;
+    setIsRefreshingVerify(true);
+    try {
+      const refreshed = await refreshSession();
+      if (refreshed?.emailVerified) {
+        setToast("Email verified — your account orders are now unlocked.");
+      } else {
+        setToast("Verification not detected yet. Open the link in your email and try again.");
+      }
+    } finally {
+      setIsRefreshingVerify(false);
+    }
   }
 
   return (
@@ -172,11 +221,11 @@ export default function AccountPage() {
               return or size exchange.
             </p>
             <div className="empty-cart-actions">
-              <Link href="/login">
-                <Button>Sign in</Button>
+              <Link href="/login" className="button button-wine">
+                Sign in
               </Link>
-              <Link href="/register">
-                <Button variant="gold">Create account</Button>
+              <Link href="/register" className="button button-gold">
+                Create account
               </Link>
             </div>
           </section>
@@ -195,14 +244,12 @@ export default function AccountPage() {
                 </p>
               </div>
               <div className="account-header-actions">
-                <Link href="/catalog?wishlist=true">
-                  <Button variant="ghost">
-                    <Heart size={15} /> Wishlist ({wishlist.length})
-                  </Button>
+                <Link href="/catalog?wishlist=true" className="button button-ghost">
+                  <Heart size={15} /> Wishlist ({wishlist.length})
                 </Link>
                 {activeUser.role === "admin" && (
-                  <Link href="/admin">
-                    <Button variant="gold">Open Admin Console</Button>
+                  <Link href="/admin" className="button button-gold">
+                    Open Admin Console
                   </Link>
                 )}
                 <Button
@@ -218,6 +265,38 @@ export default function AccountPage() {
                 </Button>
               </div>
             </header>
+
+            {isFirebaseConfigured && activeUser.emailVerified === false && (
+              <div className="account-verify-banner" role="status">
+                <div>
+                  <strong>Verify your email to view order history &amp; returns</strong>
+                  <p>
+                    Security rules keep order history locked until you confirm the link sent to{" "}
+                    {activeUser.email}.
+                  </p>
+                </div>
+                <div className="account-verify-actions">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="button-small"
+                    disabled={isResendingVerify}
+                    onClick={() => void handleResendVerification()}
+                  >
+                    {isResendingVerify ? "Sending..." : "Resend verification email"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="gold"
+                    className="button-small"
+                    disabled={isRefreshingVerify}
+                    onClick={() => void handleRefreshVerification()}
+                  >
+                    {isRefreshingVerify ? "Checking..." : "I verified — refresh"}
+                  </Button>
+                </div>
+              </div>
+            )}
 
             <section className="account-grid">
               <div className="account-panel">
@@ -253,10 +332,11 @@ export default function AccountPage() {
                           </div>
                         </div>
                         <div className="account-order-actions">
-                          <Link href={`/orders/track?orderId=${encodeURIComponent(order.id)}`}>
-                            <Button type="button" variant="ghost" className="button-small">
-                              <PackageSearch size={13} /> Track
-                            </Button>
+                          <Link
+                            href={`/orders/track?orderId=${encodeURIComponent(order.id)}`}
+                            className="button button-ghost button-small"
+                          >
+                            <PackageSearch size={13} /> Track
                           </Link>
                           <Button
                             type="button"
@@ -448,7 +528,9 @@ export default function AccountPage() {
                         <p>
                           {addr.fullName} · {addr.mobile}
                           <br />
-                          {addr.house}, {addr.street}, {addr.city}, {addr.state} - {addr.pin}
+                          {addr.house}, {addr.street}
+                          {addr.landmark ? `, ${addr.landmark}` : ""}, {addr.city}, {addr.state} -{" "}
+                          {addr.pin}
                         </p>
                         <footer>
                           {!addr.isDefault && (
@@ -530,7 +612,9 @@ export default function AccountPage() {
                 <Button type="button" variant="ghost" onClick={() => setReturnOrder(null)}>
                   Cancel
                 </Button>
-                <Button type="submit">Submit request</Button>
+                <Button type="submit" disabled={isSubmittingReturn}>
+                  {isSubmittingReturn ? "Submitting..." : "Submit request"}
+                </Button>
               </footer>
             </form>
           </div>

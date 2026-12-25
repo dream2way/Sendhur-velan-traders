@@ -6,6 +6,12 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isVerifiedEmail(email) {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == email;
+    }
+
     function isAdminEmail() {
       return isSignedIn() &&
         request.auth.token.email_verified == true &&
@@ -61,12 +67,11 @@ service cloud.firestore {
     }
 
     match /orders/{orderId} {
-      allow get: if isAdmin() || (isSignedIn() && resource.data.email == request.auth.token.email);
-      allow list: if isAdmin() || (isSignedIn() && resource.data.email == request.auth.token.email);
+      allow get: if isAdmin() || isVerifiedEmail(resource.data.email);
+      allow list: if isAdmin() || isVerifiedEmail(resource.data.email);
       allow create: if isAdmin();
       allow update: if isAdmin() || (
-        isSignedIn() &&
-        resource.data.email == request.auth.token.email &&
+        isVerifiedEmail(resource.data.email) &&
         resource.data.status in ["New", "Confirmed"] &&
         request.resource.data.status == "Cancelled" &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status"])
@@ -100,7 +105,7 @@ service cloud.firestore {
     }
 
     match /returns/{returnId} {
-      allow read: if isAdmin() || (isSignedIn() && resource.data.email == request.auth.token.email);
+      allow read: if isAdmin() || isVerifiedEmail(resource.data.email);
       allow create: if isAdmin() || (
         request.resource.data.status == "Requested" &&
         request.resource.data.keys().hasAll(["id", "orderId", "customer", "email", "type", "reason", "status", "createdAt"]) &&

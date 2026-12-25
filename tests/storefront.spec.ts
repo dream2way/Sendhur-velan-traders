@@ -70,10 +70,113 @@ async function mockRazorpayCheckout(page: Page) {
   });
 }
 
+const E2E_FIXTURE_PRODUCTS = [
+  {
+    id: "natural-latex",
+    slug: "natural-latex-mattress",
+    name: "Natural Latex Mattress",
+    category: "Natural Latex",
+    badge: "BESTSELLER",
+    description: "Pin-core natural latex mattress.",
+    price: 18999,
+    originalPrice: 24999,
+    discountPercentage: 24,
+    rating: 4.8,
+    reviewCount: 12,
+    architecture: "Natural Latex",
+    firmness: ["Medium Soft 5/10", "Medium Firm 7/10"],
+    thicknesses: ['4" Guest', '6" Standard', '8" Royal', '10" Emperor'],
+    sizes: ["Single", "Double", "Queen", "King"],
+    images: ["/images/mattress-1.jpg"],
+    features: ["Pin-core natural latex", "Zero motion transfer"],
+    specifications: {
+      architecture: "Natural Latex",
+      availability: "In stock",
+      availableSizes: "Single, Double, Queen, King",
+      comfortOptions: "Medium Soft 5/10, Medium Firm 7/10",
+    },
+    stock: "In stock",
+    stockCount: 14,
+    variantPrices: {},
+  },
+  {
+    id: "orthopedic-spine",
+    slug: "orthopedic-spine-support",
+    name: "Orthopedic Spine Support",
+    category: "Orthopedic",
+    badge: "DOCTOR APPROVED",
+    description: "Seven-zone resilient core mattress.",
+    price: 14999,
+    originalPrice: 19999,
+    discountPercentage: 25,
+    rating: 4.9,
+    reviewCount: 8,
+    architecture: "Orthopedic Spine-Support",
+    firmness: ["Medium Firm 7/10", "Orthopedic 9/10"],
+    thicknesses: ['6" Standard', '8" Royal'],
+    sizes: ["Single", "Double", "Queen", "King"],
+    images: ["/images/mattress-2.jpg"],
+    features: ["Seven-zone support", "Reinforced edges"],
+    specifications: {
+      architecture: "Orthopedic Spine-Support",
+      availability: "In stock",
+      availableSizes: "Single, Double, Queen, King",
+      comfortOptions: "Medium Firm 7/10, Orthopedic 9/10",
+    },
+    stock: "In stock",
+    stockCount: 11,
+    variantPrices: {},
+  },
+  {
+    id: "contour-pillow",
+    slug: "contour-latex-cervical-pillow",
+    name: "Contour Latex Cervical Pillow",
+    category: "Pillows & Accessories",
+    badge: "ERGONOMIC",
+    description: "Neck curve support in natural latex.",
+    price: 3499,
+    originalPrice: 4999,
+    discountPercentage: 30,
+    rating: 4.9,
+    reviewCount: 10,
+    architecture: "Pillows & Bedding",
+    firmness: ["Medium Soft 5/10"],
+    thicknesses: ["Standard"],
+    sizes: ["Standard"],
+    images: ["/images/mattress-11.jpg"],
+    features: ["Cervical alignment", "Natural latex"],
+    specifications: {
+      architecture: "Pillows & Bedding",
+      availability: "In stock",
+      availableSizes: "Standard",
+      comfortOptions: "Medium Soft 5/10",
+    },
+    stock: "In stock",
+    stockCount: 28,
+    variantPrices: {},
+  },
+];
+
 test.describe("Sendhur Velan Traders Storefront", () => {
   test.beforeEach(async ({ page }) => {
     // Keep E2E runs isolated from live Cloud Firestore so test orders do not pollute production data.
     await page.route("**/firestore.googleapis.com/**", (route) => route.abort());
+    await page.addInitScript((fixtureProducts) => {
+      if (!window.localStorage.getItem("svt-products")) {
+        window.localStorage.setItem(
+          "svt-products",
+          JSON.stringify({
+            state: {
+              products: fixtureProducts,
+              catalogs: ["Natural Latex", "Orthopedic", "Pillows & Accessories"],
+              customCatalogs: ["Natural Latex", "Orthopedic", "Pillows & Accessories"],
+              removedDefaultCatalogs: [],
+            },
+            version: 0,
+          }),
+        );
+      }
+    }, E2E_FIXTURE_PRODUCTS);
   });
 
   test("renders homepage with SVT logo, collections, and interactive WhatsApp enquiry bot", async ({

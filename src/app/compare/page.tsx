@@ -6,12 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SiteChrome } from "@/components/site-chrome";
 import { Button } from "@/components/ui";
-import {
-  formatPrice,
-  getCategoryProfile,
-  isProductVisible,
-  products as seedProducts,
-} from "@/data/products";
+import { formatPrice, getCategoryProfile, isProductVisible } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useAdminStore } from "@/store/admin-store";
 import { useCommerceStore } from "@/store/commerce-store";
@@ -31,7 +26,7 @@ export default function ComparePage() {
   const setToast = useCommerceStore((state) => state.setToast);
 
   const hiddenCatalogs = hydrated ? (storeHiddenCatalogs ?? []) : [];
-  const products = (hydrated ? storeProducts : seedProducts).filter((p) =>
+  const products = (hydrated ? storeProducts : []).filter((p) =>
     isProductVisible(p, hiddenCatalogs),
   );
   const activeCompareIds = hydrated ? compareIds : [];
@@ -83,8 +78,8 @@ export default function ComparePage() {
               ))}
             </div>
             <div className="empty-cart-actions">
-              <Link href="/catalog">
-                <Button>Browse catalog</Button>
+              <Link href="/catalog" className="button button-wine">
+                Browse catalog
               </Link>
             </div>
           </section>
@@ -301,10 +296,11 @@ export default function ComparePage() {
                             >
                               <Zap size={13} fill="currentColor" /> Buy now
                             </Button>
-                            <Link href={`/products/${item.slug}`}>
-                              <Button type="button" variant="ghost" className="button-small">
-                                Configure
-                              </Button>
+                            <Link
+                              href={`/products/${item.slug}`}
+                              className="button button-ghost button-small"
+                            >
+                              Configure
                             </Link>
                           </div>
                         </td>

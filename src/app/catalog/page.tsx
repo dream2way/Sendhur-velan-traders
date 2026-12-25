@@ -17,8 +17,9 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { ProductCard } from "@/components/product-card";
 import { SiteChrome } from "@/components/site-chrome";
 import { Button } from "@/components/ui";
-import { isProductVisible, products as seedProducts } from "@/data/products";
+import { isProductVisible } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { useAdminStore } from "@/store/admin-store";
 import { useCommerceStore } from "@/store/commerce-store";
 import { useProductStore } from "@/store/product-store";
@@ -169,6 +170,7 @@ function CatalogInner({
   const openConcierge = useCommerceStore((state) => state.openConcierge);
   const wishlist = useCommerceStore((state) => state.wishlist);
   const storeProducts = useProductStore((state) => state.products);
+  const cloudLoaded = useProductStore((state) => state.cloudLoaded);
   const customCatalogs = useProductStore((state) => state.customCatalogs);
   const removedDefaultCatalogs = useProductStore((state) => state.removedDefaultCatalogs);
   const storeHiddenCatalogs = useAdminStore((state) => state.settings.hiddenCatalogs);
@@ -183,11 +185,13 @@ function CatalogInner({
   );
   const products = useMemo(
     () =>
-      (hydrated ? storeProducts : seedProducts).filter((product) =>
+      (hydrated ? storeProducts : []).filter((product) =>
         isProductVisible(product, hiddenCatalogs),
       ),
     [hiddenCatalogs, hydrated, storeProducts],
   );
+  const isLoadingCatalog =
+    !products.length && (!hydrated || (isFirebaseConfigured && !cloudLoaded));
   const extraCategories = useMemo(() => {
     const base = new Set(groups[0].options.map(([value]) => value.toLowerCase()));
     const hiddenSet = new Set(hiddenCatalogs.map((c) => c.toLowerCase()));
@@ -353,13 +357,13 @@ function CatalogInner({
                 </Link>
               </>
             ) : (
-              "Explore our complete mattress collection and discover comfort designed around your individual posture and sleep architecture. Handcrafted in Tamil Nadu using certified organic materials and orthopedic precision."
+              "Explore our complete mattress collection and discover comfort designed around your individual posture and sleep architecture. Handcrafted in Tamil Nadu with precision support and breathable comfort."
             )}
           </p>
           <div className="catalog-benefits">
             <span>
-              <Leaf /> <b>100% Organic Latex</b>
-              <small>Zero synthetic fillers</small>
+              <Leaf /> <b>Breathable Comfort</b>
+              <small>Crafted for restful sleep</small>
             </span>
             <span>
               <Truck /> <b>White Glove Delivery</b>
@@ -493,6 +497,11 @@ function CatalogInner({
                 {shown.map((product) => (
                   <ProductCard product={product} key={product.id} />
                 ))}
+              </div>
+            ) : isLoadingCatalog ? (
+              <div className="empty-results" aria-busy="true">
+                <h2>Loading collection...</h2>
+                <p>Fetching live sleep systems from the atelier catalog.</p>
               </div>
             ) : (
               <div className="empty-results">

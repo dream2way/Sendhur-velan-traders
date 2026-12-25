@@ -167,13 +167,13 @@ type AdminState = {
   placeOrder: (payload: PlaceOrderPayload) => AdminOrder;
   recordConfirmedOrder: (order: AdminOrder) => void;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
-  cancelOrder: (orderId: string) => Promise<boolean>;
+  cancelOrder: (orderId: string, fallbackOrder?: AdminOrder) => Promise<boolean>;
   requestReturn: (
     payload: Omit<ReturnRequest, "id" | "status" | "createdAt">,
   ) => Promise<ReturnRequest | null>;
   updateReturnStatus: (returnId: string, status: ReturnStatus) => void;
   toggleCoupon: (couponId: string) => void;
-  addCoupon: (coupon: Omit<Coupon, "id" | "uses">) => void;
+  addCoupon: (coupon: Omit<Coupon, "id" | "uses">) => Promise<boolean>;
   deleteCoupon: (couponId: string) => void;
   addReview: (review: Omit<Review, "id" | "approved" | "createdAt">) => Promise<boolean>;
   toggleReview: (reviewId: string) => void;
@@ -184,191 +184,6 @@ type AdminState = {
   saveSettings: (settings: StoreSettings) => void;
   toggleCatalogVisibility: (catalogName: string) => boolean;
 };
-
-const initialOrders: AdminOrder[] = [
-  {
-    id: "SVT-2026-8492",
-    customer: "Dr. Arvind Narayanan",
-    email: "arvind.narayanan@example.com",
-    mobile: "+91 98401 54321",
-    location: "Chennai, Tamil Nadu",
-    addressSummary: "Villa 4B, Royal Palms Enclave, R.A. Puram, Chennai - 600028",
-    fulfillmentMethod: "White-Glove Scheduled Delivery",
-    paymentMethod: "Instant UPI & Dynamic QR",
-    couponCode: "ROYALREST",
-    subtotal: 29998,
-    discountAmount: 1500,
-    deliveryFee: 0,
-    items: 2,
-    total: 28498,
-    status: "Confirmed",
-    createdAt: "Today, 10:20",
-    lineItems: [
-      {
-        productId: "natural-latex",
-        name: "Natural Latex Mattress",
-        size: "Queen",
-        thickness: '6" Standard',
-        firmness: "Medium Firm 7/10",
-        quantity: 1,
-        unitPrice: 26499,
-      },
-      {
-        productId: "contour-pillow",
-        name: "Contour Latex Cervical Pillow",
-        size: "Standard",
-        thickness: "Standard",
-        firmness: "Medium Soft 5/10",
-        quantity: 1,
-        unitPrice: 3499,
-      },
-    ],
-  },
-  {
-    id: "SVT-2026-8491",
-    customer: "Meenakshi Sundaram",
-    email: "meenakshi.s@example.com",
-    mobile: "+91 98940 22110",
-    location: "Coimbatore, Tamil Nadu",
-    addressSummary: "18 Race Course Road, Coimbatore - 641018",
-    fulfillmentMethod: "White-Glove Scheduled Delivery",
-    paymentMethod: "Credit / Debit Card",
-    subtotal: 28499,
-    discountAmount: 0,
-    deliveryFee: 0,
-    items: 1,
-    total: 28499,
-    status: "In production",
-    createdAt: "Today, 09:05",
-    lineItems: [
-      {
-        productId: "sovereign-pocket",
-        name: "Sovereign Pocket Spring",
-        size: "Queen",
-        thickness: '8" Royal',
-        firmness: "Medium Firm 7/10",
-        quantity: 1,
-        unitPrice: 28499,
-      },
-    ],
-  },
-  {
-    id: "SVT-2026-8488",
-    customer: "Karthik Subramanian",
-    email: "karthik.sub@example.com",
-    mobile: "+91 99001 44556",
-    location: "Bengaluru, Karnataka",
-    addressSummary: "402 Indiranagar 12th Main, Bengaluru - 560038",
-    fulfillmentMethod: "White-Glove Scheduled Delivery",
-    paymentMethod: "Indian Net Banking",
-    subtotal: 14999,
-    discountAmount: 0,
-    deliveryFee: 0,
-    items: 1,
-    total: 14999,
-    status: "Out for delivery",
-    createdAt: "Yesterday",
-  },
-  {
-    id: "SVT-2026-8481",
-    customer: "Lakshmi Menon",
-    email: "lakshmi.menon@example.com",
-    mobile: "+91 94470 77889",
-    location: "Kochi, Kerala",
-    addressSummary: "Panampilly Nagar, Kochi - 682036",
-    fulfillmentMethod: "White-Glove Scheduled Delivery",
-    paymentMethod: "Instant UPI & Dynamic QR",
-    subtotal: 26997,
-    discountAmount: 0,
-    deliveryFee: 0,
-    items: 3,
-    total: 26997,
-    status: "Delivered",
-    createdAt: "2 days ago",
-  },
-];
-
-export const initialCoupons: Coupon[] = [
-  {
-    id: "coupon-royalrest",
-    code: "ROYALREST",
-    discount: 5,
-    active: true,
-    uses: 18,
-    limit: 100,
-  },
-  {
-    id: "coupon-firstsleep",
-    code: "FIRSTSLEEP",
-    discount: 10,
-    active: true,
-    uses: 9,
-    limit: 50,
-  },
-  { id: "coupon-suite", code: "SUITE15", discount: 15, active: false, uses: 50, limit: 50 },
-];
-
-export const initialReviews: Review[] = [
-  {
-    id: "review-1",
-    productId: "natural-latex",
-    product: "Natural Latex Mattress",
-    customer: "Dr. Arvind Narayanan",
-    rating: 5,
-    title: "Supportive, cool, and genuinely buoyant",
-    comment:
-      "Switched from synthetic foam after years of lower-back stiffness. The pin-core latex stays breathable even through humid Chennai nights.",
-    approved: true,
-    createdAt: "Nov 24, 2026",
-  },
-  {
-    id: "review-2",
-    productId: "natural-latex",
-    product: "Natural Latex Mattress",
-    customer: "Priya Raghavan",
-    rating: 5,
-    title: "Zero partner disturbance and hotel-grade finish",
-    comment:
-      "The bamboo quilt feels cool on contact and edge stability is remarkably firm. White-glove placement took under ten minutes.",
-    approved: true,
-    createdAt: "Nov 18, 2026",
-  },
-  {
-    id: "review-3",
-    productId: "orthopedic-spine",
-    product: "Orthopedic Spine Support",
-    customer: "Senthil Kumar",
-    rating: 5,
-    title: "Doctor-recommended posture support that works",
-    comment:
-      "Firm without feeling harsh on shoulders. Within a week of sleeping on the 8-inch Royal profile my morning back soreness eased noticeably.",
-    approved: true,
-    createdAt: "Nov 15, 2026",
-  },
-  {
-    id: "review-4",
-    productId: "contour-pillow",
-    product: "Contour Latex Cervical Pillow",
-    customer: "Ananya Krishnan",
-    rating: 4,
-    title: "Great neck alignment for side sleepers",
-    comment:
-      "Maintains loft throughout the night without flattening like fiber pillows. Would love an extra spare bamboo slip cover option.",
-    approved: true,
-    createdAt: "Nov 10, 2026",
-  },
-  {
-    id: "review-5",
-    productId: "sovereign-pocket",
-    product: "Sovereign Pocket Spring",
-    customer: "Vikramaditya Rao",
-    rating: 5,
-    title: "Pending moderation sample review",
-    comment: "Plush Euro-top surface with deeply supportive pocketed coils beneath.",
-    approved: false,
-    createdAt: "Today",
-  },
-];
 
 function formatCreatedAtIst(): string {
   return new Date().toLocaleString("en-IN", {
@@ -388,80 +203,16 @@ function generateRecordToken(): string {
   return `${Date.now().toString(36).toUpperCase()}${Math.floor(1000 + Math.random() * 9000)}`;
 }
 
-const initialEnquiries: Enquiry[] = [
-  {
-    id: "ENQ-2026-101",
-    name: "Rajeshwari Chettiar",
-    phone: "+91 98422 71002",
-    email: "rajeshwari@example.com",
-    topic: "Custom Bespoke Bed Dimensions",
-    dimensions: '80 × 74 in · 8" Royal',
-    notes: "Requesting custom heirloom rosewood four-poster bed fit in Natural Latex.",
-    status: "Pending",
-    createdAt: "Today, 11:15",
-  },
-];
-
 export const useAdminStore = create<AdminState>()(
   persist(
     (set, get) => ({
-      orders: isFirebaseConfigured ? [] : initialOrders,
-      customers: isFirebaseConfigured
-        ? []
-        : [
-            {
-              id: "customer-1",
-              name: "Dr. Arvind Narayanan",
-              email: "arvind.narayanan@example.com",
-              orders: 3,
-              spent: 61497,
-              segment: "Royal",
-            },
-            {
-              id: "customer-2",
-              name: "Meenakshi Sundaram",
-              email: "meenakshi.s@example.com",
-              orders: 2,
-              spent: 43498,
-              segment: "Returning",
-            },
-            {
-              id: "customer-3",
-              name: "Karthik Subramanian",
-              email: "karthik.sub@example.com",
-              orders: 1,
-              spent: 14999,
-              segment: "New",
-            },
-            {
-              id: "customer-4",
-              name: "Lakshmi Menon",
-              email: "lakshmi.menon@example.com",
-              orders: 4,
-              spent: 81246,
-              segment: "Royal",
-            },
-          ],
-      coupons: isFirebaseConfigured ? [] : initialCoupons,
-      reviews: isFirebaseConfigured ? [] : initialReviews,
-      enquiries: isFirebaseConfigured ? [] : initialEnquiries,
-      returns: isFirebaseConfigured
-        ? []
-        : [
-            {
-              id: "RET-2026-301",
-              orderId: "SVT-2026-8481",
-              customer: "Lakshmi Menon",
-              email: "lakshmi.menon@example.com",
-              type: "Size Exchange",
-              reason: "Upgrading guest room Single mattress to Queen size.",
-              status: "Approved",
-              createdAt: "Yesterday",
-            },
-          ],
-      subscribers: isFirebaseConfigured
-        ? []
-        : ["arvind.narayanan@example.com", "meenakshi.s@example.com"],
+      orders: [],
+      customers: [],
+      coupons: [],
+      reviews: [],
+      enquiries: [],
+      returns: [],
+      subscribers: [],
       settings: {
         storeName: "Sendhur Velan Traders",
         supportEmail: "senthurvelantradersofficial@gmail.com",
@@ -589,6 +340,7 @@ export const useAdminStore = create<AdminState>()(
         });
       },
       updateOrderStatus: (orderId, status) => {
+        const snapshot = get().orders;
         set((state) => ({
           orders: state.orders.map((order) =>
             order.id === orderId ? { ...order, status } : order,
@@ -597,23 +349,27 @@ export const useAdminStore = create<AdminState>()(
         if (isFirebaseConfigured) {
           void updateFirestoreOrderStatus(orderId, status).catch((err) => {
             console.error(err);
+            set({ orders: snapshot });
             useCommerceStore
               .getState()
-              .setToast("Order status updated locally, but cloud sync failed.");
+              .setToast("Cloud sync failed; order status change rolled back.");
           });
         }
       },
-      cancelOrder: async (orderId) => {
-        const prevOrder = get().orders.find((o) => o.id === orderId);
-        const prevStatus = prevOrder?.status;
+      cancelOrder: async (orderId, fallbackOrder) => {
+        const localOrder = get().orders.find((o) => o.id === orderId);
+        const targetOrder = localOrder ?? fallbackOrder;
+        const prevStatus = targetOrder?.status;
+        if (!targetOrder || (prevStatus !== "New" && prevStatus !== "Confirmed")) {
+          return false;
+        }
         if (!isFirebaseConfigured) {
-          if (!prevOrder || (prevStatus !== "New" && prevStatus !== "Confirmed")) {
-            return false;
-          }
           set((state) => ({
-            orders: state.orders.map((order) =>
-              order.id === orderId ? { ...order, status: "Cancelled" } : order,
-            ),
+            orders: localOrder
+              ? state.orders.map((order) =>
+                  order.id === orderId ? { ...order, status: "Cancelled" } : order,
+                )
+              : [{ ...targetOrder, status: "Cancelled" }, ...state.orders],
           }));
           return true;
         }
@@ -624,9 +380,11 @@ export const useAdminStore = create<AdminState>()(
           return false;
         }
         set((state) => ({
-          orders: state.orders.map((order) =>
-            order.id === orderId ? { ...order, status: "Cancelled" } : order,
-          ),
+          orders: localOrder
+            ? state.orders.map((order) =>
+                order.id === orderId ? { ...order, status: "Cancelled" } : order,
+              )
+            : [{ ...targetOrder, status: "Cancelled" }, ...state.orders],
         }));
         return true;
       },
@@ -649,19 +407,20 @@ export const useAdminStore = create<AdminState>()(
         return created;
       },
       updateReturnStatus: (returnId, status) => {
+        const snapshot = get().returns;
         set((state) => ({
           returns: state.returns.map((item) => (item.id === returnId ? { ...item, status } : item)),
         }));
         if (isFirebaseConfigured) {
           void updateFirestoreReturnStatus(returnId, status).catch((err) => {
             console.error(err);
-            useCommerceStore
-              .getState()
-              .setToast("Return status updated locally, but cloud sync failed.");
+            set({ returns: snapshot });
+            useCommerceStore.getState().setToast("Cloud sync failed; return status rolled back.");
           });
         }
       },
       toggleCoupon: (couponId) => {
+        const snapshot = get().coupons;
         set((state) => ({
           coupons: state.coupons.map((coupon) =>
             coupon.id === couponId ? { ...coupon, active: !coupon.active } : coupon,
@@ -671,30 +430,39 @@ export const useAdminStore = create<AdminState>()(
         if (isFirebaseConfigured && updated) {
           void upsertFirestoreCoupon(updated).catch((err) => {
             console.error(err);
-            useCommerceStore.getState().setToast("Coupon updated locally, but cloud sync failed.");
+            set({ coupons: snapshot });
+            useCommerceStore.getState().setToast("Cloud sync failed; coupon change rolled back.");
           });
         }
       },
-      addCoupon: (coupon) => {
+      addCoupon: async (coupon) => {
+        const snapshot = get().coupons;
         const created: Coupon = { ...coupon, id: `coupon-${Date.now()}`, uses: 0 };
         set((state) => ({
           coupons: [created, ...state.coupons],
         }));
         if (isFirebaseConfigured) {
-          void upsertFirestoreCoupon(created).catch((err) => {
+          try {
+            await upsertFirestoreCoupon(created);
+          } catch (err) {
             console.error(err);
-            useCommerceStore.getState().setToast("Coupon added locally, but cloud sync failed.");
-          });
+            set({ coupons: snapshot });
+            useCommerceStore.getState().setToast("Cloud sync failed; coupon creation rolled back.");
+            return false;
+          }
         }
+        return true;
       },
       deleteCoupon: (couponId) => {
+        const snapshot = get().coupons;
         set((state) => ({
           coupons: state.coupons.filter((coupon) => coupon.id !== couponId),
         }));
         if (isFirebaseConfigured) {
           void deleteFirestoreCoupon(couponId).catch((err) => {
             console.error(err);
-            useCommerceStore.getState().setToast("Coupon deleted locally, but cloud sync failed.");
+            set({ coupons: snapshot });
+            useCommerceStore.getState().setToast("Cloud sync failed; coupon deletion rolled back.");
           });
         }
       },
@@ -720,6 +488,7 @@ export const useAdminStore = create<AdminState>()(
         return true;
       },
       toggleReview: (reviewId) => {
+        const snapshot = get().reviews;
         set((state) => ({
           reviews: state.reviews.map((review) =>
             review.id === reviewId ? { ...review, approved: !review.approved } : review,
@@ -729,18 +498,21 @@ export const useAdminStore = create<AdminState>()(
         if (isFirebaseConfigured && updated) {
           void upsertFirestoreReview(updated).catch((err) => {
             console.error(err);
-            useCommerceStore.getState().setToast("Review updated locally, but cloud sync failed.");
+            set({ reviews: snapshot });
+            useCommerceStore.getState().setToast("Cloud sync failed; review change rolled back.");
           });
         }
       },
       deleteReview: (reviewId) => {
+        const snapshot = get().reviews;
         set((state) => ({
           reviews: state.reviews.filter((review) => review.id !== reviewId),
         }));
         if (isFirebaseConfigured) {
           void deleteFirestoreReview(reviewId).catch((err) => {
             console.error(err);
-            useCommerceStore.getState().setToast("Review deleted locally, but cloud sync failed.");
+            set({ reviews: snapshot });
+            useCommerceStore.getState().setToast("Cloud sync failed; review deletion rolled back.");
           });
         }
       },
@@ -766,6 +538,7 @@ export const useAdminStore = create<AdminState>()(
         return true;
       },
       updateEnquiryStatus: (enquiryId, status) => {
+        const snapshot = get().enquiries;
         set((state) => ({
           enquiries: state.enquiries.map((item) =>
             item.id === enquiryId ? { ...item, status } : item,
@@ -774,9 +547,8 @@ export const useAdminStore = create<AdminState>()(
         if (isFirebaseConfigured) {
           void updateFirestoreEnquiryStatus(enquiryId, status).catch((err) => {
             console.error(err);
-            useCommerceStore
-              .getState()
-              .setToast("Enquiry status updated locally, but cloud sync failed.");
+            set({ enquiries: snapshot });
+            useCommerceStore.getState().setToast("Cloud sync failed; enquiry status rolled back.");
           });
         }
       },
@@ -786,38 +558,48 @@ export const useAdminStore = create<AdminState>()(
         if (existing.includes(clean)) return false;
         set({ subscribers: [clean, ...existing] });
         if (isFirebaseConfigured) {
-          void addFirestoreSubscriber(clean).catch(console.error);
+          void addFirestoreSubscriber(clean).catch((err) => {
+            console.error(err);
+            set({ subscribers: existing });
+            useCommerceStore
+              .getState()
+              .setToast("Could not save subscription to cloud. Please try again.");
+          });
         }
         return true;
       },
       saveSettings: (settings) => {
+        const snapshot = get().settings;
         set({ settings });
         if (isFirebaseConfigured) {
           void saveFirestoreStoreSettings(settings).catch((err) => {
             console.error(err);
-            useCommerceStore.getState().setToast("Settings saved locally, but cloud sync failed.");
+            set({ settings: snapshot });
+            useCommerceStore.getState().setToast("Cloud sync failed; settings rolled back.");
           });
         }
       },
       toggleCatalogVisibility: (catalogName) => {
         const clean = catalogName.trim();
         if (!clean) return false;
-        const current = get().settings.hiddenCatalogs ?? [];
+        const snapshot = get().settings;
+        const current = snapshot.hiddenCatalogs ?? [];
         const currentlyHidden = current.some((c) => c.toLowerCase() === clean.toLowerCase());
         const nextHidden = currentlyHidden
           ? current.filter((c) => c.toLowerCase() !== clean.toLowerCase())
           : [...current, clean];
         const nextSettings: StoreSettings = {
-          ...get().settings,
+          ...snapshot,
           hiddenCatalogs: nextHidden,
         };
         set({ settings: nextSettings });
         if (isFirebaseConfigured) {
           void saveFirestoreStoreSettings(nextSettings).catch((err) => {
             console.error(err);
+            set({ settings: snapshot });
             useCommerceStore
               .getState()
-              .setToast("Catalog visibility updated locally, but cloud sync failed.");
+              .setToast("Cloud sync failed; catalog visibility rolled back.");
           });
         }
         return !currentlyHidden;

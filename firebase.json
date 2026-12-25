@@ -96,7 +96,7 @@
       },
       {
         "source": "/products/**",
-        "destination": "/products/natural-latex-mattress.html"
+        "destination": "/products/view.html"
       }
     ]
   }

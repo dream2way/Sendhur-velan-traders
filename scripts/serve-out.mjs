@@ -43,7 +43,7 @@ function resolveFile(urlPath) {
   }
 
   if (cleanPath.startsWith("/products/")) {
-    const rewrite = path.join(OUT_DIR, "products", "natural-latex-mattress.html");
+    const rewrite = path.join(OUT_DIR, "products", "view.html");
     if (fs.existsSync(rewrite)) {
       return { filePath: rewrite, status: 200 };
     }

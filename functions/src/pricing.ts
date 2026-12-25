@@ -30,6 +30,9 @@ const SIZE_FACTORS: Record<string, number> = {
 
 const THICKNESS_FACTORS: Record<string, number> = {
   Standard: 1,
+  '1" Slim': 0.73,
+  '2" Travel': 0.82,
+  '3" Compact': 0.91,
   '4" Guest': 1,
   '6" Standard': 1.18,
   '8" Royal': 1.36,
@@ -53,15 +56,33 @@ function getSizeFactor(size: string, customDimensions?: string): number {
 }
 
 function getThicknessFactor(thickness: string): number {
-  return THICKNESS_FACTORS[thickness] ?? 1;
+  const exact = THICKNESS_FACTORS[thickness];
+  if (exact !== undefined) return exact;
+  const match = thickness.trim().match(/^(\d+(?:\.\d+)?)\s*(?:"|in(?:ch(?:es)?)?)?\b/i);
+  if (match) {
+    const inches = Number(match[1]);
+    if (Number.isFinite(inches) && inches > 0) {
+      return Math.max(0.6, Math.min(2.4, Number((0.64 + inches * 0.09).toFixed(2))));
+    }
+  }
+  return 1;
 }
 
 function buildDefaultSku(id: string, size: string, thickness: string): string {
-  const idPart = id.replace(/[^a-z0-9]/gi, "").slice(0, 4).toUpperCase();
+  const idPart = id
+    .replace(/[^a-z0-9]/gi, "")
+    .slice(0, 4)
+    .toUpperCase();
   const sizePart = size.startsWith("Custom")
     ? "CUST"
-    : size.replace(/[^a-z0-9]/gi, "").slice(0, 3).toUpperCase();
-  const thickPart = thickness.replace(/[^a-z0-9]/gi, "").slice(0, 3).toUpperCase();
+    : size
+        .replace(/[^a-z0-9]/gi, "")
+        .slice(0, 3)
+        .toUpperCase();
+  const thickPart = thickness
+    .replace(/[^a-z0-9]/gi, "")
+    .slice(0, 3)
+    .toUpperCase();
   return `SVT-${idPart}-${sizePart}-${thickPart}`;
 }
 

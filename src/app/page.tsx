@@ -8,7 +8,6 @@ import {
   Check,
   ChevronDown,
   Headphones,
-  Leaf,
   Medal,
   MoveRight,
   Ruler,
@@ -18,9 +17,8 @@ import { useState } from "react";
 import { ProductCard } from "@/components/product-card";
 import { Newsletter, SiteChrome } from "@/components/site-chrome";
 import { Button, IconTile } from "@/components/ui";
-import { formatPrice, isProductVisible, products as seedProducts } from "@/data/products";
+import { isProductVisible } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
-import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { useAdminStore } from "@/store/admin-store";
 import { useCommerceStore } from "@/store/commerce-store";
 import { useProductStore } from "@/store/product-store";
@@ -28,8 +26,8 @@ import { useProductStore } from "@/store/product-store";
 const collectionCards = [
   [
     "Latex Mattress",
-    "100% Natural Organic Pin-Core Latex. Naturally hypoallergenic, breathable, and temperature-regulating for deep restorative sleep.",
-    "100% ORGANIC",
+    "Natural Pin-Core Latex. Breathable, responsive, and temperature-balanced for deep restorative sleep.",
+    "NATURAL LATEX",
     "/images/mattress-1.jpg",
     "Natural Latex",
   ],
@@ -100,114 +98,62 @@ export default function HomePage() {
 
   const visibleHiddenCatalogs = hydrated ? hiddenCatalogs : [];
   const excludedCatalogs = hydrated ? [...hiddenCatalogs, ...removedCatalogs] : [];
-  const visibleProducts = (hydrated ? products : seedProducts).filter((p) =>
+  const visibleProducts = (hydrated ? products : []).filter((p) =>
     isProductVisible(p, visibleHiddenCatalogs),
   );
-  const heroProduct =
-    visibleProducts.find((p) => p.id === "natural-latex") ?? visibleProducts[0] ?? seedProducts[0];
-  const visibleCollections = collectionCards.filter(
+
+  const baseCollections = collectionCards.filter(
     ([, , , , category]) =>
-      !excludedCatalogs.some((c) => c.toLowerCase() === category.toLowerCase()),
+      !excludedCatalogs.some((c) => c.toLowerCase() === category.toLowerCase()) &&
+      visibleProducts.some((p) => p.category.toLowerCase() === category.toLowerCase()),
   );
-  const approvedTestimonials = (hydrated ? reviews : [])
+  const knownCategories = new Set(baseCollections.map(([, , , , cat]) => cat.toLowerCase()));
+  const dynamicCollections: Array<[string, string, string, string, string]> = [];
+  for (const product of visibleProducts) {
+    const cat = product.category.trim();
+    const key = cat.toLowerCase();
+    if (!cat || knownCategories.has(key)) continue;
+    if (excludedCatalogs.some((c) => c.toLowerCase() === key)) continue;
+    knownCategories.add(key);
+    dynamicCollections.push([
+      cat,
+      product.description || "Handcrafted sleep systems tailored for everyday comfort.",
+      cat.toUpperCase(),
+      product.images[0] || "/images/bed-main.jpg",
+      cat,
+    ]);
+  }
+  const visibleCollections = [...baseCollections, ...dynamicCollections];
+  const primaryCategoryHref = visibleCollections[0]
+    ? `/catalog?category=${encodeURIComponent(visibleCollections[0][4])}`
+    : "/catalog";
+  const displayTestimonials = (hydrated ? reviews : [])
     .filter((review) => review.approved)
     .slice(0, 3);
-
-  const fallbackTestimonials = [
-    {
-      id: "fallback-1",
-      rating: 5,
-      title: "Supportive, cool, and genuinely buoyant",
-      comment:
-        "Switched from synthetic foam after years of lower-back stiffness. The pin-core latex stays breathable even through humid Chennai nights.",
-      customer: "Dr. Arvind Narayanan",
-      product: "Natural Latex Mattress",
-    },
-    {
-      id: "fallback-2",
-      rating: 5,
-      title: "Zero partner disturbance and hotel-grade finish",
-      comment:
-        "The bamboo quilt feels cool on contact and edge stability is remarkably firm. White-glove placement took under ten minutes.",
-      customer: "Priya Raghavan",
-      product: "Natural Latex Mattress",
-    },
-    {
-      id: "fallback-3",
-      rating: 5,
-      title: "Doctor-recommended posture support that works",
-      comment:
-        "Firm without feeling harsh on shoulders. Within a week of sleeping on the 8-inch Royal profile my morning back soreness eased noticeably.",
-      customer: "Senthil Kumar",
-      product: "Orthopedic Spine Support",
-    },
-  ];
-
-  const displayTestimonials = isFirebaseConfigured
-    ? approvedTestimonials
-    : approvedTestimonials.length > 0
-      ? approvedTestimonials
-      : fallbackTestimonials;
 
   return (
     <SiteChrome>
       <main>
-        <section className="hero">
-          <div className="shell hero-grid">
+        <section className="simple-hero">
+          <div className="shell simple-hero-inner">
             <motion.div
-              initial={{ opacity: 0, y: 18 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.55 }}
-              className="hero-copy"
-            >
-              <span className="eyebrow dark">✦ The art of better sleep · handcrafted heritage</span>
-              <h1>
-                Transform Your Sleep.<em>Elevate Your Lifestyle.</em>
-              </h1>
-              <p>
-                Discover premium mattresses thoughtfully designed to bring exceptional comfort,
-                ergonomic alignment, and peaceful royal nights into your sanctuary.
-              </p>
-              <div className="hero-actions">
-                <Link href="/catalog">
-                  <Button variant="gold">
-                    Explore collection <ArrowRight size={17} />
-                  </Button>
-                </Link>
-                <Link href="/catalog?category=Natural%20Latex">
-                  <Button variant="outline">
-                    Shop latex craft <Leaf size={16} />
-                  </Button>
-                </Link>
-              </div>
-              <div className="hero-stat-row">
-                <span>
-                  ◉ <b>100%</b>
-                  <small>Organic certified latex</small>
-                </span>
-              </div>
-            </motion.div>
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.7, delay: 0.1 }}
-              className="hero-image"
+              transition={{ duration: 0.45 }}
+              className="simple-hero-brand"
             >
               <Image
-                src="/images/bed-main.jpg"
-                alt="A serene luxury bedroom"
-                fill
+                src="/images/logo.png"
+                alt="Sendhur Velan Traders"
+                width={480}
+                height={346}
                 priority
-                sizes="(max-width: 900px) 94vw, 48vw"
+                className="simple-hero-logo"
               />
-              <Link href={`/products/${heroProduct.slug}`} className="hero-product-overlay">
-                <span>Master signature</span>
-                <b>{heroProduct.name}</b>
-                <p>
-                  {heroProduct.badge} · <strong>from {formatPrice(heroProduct.price)}</strong>
-                </p>
-              </Link>
             </motion.div>
+            <Link href="/catalog" className="button button-wine">
+              Shop Collection <ArrowRight size={17} />
+            </Link>
           </div>
         </section>
 
@@ -215,7 +161,7 @@ export default function HomePage() {
           <IconTile
             icon={<Medal />}
             title="Premium Quality Materials"
-            text="Certified organic natural latex, cashmere wool, and resilient European pocket spring arrays."
+            text="Natural latex, quilted cashmere-cotton blends, and resilient European pocket spring arrays."
           />
           <IconTile
             icon={<Ruler />}
@@ -229,62 +175,66 @@ export default function HomePage() {
           />
         </section>
 
-        <section className="section shell collections-section" id="collections">
-          <div className="section-heading center">
-            <span className="eyebrow">Bespoke classifications</span>
-            <h2>Explore Our Mattress Collections</h2>
-            <p>
-              Engineered for unmatched posture relief, buoyant support, and celestial nightly
-              rejuvenation.
-            </p>
-          </div>
-          <div className="collection-grid">
-            {visibleCollections.map(([title, copy, badge, imageId, category]) => (
-              <motion.article whileHover={{ y: -5 }} key={title} className="collection-card">
-                <div className="collection-image">
-                  <Image src={imageId} alt={title} fill sizes="(max-width: 700px) 90vw, 31vw" />
-                  <span>{badge}</span>
-                </div>
-                <div>
-                  <h3>{title}</h3>
-                  <p>{copy}</p>
-                  <Link href={`/catalog?category=${encodeURIComponent(category)}`}>
-                    View collection <MoveRight size={17} />
-                  </Link>
-                </div>
-              </motion.article>
-            ))}
-          </div>
-        </section>
-
-        <section className="section blush-section">
-          <div className="shell">
-            <div className="section-heading split">
-              <div>
-                <span className="eyebrow">Curated excellence</span>
-                <h2>Our Signature Collection</h2>
-                <p>
-                  Mastercrafted sleep systems loved by discerning homeowners and boutique heritage
-                  hotels.
-                </p>
-              </div>
-              <small>◉ Handcrafted in Coimbatore · Pan-India delivery</small>
+        {visibleCollections.length > 0 && (
+          <section className="section shell collections-section" id="collections">
+            <div className="section-heading center">
+              <span className="eyebrow">Bespoke classifications</span>
+              <h2>Explore Our Mattress Collections</h2>
+              <p>
+                Engineered for unmatched posture relief, buoyant support, and celestial nightly
+                rejuvenation.
+              </p>
             </div>
-            <div className="signature-grid">
-              {visibleProducts.slice(0, 4).map((product) => (
-                <ProductCard product={product} key={product.id} />
+            <div className="collection-grid">
+              {visibleCollections.map(([title, copy, badge, imageId, category]) => (
+                <motion.article whileHover={{ y: -5 }} key={title} className="collection-card">
+                  <div className="collection-image">
+                    <Image src={imageId} alt={title} fill sizes="(max-width: 700px) 90vw, 31vw" />
+                    <span>{badge}</span>
+                  </div>
+                  <div>
+                    <h3>{title}</h3>
+                    <p>{copy}</p>
+                    <Link href={`/catalog?category=${encodeURIComponent(category)}`}>
+                      View collection <MoveRight size={17} />
+                    </Link>
+                  </div>
+                </motion.article>
               ))}
             </div>
-          </div>
-        </section>
+          </section>
+        )}
+
+        {visibleProducts.length > 0 && (
+          <section className="section blush-section">
+            <div className="shell">
+              <div className="section-heading split">
+                <div>
+                  <span className="eyebrow">Curated excellence</span>
+                  <h2>Our Signature Collection</h2>
+                  <p>
+                    Mastercrafted sleep systems loved by discerning homeowners and boutique heritage
+                    hotels.
+                  </p>
+                </div>
+                <small>◉ Handcrafted in Coimbatore · Pan-India delivery</small>
+              </div>
+              <div className="signature-grid">
+                {visibleProducts.slice(0, 4).map((product) => (
+                  <ProductCard product={product} key={product.id} />
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
 
         <section className="section shell latex-feature" id="about">
           <div className="layer-card">
             <span className="eyebrow">Anatomical dissection</span>
             <h3>Multi-Tier Ergonomic Architecture</h3>
             {[
-              "Belgian Organic Cotton Jacquard",
-              "100% Natural Organic Pin-Core Latex",
+              "Belgian Cotton Jacquard",
+              "Natural Pin-Core Latex",
               "Transition Micro-Encased Pocket Springs",
               "High-Density Structural Base Foundation",
             ].map((layer, index) => (
@@ -327,10 +277,8 @@ export default function HomePage() {
                 </span>
               ))}
             </div>
-            <Link href="/catalog?category=Natural%20Latex">
-              <Button>
-                Explore latex collection <ArrowRight size={16} />
-              </Button>
+            <Link href={primaryCategoryHref} className="button button-wine">
+              Explore collection <ArrowRight size={16} />
             </Link>
           </div>
         </section>
@@ -383,10 +331,8 @@ export default function HomePage() {
               Handcrafted to order. Experience restorative sleep that revitalizes body, posture, and
               mind every single dawn.
             </p>
-            <Link href="/catalog">
-              <Button variant="gold">
-                Discover more <ArrowRight size={16} />
-              </Button>
+            <Link href="/catalog" className="button button-gold">
+              Discover more <ArrowRight size={16} />
             </Link>{" "}
             <Button
               type="button"
@@ -431,8 +377,7 @@ export default function HomePage() {
               <span className="eyebrow">Sleep advisory</span>
               <h2>Frequently Addressed Questions</h2>
               <p>
-                Everything you wish to know about our organic materials, delivery, and sleep
-                warranties.
+                Everything you wish to know about our materials, delivery, and sleep warranties.
               </p>
             </div>
             {faqs.map(([question, answer], index) => (

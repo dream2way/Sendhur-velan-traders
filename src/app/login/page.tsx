@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { KeyRound, LogIn } from "lucide-react";
+import { LogIn } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -52,7 +52,6 @@ function LoginContent() {
   const {
     register,
     handleSubmit,
-    setValue,
     getValues,
     formState: { errors },
   } = useForm<LoginForm>({
@@ -117,12 +116,6 @@ function LoginContent() {
     setAuthInfo(`Password reset link sent to ${email}.`);
   }
 
-  function fillCustomerSample() {
-    setValue("email", "arvind.narayanan@example.com");
-    setValue("password", "Welcome@123");
-    setAuthError("");
-  }
-
   if (hydrated && user && !redirecting) {
     return (
       <SiteChrome>
@@ -132,12 +125,21 @@ function LoginContent() {
             <h1>Signed in as {user.name}</h1>
             <p>You are currently signed in with {user.email}.</p>
             <div className="empty-cart-actions" style={{ marginTop: 16 }}>
-              <Link href={nextPath || (user.role === "admin" ? "/admin" : "/account")}>
-                <Button>{user.role === "admin" ? "Open Admin Console" : "Go to My Account"}</Button>
+              <Link
+                href={nextPath || (user.role === "admin" ? "/admin" : "/account")}
+                className="button button-wine"
+              >
+                {nextPath
+                  ? nextPath.startsWith("/cart")
+                    ? "Continue to Checkout"
+                    : "Continue"
+                  : user.role === "admin"
+                    ? "Open Admin Console"
+                    : "Go to My Account"}
               </Link>
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 onClick={async () => {
                   await logout();
                   setToast("Signed out. You can sign in with another account.");
@@ -165,11 +167,7 @@ function LoginContent() {
           <form onSubmit={handleSubmit(onSubmit)} className="auth-form">
             <label>
               Email address
-              <input
-                {...register("email")}
-                type="email"
-                placeholder="arvind.narayanan@example.com"
-              />
+              <input {...register("email")} type="email" placeholder="you@example.com" />
               {errors.email && <small className="form-error">{errors.email.message}</small>}
             </label>
             <label>
@@ -202,20 +200,6 @@ function LoginContent() {
                 onClick={handleForgotPassword}
               >
                 Forgot your password?
-              </button>
-            </div>
-          )}
-
-          {!isFirebaseConfigured && (
-            <div className="auth-demo-box">
-              <div>
-                <KeyRound size={15} />
-                <span>
-                  Local mode sample: <b>arvind.narayanan@example.com</b> / <b>Welcome@123</b>
-                </span>
-              </div>
-              <button type="button" onClick={fillCustomerSample}>
-                Auto-fill
               </button>
             </div>
           )}

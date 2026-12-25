@@ -54,6 +54,7 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
   const [returnEmail, setReturnEmail] = useState("");
   const [returnReason, setReturnReason] = useState("");
   const [isCancelling, setIsCancelling] = useState(false);
+  const [isSubmittingReturn, setIsSubmittingReturn] = useState(false);
 
   const orders = useAdminStore((state) => state.orders);
   const returns = useAdminStore((state) => state.returns);
@@ -153,7 +154,7 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
     }
     setIsCancelling(true);
     try {
-      const cancelled = await cancelOrder(matchedOrder.id);
+      const cancelled = await cancelOrder(matchedOrder.id, matchedOrder);
       if (!cancelled) {
         setToast("Could not cancel this order online. Please sign in or contact Sleep Concierge.");
         return;
@@ -180,7 +181,10 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
 
   async function handleReturnSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const resolvedEmail = (matchedOrder?.email || user?.email || returnEmail).trim().toLowerCase();
+    if (isSubmittingReturn) return;
+    const resolvedEmail = (matchedOrder?.email || returnEmail || user?.email || "")
+      .trim()
+      .toLowerCase();
     if (!matchedOrder) return;
     if (!resolvedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(resolvedEmail)) {
       setToast("Enter a valid email address so we can send return updates.");
@@ -190,23 +194,32 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
       setToast("Enter at least 8 characters explaining your return or exchange request.");
       return;
     }
-    const created = await requestReturn({
-      orderId: matchedOrder.id,
-      customer: matchedOrder.customer,
-      email: resolvedEmail,
-      type: returnType,
-      reason: returnReason.trim(),
-    });
-    if (!created) {
-      setToast(
-        "Could not submit return request. Verify the email matches the order and that the order is delivered.",
-      );
+    if (returnReason.trim().length > 1500) {
+      setToast("Please keep your return reason under 1500 characters.");
       return;
     }
-    setReturnModalOpen(false);
-    setReturnEmail("");
-    setReturnReason("");
-    setToast("Return / exchange request submitted. Our support team will review it shortly.");
+    setIsSubmittingReturn(true);
+    try {
+      const created = await requestReturn({
+        orderId: matchedOrder.id,
+        customer: matchedOrder.customer,
+        email: resolvedEmail,
+        type: returnType,
+        reason: returnReason.trim(),
+      });
+      if (!created) {
+        setToast(
+          "Could not submit return request. Verify the email matches the order and that the order is delivered.",
+        );
+        return;
+      }
+      setReturnModalOpen(false);
+      setReturnEmail("");
+      setReturnReason("");
+      setToast("Return / exchange request submitted. Our support team will review it shortly.");
+    } finally {
+      setIsSubmittingReturn(false);
+    }
   }
 
   const stepIndex = matchedOrder ? trackingSteps.indexOf(matchedOrder.status) : -1;
@@ -264,8 +277,8 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
               Provide your Order ID (for example, <b>SVT-2026-XXXXXX</b>) to view live crafting and
               white-glove delivery status.
             </p>
-            <Link href="/catalog">
-              <Button>Browse mattresses</Button>
+            <Link href="/catalog" className="button button-wine">
+              Browse mattresses
             </Link>
           </section>
         ) : isFetchingRemote ? (
@@ -422,14 +435,22 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
                   ) : (
                     <Link
                       href={`/login?next=${encodeURIComponent(`/orders/track?orderId=${matchedOrder.id}`)}`}
+                      className="button button-ghost danger-text"
                     >
-                      <Button type="button" variant="ghost" className="danger-text">
-                        Sign in to cancel
-                      </Button>
+                      Sign in to cancel
                     </Link>
                   ))}
                 {matchedOrder.status === "Delivered" && !existingReturn && (
-                  <Button type="button" variant="gold" onClick={() => setReturnModalOpen(true)}>
+                  <Button
+                    type="button"
+                    variant="gold"
+                    onClick={() => {
+                      if (!returnEmail && user?.email) {
+                        setReturnEmail(user.email);
+                      }
+                      setReturnModalOpen(true);
+                    }}
+                  >
                     <RotateCcw size={15} /> Request return / exchange
                   </Button>
                 )}
@@ -452,8 +473,8 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
               Check the Order ID from your confirmation receipt, or place a new order in the
               storefront to track it live.
             </p>
-            <Link href="/catalog">
-              <Button>Browse mattresses</Button>
+            <Link href="/catalog" className="button button-wine">
+              Browse mattresses
             </Link>
           </section>
         )}
@@ -485,14 +506,14 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
                 </button>
               </header>
               <div className="admin-form-grid">
-                {!matchedOrder.email && !user?.email && (
+                {!matchedOrder.email && (
                   <label className="full">
                     Order email address (for verification &amp; updates)
                     <input
                       type="email"
                       value={returnEmail}
                       onChange={(event) => setReturnEmail(event.target.value)}
-                      placeholder="you@example.com"
+                      placeholder={user?.email || "you@example.com"}
                       required
                     />
                   </label>
@@ -520,7 +541,9 @@ function TrackOrderContent({ initialQuery }: { initialQuery: string }) {
                 <Button type="button" variant="ghost" onClick={() => setReturnModalOpen(false)}>
                   Cancel
                 </Button>
-                <Button type="submit">Submit request</Button>
+                <Button type="submit" disabled={isSubmittingReturn}>
+                  {isSubmittingReturn ? "Submitting..." : "Submit request"}
+                </Button>
               </footer>
             </form>
           </div>
