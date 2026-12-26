@@ -19,6 +19,7 @@ import { Newsletter, SiteChrome } from "@/components/site-chrome";
 import { Button, IconTile } from "@/components/ui";
 import { isProductVisible } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { useAdminStore } from "@/store/admin-store";
 import { useCommerceStore } from "@/store/commerce-store";
 import { useProductStore } from "@/store/product-store";
@@ -90,7 +91,9 @@ const faqs = [
 export default function HomePage() {
   const hydrated = useHydrated();
   const [openFaq, setOpenFaq] = useState<number | null>(null);
+  const [activeCategory, setActiveCategory] = useState<string>("all");
   const products = useProductStore((state) => state.products);
+  const cloudLoaded = useProductStore((state) => state.cloudLoaded);
   const reviews = useAdminStore((state) => state.reviews);
   const hiddenCatalogs = useAdminStore((state) => state.settings.hiddenCatalogs ?? []);
   const removedCatalogs = useAdminStore((state) => state.settings.removedCatalogs ?? []);
@@ -124,6 +127,36 @@ export default function HomePage() {
     ]);
   }
   const visibleCollections = [...baseCollections, ...dynamicCollections];
+  const catalogCategories: string[] = [];
+  const seenCategoryKeys = new Set<string>();
+  for (const [, , , , category] of visibleCollections) {
+    const key = category.toLowerCase();
+    if (!seenCategoryKeys.has(key)) {
+      seenCategoryKeys.add(key);
+      catalogCategories.push(category);
+    }
+  }
+  for (const product of visibleProducts) {
+    const cat = product.category.trim();
+    const key = cat.toLowerCase();
+    if (cat && !seenCategoryKeys.has(key)) {
+      seenCategoryKeys.add(key);
+      catalogCategories.push(cat);
+    }
+  }
+  const resolvedCategory =
+    activeCategory !== "all" &&
+    catalogCategories.some((cat) => cat.toLowerCase() === activeCategory.toLowerCase())
+      ? activeCategory
+      : "all";
+  const catalogProducts =
+    resolvedCategory === "all"
+      ? visibleProducts
+      : visibleProducts.filter(
+          (product) => product.category.trim().toLowerCase() === resolvedCategory.toLowerCase(),
+        );
+  const isLoadingCatalog =
+    !visibleProducts.length && (!hydrated || (isFirebaseConfigured && !cloudLoaded));
   const primaryCategoryHref = visibleCollections[0]
     ? `/catalog?category=${encodeURIComponent(visibleCollections[0][4])}`
     : "/catalog";
@@ -136,6 +169,9 @@ export default function HomePage() {
       <main>
         <section className="simple-hero">
           <div className="shell simple-hero-inner">
+            <h1 className="sr-only">
+              Sendhur Velan Traders — Handcrafted Mattress &amp; Sleep Collection
+            </h1>
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
@@ -154,6 +190,81 @@ export default function HomePage() {
             <Link href="/catalog" className="button button-wine">
               Shop Collection <ArrowRight size={17} />
             </Link>
+          </div>
+        </section>
+
+        <section
+          className="section home-catalog-section"
+          id="product-catalog"
+          aria-labelledby="home-catalog-heading"
+        >
+          <div className="shell">
+            <div className="section-heading split home-catalog-heading">
+              <div>
+                <span className="eyebrow">Curated excellence</span>
+                <h2 id="home-catalog-heading">Product Catalog</h2>
+                <p>
+                  Mastercrafted sleep systems loved by discerning homeowners and boutique heritage
+                  hotels.
+                </p>
+              </div>
+              <Link href="/catalog" className="home-catalog-all-link">
+                Filter full catalog <ArrowRight size={15} />
+              </Link>
+            </div>
+
+            {catalogCategories.length > 1 && (
+              <div
+                className="home-catalog-tabs"
+                role="group"
+                aria-label="Filter product catalog by category"
+              >
+                <button
+                  type="button"
+                  className={resolvedCategory === "all" ? "active" : ""}
+                  aria-pressed={resolvedCategory === "all"}
+                  onClick={() => setActiveCategory("all")}
+                >
+                  All ({visibleProducts.length})
+                </button>
+                {catalogCategories.map((category) => {
+                  const isActive = resolvedCategory.toLowerCase() === category.toLowerCase();
+                  const count = visibleProducts.filter(
+                    (product) => product.category.trim().toLowerCase() === category.toLowerCase(),
+                  ).length;
+                  return (
+                    <button
+                      type="button"
+                      key={category}
+                      className={isActive ? "active" : ""}
+                      aria-pressed={isActive}
+                      onClick={() => setActiveCategory(category)}
+                    >
+                      {category} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {catalogProducts.length > 0 ? (
+              <div className="signature-grid">
+                {catalogProducts.map((product) => (
+                  <ProductCard product={product} key={product.id} />
+                ))}
+              </div>
+            ) : isLoadingCatalog ? (
+              <div className="home-catalog-empty" aria-busy="true">
+                <p>Loading product catalog...</p>
+              </div>
+            ) : (
+              <div className="home-catalog-empty">
+                <p>No products are currently listed in this catalog.</p>
+                <Link href="/catalog" className="button button-wine button-small">
+                  Explore catalog
+                </Link>
+              </div>
+            )}
           </div>
         </section>
 
@@ -176,52 +287,31 @@ export default function HomePage() {
         </section>
 
         {visibleCollections.length > 0 && (
-          <section className="section shell collections-section" id="collections">
-            <div className="section-heading center">
-              <span className="eyebrow">Bespoke classifications</span>
-              <h2>Explore Our Mattress Collections</h2>
-              <p>
-                Engineered for unmatched posture relief, buoyant support, and celestial nightly
-                rejuvenation.
-              </p>
-            </div>
-            <div className="collection-grid">
-              {visibleCollections.map(([title, copy, badge, imageId, category]) => (
-                <motion.article whileHover={{ y: -5 }} key={title} className="collection-card">
-                  <div className="collection-image">
-                    <Image src={imageId} alt={title} fill sizes="(max-width: 700px) 90vw, 31vw" />
-                    <span>{badge}</span>
-                  </div>
-                  <div>
-                    <h3>{title}</h3>
-                    <p>{copy}</p>
-                    <Link href={`/catalog?category=${encodeURIComponent(category)}`}>
-                      View collection <MoveRight size={17} />
-                    </Link>
-                  </div>
-                </motion.article>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {visibleProducts.length > 0 && (
-          <section className="section blush-section">
+          <section className="section blush-section collections-section" id="collections">
             <div className="shell">
-              <div className="section-heading split">
-                <div>
-                  <span className="eyebrow">Curated excellence</span>
-                  <h2>Our Signature Collection</h2>
-                  <p>
-                    Mastercrafted sleep systems loved by discerning homeowners and boutique heritage
-                    hotels.
-                  </p>
-                </div>
-                <small>◉ Handcrafted in Coimbatore · Pan-India delivery</small>
+              <div className="section-heading center">
+                <span className="eyebrow">Bespoke classifications</span>
+                <h2>Explore Our Mattress Collections</h2>
+                <p>
+                  Engineered for unmatched posture relief, buoyant support, and celestial nightly
+                  rejuvenation.
+                </p>
               </div>
-              <div className="signature-grid">
-                {visibleProducts.slice(0, 4).map((product) => (
-                  <ProductCard product={product} key={product.id} />
+              <div className="collection-grid">
+                {visibleCollections.map(([title, copy, badge, imageId, category]) => (
+                  <motion.article whileHover={{ y: -5 }} key={title} className="collection-card">
+                    <div className="collection-image">
+                      <Image src={imageId} alt={title} fill sizes="(max-width: 700px) 90vw, 31vw" />
+                      <span>{badge}</span>
+                    </div>
+                    <div>
+                      <h3>{title}</h3>
+                      <p>{copy}</p>
+                      <Link href={`/catalog?category=${encodeURIComponent(category)}`}>
+                        View collection <MoveRight size={17} />
+                      </Link>
+                    </div>
+                  </motion.article>
                 ))}
               </div>
             </div>

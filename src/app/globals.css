@@ -631,6 +631,70 @@ h3 {
   grid-template-columns: repeat(4, 1fr);
   gap: 18px;
 }
+.home-catalog-section {
+  padding-block: 54px 64px;
+}
+.home-catalog-heading {
+  margin-block-end: 24px;
+}
+.home-catalog-all-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--wine);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.home-catalog-all-link:hover {
+  text-decoration: underline;
+}
+.home-catalog-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  flex-wrap: balance;
+  gap: 8px;
+  margin-block-end: 26px;
+}
+.home-catalog-tabs button {
+  min-height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 8px 16px;
+  color: var(--text);
+  background: white;
+  font-size: 12px;
+  font-weight: 700;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+.home-catalog-tabs button:hover {
+  border-color: var(--wine);
+  color: var(--wine);
+}
+.home-catalog-tabs button.active {
+  border-color: var(--wine);
+  color: white;
+  background: var(--wine);
+}
+.home-catalog-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 44px 20px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+  text-align: center;
+  color: var(--muted);
+}
+.home-catalog-empty p {
+  margin: 0;
+}
 .product-card {
   min-width: 0;
   border: 1px solid #eadfdd;

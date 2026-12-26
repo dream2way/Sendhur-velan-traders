@@ -191,6 +191,27 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     const naturalWidth = await logo.evaluate((img: HTMLImageElement) => img.naturalWidth);
     expect(naturalWidth).toBeGreaterThan(0);
 
+    // Product catalog appears directly below the logo hero section
+    const heroBox = await page.locator("section.simple-hero").boundingBox();
+    const catalogSection = page.locator("section#product-catalog");
+    await expect(catalogSection).toBeVisible();
+    await expect(catalogSection.getByRole("heading", { name: "Product Catalog" })).toBeVisible();
+    const catalogBox = await catalogSection.boundingBox();
+    expect(heroBox).not.toBeNull();
+    expect(catalogBox).not.toBeNull();
+    expect(catalogBox!.y).toBeGreaterThanOrEqual(heroBox!.y + heroBox!.height - 2);
+
+    const benefitsBox = await page.locator("section.benefits-strip").boundingBox();
+    expect(benefitsBox).not.toBeNull();
+    expect(catalogBox!.y).toBeLessThan(benefitsBox!.y);
+
+    await expect(catalogSection.getByText("Natural Latex Mattress")).toBeVisible();
+    await expect(catalogSection.getByText("Orthopedic Spine Support")).toBeVisible();
+
+    await catalogSection.getByRole("button", { name: /Orthopedic \(1\)/i }).click();
+    await expect(catalogSection.getByText("Orthopedic Spine Support")).toBeVisible();
+    await expect(catalogSection.getByText("Natural Latex Mattress")).toHaveCount(0);
+
     // Open WhatsApp Enquiry Bot and switch quick topic
     await page.getByRole("button", { name: /Chat on WhatsApp/i }).click();
     await expect(page.getByRole("dialog", { name: /WhatsApp sleep enquiry bot/i })).toBeVisible();
