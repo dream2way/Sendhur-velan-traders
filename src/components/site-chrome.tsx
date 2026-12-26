@@ -351,11 +351,8 @@ export function Footer() {
               />
             </span>
           </Link>
-          <p>
-            {displayName.toUpperCase()} — Where Comfort Meets Luxury. Handcrafted mattresses
-            combining natural comfort, ergonomic support, and royal sleep heritage.
-          </p>
-          <small>✺ Handcrafted mattresses &amp; master tailoring · {displayEmail}</small>
+          <p>{displayName.toUpperCase()} — Where Comfort Meets Luxury.</p>
+          <small>{displayEmail}</small>
         </div>
         <div>
           <h3>Shop</h3>
