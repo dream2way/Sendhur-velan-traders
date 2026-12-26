@@ -495,6 +495,7 @@ function CartPageContent({ mode }: { mode: "buy-now" | "bag" }) {
       thickness: line.thickness,
       firmness: line.firmness,
       ...(line.color ? { color: line.color } : {}),
+      ...(product.warranty?.trim() ? { warranty: product.warranty.trim() } : {}),
       quantity: line.quantity,
       unitPrice: variantPricing.price,
     }));

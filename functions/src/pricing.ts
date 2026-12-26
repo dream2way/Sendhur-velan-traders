@@ -8,6 +8,7 @@ export type ProductPricingDoc = {
   id: string;
   name: string;
   category?: string;
+  warranty?: string;
   hidden?: boolean;
   price: number;
   originalPrice: number;

@@ -92,6 +92,7 @@ type PaymentIntentDoc = {
       thickness: string;
       firmness: string;
       color?: string;
+      warranty?: string;
       quantity: number;
       unitPrice: number;
     }>;
@@ -620,6 +621,9 @@ async function prepareValidatedOrder(reqBody: CreateOrderRequestBody): Promise<
       thickness: item.thickness,
       firmness: item.firmness,
       ...(item.color ? { color: item.color } : {}),
+      ...(typeof product.warranty === "string" && product.warranty.trim()
+        ? { warranty: product.warranty.trim() }
+        : {}),
       quantity: item.quantity,
       unitPrice: pricing.price,
     });

@@ -29,6 +29,7 @@ export type OrderLineSnapshot = {
   thickness: string;
   firmness: string;
   color?: string;
+  warranty?: string;
   quantity: number;
   unitPrice: number;
 };

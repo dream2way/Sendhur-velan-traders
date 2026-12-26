@@ -6,6 +6,7 @@ export type OrderEmailLineItem = {
   size: string;
   thickness: string;
   firmness: string;
+  warranty?: string;
   quantity: number;
   unitPrice: number;
 };
@@ -84,21 +85,25 @@ export async function sendOrderConfirmationEmail(
 
   const items = order.lineItems ?? [];
   const itemRowsHtml = items
-    .map(
-      (item) => `
+    .map((item) => {
+      const warrantyClean = item.warranty?.trim();
+      const warrantyLine = warrantyClean
+        ? `<br/><span style="color:#650a19;font-size:11px;font-weight:600;">${escapeHtml(/warranty/i.test(warrantyClean) ? warrantyClean : `Warranty: ${warrantyClean}`)}</span>`
+        : "";
+      return `
         <tr>
           <td style="padding:10px 8px;border-bottom:1px solid #f0e4e1;">
             <strong>${escapeHtml(item.name)}</strong><br/>
             <span style="color:#6d5659;font-size:12px;">
               ${item.sku ? `${escapeHtml(item.sku)} · ` : ""}${escapeHtml(item.size)} · ${escapeHtml(item.thickness)} · ${escapeHtml(item.firmness)}
-            </span>
+            </span>${warrantyLine}
           </td>
           <td style="padding:10px 8px;border-bottom:1px solid #f0e4e1;text-align:center;">${item.quantity}</td>
           <td style="padding:10px 8px;border-bottom:1px solid #f0e4e1;text-align:right;">
             ${item.unitPrice === 0 ? "Complimentary" : formatInr(item.unitPrice * item.quantity)}
           </td>
-        </tr>`,
-    )
+        </tr>`;
+    })
     .join("");
 
   const itemsText = items

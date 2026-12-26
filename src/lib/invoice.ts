@@ -1,9 +1,16 @@
-import { formatPrice } from "@/data/products";
+import { formatPrice, type Product } from "@/data/products";
 import { SITE_PHONE_PRIMARY, SITE_PHONE_SECONDARY } from "@/lib/site";
 import type { AdminOrder } from "@/store/admin-store";
+import { useProductStore } from "@/store/product-store";
 
 function formatPdfPrice(amount: number): string {
   return formatPrice(amount).replaceAll("₹", "Rs. ");
+}
+
+function formatWarrantyNote(raw?: string): string {
+  const clean = raw?.trim() ?? "";
+  if (!clean) return "";
+  return /warranty/i.test(clean) ? clean : `Warranty: ${clean}`;
 }
 
 /**
@@ -13,6 +20,7 @@ export async function buildOrderInvoicePdf(
   order: AdminOrder,
   storeName: string,
   supportEmail: string,
+  products: Product[] = useProductStore.getState().products,
 ) {
   const { jsPDF } = await import("jspdf");
   const { default: autoTable } = await import("jspdf-autotable");
@@ -103,13 +111,23 @@ export async function buildOrderInvoicePdf(
   }
 
   // Line items table
+  const warrantyByProductId = new Map<string, string>();
+  for (const product of products) {
+    const w = product.warranty?.trim();
+    if (w) warrantyByProductId.set(product.id, w);
+  }
+
   const itemRows: Array<Array<string | number>> = order.lineItems?.length
     ? order.lineItems.map((item) => {
         const meta = [item.sku || "", item.color || "", item.size, item.thickness, item.firmness]
           .filter(Boolean)
           .join(" · ");
+        const warrantyNote = formatWarrantyNote(
+          item.warranty || warrantyByProductId.get(item.productId),
+        );
+        const description = [item.name, meta, warrantyNote].filter(Boolean).join("\n");
         return [
-          `${item.name}\n${meta}`,
+          description,
           item.quantity,
           item.unitPrice === 0 ? "Complimentary" : formatPdfPrice(item.unitPrice),
           item.unitPrice === 0 ? "Free" : formatPdfPrice(item.unitPrice * item.quantity),
