@@ -1,16 +1,7 @@
 "use client";
 
-import { MessageCircle, Send, Sparkles, X } from "lucide-react";
-import { useEffect, useState } from "react";
-import { useAdminStore } from "@/store/admin-store";
-import { useCommerceStore } from "@/store/commerce-store";
-
-const quickTopics = [
-  "Mattress recommendation",
-  "Custom bed dimensions",
-  "Price & discount enquiry",
-  "Order & delivery status",
-] as const;
+import { MessageCircle } from "lucide-react";
+import { SITE_WHATSAPP_NUMBER } from "@/lib/site";
 
 function WhatsAppGlyph() {
   return (
@@ -21,205 +12,20 @@ function WhatsAppGlyph() {
 }
 
 export function WhatsAppBot() {
-  const [open, setOpen] = useState(false);
-  const [topic, setTopic] = useState<string>(quickTopics[0]);
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [message, setMessage] = useState(
-    "Hello Sendhur Velan Traders, I would like guidance choosing the right mattress.",
-  );
-  const [sentNotice, setSentNotice] = useState(false);
-
-  const addEnquiry = useAdminStore((state) => state.addEnquiry);
-  const setToast = useCommerceStore((state) => state.setToast);
-  const openConcierge = useCommerceStore((state) => state.openConcierge);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
-
-  function selectTopic(nextTopic: string) {
-    setTopic(nextTopic);
-    setSentNotice(false);
-    const templates: Record<string, string> = {
-      "Mattress recommendation":
-        "Hello, please recommend a mattress based on my sleep posture and firmness preference.",
-      "Custom bed dimensions":
-        "Hello, I need a custom-sized mattress handcrafted for my bed frame dimensions.",
-      "Price & discount enquiry":
-        "Hello, I would like pricing and active offers for a Queen/King mattress.",
-      "Order & delivery status":
-        "Hello, I would like an update on delivery scheduling for my order.",
-    };
-    setMessage(templates[nextTopic] ?? `Hello, I have an enquiry about ${nextTopic}.`);
-  }
-
-  async function handleSend(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const cleanMsg = message.trim() || `Enquiry: ${topic}`;
-
-    const fullText = [
-      `Topic: ${topic}`,
-      name.trim() ? `Name: ${name.trim()}` : "",
-      phone.trim() ? `Phone: ${phone.trim()}` : "",
-      cleanMsg,
-    ]
-      .filter(Boolean)
-      .join("\n");
-
-    const waUrl = `https://wa.me/919884047459?text=${encodeURIComponent(fullText)}`;
-    window.open(waUrl, "_blank", "noopener,noreferrer");
-
-    const trimmedName = name.trim();
-    const trimmedPhone = phone.trim();
-    if (trimmedName.length >= 2 || trimmedPhone.length >= 6) {
-      const safeName = (
-        trimmedName.length >= 2
-          ? trimmedName
-          : trimmedName
-            ? `${trimmedName} (Visitor)`
-            : "WhatsApp Visitor"
-      ).slice(0, 100);
-      const safePhone = (trimmedPhone.length >= 6 ? trimmedPhone : "Via WhatsApp Chat").slice(
-        0,
-        30,
-      );
-      const safeNotes = (cleanMsg.length >= 2 ? cleanMsg : `Enquiry: ${topic}`).slice(0, 2000);
-      const ok = await addEnquiry({
-        name: safeName,
-        phone: safePhone,
-        email: "whatsapp-enquiry@sendhurvelantraders.com",
-        topic: topic.slice(0, 120),
-        dimensions: "Shared via WhatsApp Bot",
-        notes: safeNotes,
-      });
-      setSentNotice(ok);
-      if (ok) {
-        setToast("Opening WhatsApp enquiry chat with our sleep concierge.");
-      }
-    } else {
-      setSentNotice(true);
-      setToast("Opening WhatsApp enquiry chat with our sleep concierge.");
-    }
-  }
-
   return (
     <div className="wa-bot-root">
-      {open && (
-        <section
-          className="wa-bot-panel"
-          role="dialog"
-          aria-modal="false"
-          aria-label="WhatsApp sleep enquiry bot"
-        >
-          <header className="wa-bot-header">
-            <div className="wa-bot-avatar">
-              <WhatsAppGlyph />
-              <i aria-hidden="true" />
-            </div>
-            <div>
-              <strong>SVT Sleep Concierge</strong>
-              <small>Online · Replies in a few minutes</small>
-            </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label="Close WhatsApp enquiry bot"
-            >
-              <X size={18} />
-            </button>
-          </header>
-
-          <div className="wa-bot-body">
-            <div className="wa-bot-bubble">
-              <p>
-                Namaste! Welcome to <b>Sendhur Velan Traders</b>. Pick a topic or type your mattress
-                enquiry below to chat directly on WhatsApp.
-              </p>
-              <span>Concierge Bot</span>
-            </div>
-
-            <div className="wa-bot-chips" role="group" aria-label="Quick enquiry topics">
-              {quickTopics.map((item) => (
-                <button
-                  type="button"
-                  key={item}
-                  className={topic === item ? "active" : ""}
-                  onClick={() => selectTopic(item)}
-                >
-                  {item}
-                </button>
-              ))}
-            </div>
-
-            <form className="wa-bot-form" onSubmit={handleSend}>
-              <div className="wa-bot-row">
-                <input
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder="Your name (optional)"
-                  aria-label="Your name"
-                />
-                <input
-                  value={phone}
-                  onChange={(event) => setPhone(event.target.value)}
-                  placeholder="Mobile (optional)"
-                  aria-label="Mobile number"
-                />
-              </div>
-              <textarea
-                rows={3}
-                value={message}
-                onChange={(event) => {
-                  setMessage(event.target.value);
-                  setSentNotice(false);
-                }}
-                placeholder="Type your mattress or custom size enquiry..."
-                aria-label="Enquiry message"
-              />
-              {sentNotice && (
-                <small className="wa-bot-sent">
-                  ✓ Enquiry noted. Continue in the opened WhatsApp window.
-                </small>
-              )}
-              <button type="submit" className="wa-bot-submit">
-                <Send size={14} /> Start WhatsApp Chat
-              </button>
-            </form>
-
-            <button
-              type="button"
-              className="wa-bot-modal-link"
-              onClick={() => {
-                setOpen(false);
-                openConcierge(topic);
-              }}
-            >
-              <Sparkles size={12} /> Or submit detailed Custom Size Quote form →
-            </button>
-          </div>
-        </section>
-      )}
-
-      <button
-        type="button"
+      <a
+        href={`https://wa.me/${SITE_WHATSAPP_NUMBER}`}
+        target="_blank"
+        rel="noopener noreferrer"
         className="wa-bot-launcher"
-        onClick={() => setOpen((prev) => !prev)}
-        aria-label={open ? "Close WhatsApp enquiry bot" : "Chat on WhatsApp for mattress enquiry"}
-        aria-expanded={open}
+        aria-label="Chat on WhatsApp"
       >
-        {open ? <X size={24} /> : <WhatsAppGlyph />}
-        {!open && (
-          <span className="wa-bot-label">
-            <MessageCircle size={13} /> Enquiry
-          </span>
-        )}
-      </button>
+        <WhatsAppGlyph />
+        <span className="wa-bot-label">
+          <MessageCircle size={13} aria-hidden="true" /> Enquiry
+        </span>
+      </a>
     </div>
   );
 }

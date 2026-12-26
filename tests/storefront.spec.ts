@@ -208,24 +208,32 @@ test.describe("Sendhur Velan Traders Storefront", () => {
 
     await expect(catalogSection.getByText("Natural Latex Mattress")).toBeVisible();
     await expect(catalogSection.getByText("Orthopedic Spine Support")).toBeVisible();
-    await expect(catalogSection.getByRole("heading", { name: "Warranty Collection" })).toBeVisible();
-    await expect(catalogSection.getByRole("heading", { name: "Pillows" })).toBeVisible();
+    await expect(
+      catalogSection.getByRole("heading", { name: "Natural Latex", exact: true }),
+    ).toBeVisible();
+    await expect(
+      catalogSection.getByRole("heading", { name: "Orthopedic", exact: true }),
+    ).toBeVisible();
+    await expect(
+      catalogSection.getByRole("heading", { name: "Pillows & Accessories", exact: true }),
+    ).toBeVisible();
 
-    const desktopProductCols = await catalogSection
-      .locator(".signature-grid")
-      .first()
-      .evaluate((el) => getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length);
-    expect(desktopProductCols).toBe(4);
+    const desktopColsPerRow = await catalogSection.locator(".home-catalog-track").first().evaluate((track) => {
+      const card = track.querySelector(".product-card");
+      if (!card) return 0;
+      return Math.round(track.clientWidth / card.getBoundingClientRect().width);
+    });
+    expect(desktopColsPerRow).toBe(4);
 
     await catalogSection.getByRole("button", { name: /Orthopedic \(1\)/i }).click();
     await expect(catalogSection.getByText("Orthopedic Spine Support")).toBeVisible();
     await expect(catalogSection.getByText("Natural Latex Mattress")).toHaveCount(0);
 
-    // Open WhatsApp Enquiry Bot and switch quick topic
-    await page.getByRole("button", { name: /Chat on WhatsApp/i }).click();
-    await expect(page.getByRole("dialog", { name: /WhatsApp sleep enquiry bot/i })).toBeVisible();
-    await page.getByRole("button", { name: "Custom bed dimensions" }).click();
-    await expect(page.getByLabel("Enquiry message")).toHaveValue(/custom-sized mattress/i);
+    // Direct WhatsApp link opens WhatsApp chat without prefilled message
+    const waLink = page.getByRole("link", { name: /Chat on WhatsApp/i });
+    await expect(waLink).toBeVisible();
+    await expect(waLink).toHaveAttribute("href", "https://wa.me/919884047459");
+    await expect(waLink).toHaveAttribute("target", "_blank");
   });
 
   test("filters catalog by category URL and shows matching sleep systems", async ({ page }) => {
@@ -351,7 +359,7 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     await expect(page.getByRole("dialog", { name: "Mobile navigation" })).toBeVisible();
     await expect(page.getByRole("link", { name: /Saved Wishlist/i })).toBeVisible();
     await page.getByRole("button", { name: "Close menu" }).click();
-    await expect(page.getByRole("button", { name: /Chat on WhatsApp/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Chat on WhatsApp/i })).toBeVisible();
   });
 
   test("hides Delivery line and fee on checkout when disabled in store settings", async ({
@@ -472,14 +480,19 @@ test.describe("Sendhur Velan Traders Storefront", () => {
         await page.goto(route);
         await page.waitForLoadState("networkidle");
         if (route === "/" && viewport.width === 390) {
-          const mobileCols = await page.evaluate(() => ({
-            products: getComputedStyle(
-              document.querySelector("#product-catalog .signature-grid")!,
-            ).gridTemplateColumns.trim().split(/\s+/).length,
-            collections: getComputedStyle(
-              document.querySelector("#collections .collection-grid")!,
-            ).gridTemplateColumns.trim().split(/\s+/).length,
-          }));
+          const mobileCols = await page.evaluate(() => {
+            const track = document.querySelector("#product-catalog .home-catalog-track");
+            const card = track?.querySelector(".product-card");
+            return {
+              products:
+                track && card
+                  ? Math.round(track.clientWidth / card.getBoundingClientRect().width)
+                  : 0,
+              collections: getComputedStyle(
+                document.querySelector("#collections .collection-grid")!,
+              ).gridTemplateColumns.trim().split(/\s+/).length,
+            };
+          });
           expect(mobileCols.products).toBe(2);
           expect(mobileCols.collections).toBe(2);
         }

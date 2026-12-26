@@ -7,13 +7,15 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Headphones,
   Medal,
   MoveRight,
   Ruler,
   Sparkles,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ProductCard } from "@/components/product-card";
 import { Newsletter, SiteChrome } from "@/components/site-chrome";
 import { Button, IconTile } from "@/components/ui";
@@ -90,56 +92,100 @@ const faqs = [
 
 type CatalogGroup = {
   id: string;
-  eyebrow: string;
-  title: string;
+  category: string;
   products: Product[];
 };
 
-function isPillowProduct(product: Product): boolean {
-  const cat = product.category.toLowerCase();
-  const arch = product.architecture.toLowerCase();
-  return cat.includes("pillow") || arch.includes("pillow");
-}
-
-function groupCatalogProducts(products: Product[]): CatalogGroup[] {
-  const foamAndTravel: Product[] = [];
-  const warrantyProducts: Product[] = [];
-  const pillowProducts: Product[] = [];
+function groupProductsByCategory(products: Product[], orderedCategories: string[]): CatalogGroup[] {
+  const groups: CatalogGroup[] = [];
+  const remaining = new Map<string, Product[]>();
 
   for (const product of products) {
-    if (isPillowProduct(product)) {
-      pillowProducts.push(product);
-    } else if (product.warranty?.trim()) {
-      warrantyProducts.push(product);
+    const cat = product.category.trim() || "Collection";
+    const key = cat.toLowerCase();
+    const list = remaining.get(key);
+    if (list) {
+      list.push(product);
     } else {
-      foamAndTravel.push(product);
+      remaining.set(key, [product]);
     }
   }
 
-  const hasFoamOrTravel = foamAndTravel.some(
-    (p) => p.category.toLowerCase().includes("foam") || p.name.toLowerCase().includes("travel"),
-  );
+  for (const category of orderedCategories) {
+    const key = category.trim().toLowerCase();
+    const list = remaining.get(key);
+    if (list && list.length > 0) {
+      groups.push({ id: key, category, products: list });
+      remaining.delete(key);
+    }
+  }
 
-  return [
-    {
-      id: "foam-travel",
-      eyebrow: "Everyday comfort",
-      title: hasFoamOrTravel ? "Foam & Travel Bed" : "Mattresses & Travel Beds",
-      products: foamAndTravel,
-    },
-    {
-      id: "warranty",
-      eyebrow: "Assured durability",
-      title: "Warranty Collection",
-      products: warrantyProducts,
-    },
-    {
-      id: "pillows",
-      eyebrow: "Ergonomic rest",
-      title: "Pillows",
-      products: pillowProducts,
-    },
-  ].filter((group) => group.products.length > 0);
+  for (const [key, list] of remaining.entries()) {
+    if (list.length > 0) {
+      groups.push({ id: key, category: list[0].category.trim() || "Collection", products: list });
+    }
+  }
+
+  return groups;
+}
+
+function CatalogCategoryRow({ group }: { group: CatalogGroup }) {
+  const trackRef = useRef<HTMLDivElement>(null);
+
+  function scrollTrack(direction: -1 | 1) {
+    const track = trackRef.current;
+    if (!track) return;
+    const step = Math.max(240, Math.round(track.clientWidth * 0.85));
+    track.scrollBy({ left: direction * step, behavior: "smooth" });
+  }
+
+  return (
+    <div className="home-catalog-group">
+      <div className="home-catalog-group-head">
+        <div>
+          <span className="eyebrow">Category</span>
+          <h3>{group.category}</h3>
+        </div>
+        <div className="home-catalog-group-actions">
+          <Link
+            href={`/catalog?category=${encodeURIComponent(group.category)}`}
+            className="home-catalog-row-viewall"
+          >
+            View all ({group.products.length})
+          </Link>
+          {group.products.length > 1 && (
+            <div className="home-catalog-nav">
+              <button
+                type="button"
+                onClick={() => scrollTrack(-1)}
+                aria-label={`Scroll ${group.category} left`}
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollTrack(1)}
+                aria-label={`Scroll ${group.category} right`}
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+      <div
+        ref={trackRef}
+        className="home-catalog-track"
+        role="region"
+        aria-label={`${group.category} products`}
+        tabIndex={0}
+      >
+        {group.products.map((product) => (
+          <ProductCard product={product} key={product.id} />
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export default function HomePage() {
@@ -209,7 +255,7 @@ export default function HomePage() {
       : visibleProducts.filter(
           (product) => product.category.trim().toLowerCase() === resolvedCategory.toLowerCase(),
         );
-  const catalogGroups = groupCatalogProducts(catalogProducts);
+  const catalogGroups = groupProductsByCategory(catalogProducts, catalogCategories);
   const isLoadingCatalog =
     !visibleProducts.length && (!hydrated || (isFirebaseConfigured && !cloudLoaded));
   const primaryCategoryHref = visibleCollections[0]
@@ -303,34 +349,11 @@ export default function HomePage() {
             )}
 
             {catalogProducts.length > 0 ? (
-              catalogGroups.length > 1 ? (
-                <div className="home-catalog-groups">
-                  {catalogGroups.map((group) => (
-                    <div className="home-catalog-group" key={group.id}>
-                      <div className="home-catalog-group-head">
-                        <div>
-                          <span className="eyebrow">{group.eyebrow}</span>
-                          <h3>{group.title}</h3>
-                        </div>
-                        <span>
-                          {group.products.length} {group.products.length === 1 ? "item" : "items"}
-                        </span>
-                      </div>
-                      <div className="signature-grid">
-                        {group.products.map((product) => (
-                          <ProductCard product={product} key={product.id} />
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="signature-grid">
-                  {catalogProducts.map((product) => (
-                    <ProductCard product={product} key={product.id} />
-                  ))}
-                </div>
-              )
+              <div className="home-catalog-groups">
+                {catalogGroups.map((group) => (
+                  <CatalogCategoryRow group={group} key={group.id} />
+                ))}
+              </div>
             ) : isLoadingCatalog ? (
               <div className="home-catalog-empty" aria-busy="true">
                 <p>Loading product catalog...</p>
