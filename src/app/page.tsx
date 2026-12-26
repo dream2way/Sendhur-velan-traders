@@ -288,9 +288,6 @@ export default function HomePage() {
                 className="simple-hero-logo"
               />
             </motion.div>
-            <Link href="/catalog" className="button button-wine">
-              Shop Collection <ArrowRight size={17} />
-            </Link>
           </div>
         </section>
 
