@@ -6853,12 +6853,13 @@ dialog.admin-confirm-dialog::backdrop {
 }
 .wa-bot-launcher {
   display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  width: 54px;
   height: 54px;
-  padding: 0 18px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   border: 2px solid #fff;
-  border-radius: 999px;
+  border-radius: 50%;
   color: white;
   background: #25d366;
   box-shadow: 0 10px 26px rgba(18, 140, 126, 0.35);
@@ -7060,8 +7061,9 @@ dialog.admin-confirm-dialog::backdrop {
     bottom: 14px;
   }
   .wa-bot-launcher {
-    padding: 0 14px;
+    width: 50px;
     height: 50px;
+    padding: 0;
   }
   .wa-bot-panel {
     width: min(365px, calc(100vw - 28px));
