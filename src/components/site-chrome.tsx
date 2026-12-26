@@ -293,10 +293,10 @@ export function Newsletter() {
 
   return (
     <section className="newsletter shell" aria-labelledby="newsletter-heading">
-      <span className="eyebrow">✉ Private correspondence</span>
+      <span className="eyebrow">✉ Newsletter</span>
       <h2 id="newsletter-heading">Join Our World of Better Sleep</h2>
       <p>
-        Receive private previews of limited edition mattresses, sleep wellness notes, and seasonal
+        Receive exclusive previews of limited edition mattresses, sleep wellness notes, and seasonal
         curation guides.
       </p>
       <form onSubmit={handleSubmit(onSubmit)}>
@@ -307,7 +307,7 @@ export function Newsletter() {
             },
           })}
           type="email"
-          placeholder="Enter your private email address"
+          placeholder="Enter your email address"
           aria-label="Email address"
         />
         <Button type="submit">{statusMessage ? "Subscribed" : "Subscribe"}</Button>
@@ -332,9 +332,7 @@ export function Footer() {
 
   function onFooterSubscribe(values: NewsletterForm) {
     const added = addSubscriber(values.email);
-    setStatusMessage(
-      added ? "Subscription confirmed." : "Already subscribed to our private newsletter.",
-    );
+    setStatusMessage(added ? "Subscription confirmed." : "Already subscribed to our newsletter.");
     footerForm.reset();
   }
 
@@ -397,7 +395,7 @@ export function Footer() {
           <a href={`mailto:${displayEmail}`}>{displayEmail}</a>
         </div>
         <div>
-          <h3>Private Newsletter</h3>
+          <h3>Newsletter</h3>
           <p>
             Join Our World of Better Sleep. Receive exclusive previews and sleep wellness guides.
           </p>
