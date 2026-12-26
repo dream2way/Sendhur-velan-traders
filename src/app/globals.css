@@ -695,6 +695,30 @@ h3 {
 .home-catalog-empty p {
   margin: 0;
 }
+.home-catalog-groups {
+  display: grid;
+  gap: 38px;
+}
+.home-catalog-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-block-end: 16px;
+  padding-block-end: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.home-catalog-group-head h3 {
+  margin: 4px 0 0;
+  color: var(--wine);
+  font-size: clamp(1.3rem, 2.2vw, 1.7rem);
+}
+.home-catalog-group-head > span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
 .product-card {
   min-width: 0;
   border: 1px solid #eadfdd;
@@ -3347,13 +3371,60 @@ h3 {
   }
   .collection-grid,
   .signature-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .collection-image span {
+    top: 7px;
+    left: 7px;
+    padding: 3px 6px;
+    font-size: 8px;
+  }
+  .collection-card > div:last-child {
+    padding: 11px;
+  }
+  .collection-card h3 {
+    font-size: 15px;
   }
   .collection-card p {
     min-height: 0;
+    margin-bottom: 10px;
+    font-size: 11px;
+  }
+  .collection-card a {
+    font-size: 10px;
   }
   .signature-grid .product-card {
     max-width: none;
+  }
+  .signature-grid .product-body {
+    padding: 9px;
+  }
+  .signature-grid .product-body h3 {
+    font-size: 14px;
+  }
+  .signature-grid .product-media {
+    aspect-ratio: 1;
+  }
+  .signature-grid .product-price {
+    gap: 3px;
+  }
+  .signature-grid .product-price strong {
+    font-size: 15px;
+  }
+  .signature-grid .product-price s {
+    display: none;
+  }
+  .signature-grid .warranty {
+    font-size: 8px;
+  }
+  .signature-grid .add-bag,
+  .signature-grid .buy-now {
+    padding: 8px 4px;
+    font-size: 9px;
+  }
+  .signature-grid .product-card-actions {
+    grid-template-columns: 1fr;
   }
   .why-grid {
     grid-template-columns: 1fr;

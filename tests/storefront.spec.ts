@@ -111,6 +111,7 @@ const E2E_FIXTURE_PRODUCTS = [
     discountPercentage: 25,
     rating: 4.9,
     reviewCount: 8,
+    warranty: "5 Years Warranty",
     architecture: "Orthopedic Spine-Support",
     firmness: ["Medium Firm 7/10", "Orthopedic 9/10"],
     thicknesses: ['6" Standard', '8" Royal'],
@@ -207,6 +208,14 @@ test.describe("Sendhur Velan Traders Storefront", () => {
 
     await expect(catalogSection.getByText("Natural Latex Mattress")).toBeVisible();
     await expect(catalogSection.getByText("Orthopedic Spine Support")).toBeVisible();
+    await expect(catalogSection.getByRole("heading", { name: "Warranty Collection" })).toBeVisible();
+    await expect(catalogSection.getByRole("heading", { name: "Pillows" })).toBeVisible();
+
+    const desktopProductCols = await catalogSection
+      .locator(".signature-grid")
+      .first()
+      .evaluate((el) => getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length);
+    expect(desktopProductCols).toBe(4);
 
     await catalogSection.getByRole("button", { name: /Orthopedic \(1\)/i }).click();
     await expect(catalogSection.getByText("Orthopedic Spine Support")).toBeVisible();
@@ -462,6 +471,18 @@ test.describe("Sendhur Velan Traders Storefront", () => {
       for (const route of routes) {
         await page.goto(route);
         await page.waitForLoadState("networkidle");
+        if (route === "/" && viewport.width === 390) {
+          const mobileCols = await page.evaluate(() => ({
+            products: getComputedStyle(
+              document.querySelector("#product-catalog .signature-grid")!,
+            ).gridTemplateColumns.trim().split(/\s+/).length,
+            collections: getComputedStyle(
+              document.querySelector("#collections .collection-grid")!,
+            ).gridTemplateColumns.trim().split(/\s+/).length,
+          }));
+          expect(mobileCols.products).toBe(2);
+          expect(mobileCols.collections).toBe(2);
+        }
         const overflow = await page.evaluate(() => ({
           scrollWidth: document.documentElement.scrollWidth,
           clientWidth: document.documentElement.clientWidth,

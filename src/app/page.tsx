@@ -17,7 +17,7 @@ import { useState } from "react";
 import { ProductCard } from "@/components/product-card";
 import { Newsletter, SiteChrome } from "@/components/site-chrome";
 import { Button, IconTile } from "@/components/ui";
-import { isProductVisible } from "@/data/products";
+import { isProductVisible, type Product } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { useAdminStore } from "@/store/admin-store";
@@ -88,6 +88,60 @@ const faqs = [
   ],
 ];
 
+type CatalogGroup = {
+  id: string;
+  eyebrow: string;
+  title: string;
+  products: Product[];
+};
+
+function isPillowProduct(product: Product): boolean {
+  const cat = product.category.toLowerCase();
+  const arch = product.architecture.toLowerCase();
+  return cat.includes("pillow") || arch.includes("pillow");
+}
+
+function groupCatalogProducts(products: Product[]): CatalogGroup[] {
+  const foamAndTravel: Product[] = [];
+  const warrantyProducts: Product[] = [];
+  const pillowProducts: Product[] = [];
+
+  for (const product of products) {
+    if (isPillowProduct(product)) {
+      pillowProducts.push(product);
+    } else if (product.warranty?.trim()) {
+      warrantyProducts.push(product);
+    } else {
+      foamAndTravel.push(product);
+    }
+  }
+
+  const hasFoamOrTravel = foamAndTravel.some(
+    (p) => p.category.toLowerCase().includes("foam") || p.name.toLowerCase().includes("travel"),
+  );
+
+  return [
+    {
+      id: "foam-travel",
+      eyebrow: "Everyday comfort",
+      title: hasFoamOrTravel ? "Foam & Travel Bed" : "Mattresses & Travel Beds",
+      products: foamAndTravel,
+    },
+    {
+      id: "warranty",
+      eyebrow: "Assured durability",
+      title: "Warranty Collection",
+      products: warrantyProducts,
+    },
+    {
+      id: "pillows",
+      eyebrow: "Ergonomic rest",
+      title: "Pillows",
+      products: pillowProducts,
+    },
+  ].filter((group) => group.products.length > 0);
+}
+
 export default function HomePage() {
   const hydrated = useHydrated();
   const [openFaq, setOpenFaq] = useState<number | null>(null);
@@ -155,6 +209,7 @@ export default function HomePage() {
       : visibleProducts.filter(
           (product) => product.category.trim().toLowerCase() === resolvedCategory.toLowerCase(),
         );
+  const catalogGroups = groupCatalogProducts(catalogProducts);
   const isLoadingCatalog =
     !visibleProducts.length && (!hydrated || (isFirebaseConfigured && !cloudLoaded));
   const primaryCategoryHref = visibleCollections[0]
@@ -248,11 +303,34 @@ export default function HomePage() {
             )}
 
             {catalogProducts.length > 0 ? (
-              <div className="signature-grid">
-                {catalogProducts.map((product) => (
-                  <ProductCard product={product} key={product.id} />
-                ))}
-              </div>
+              catalogGroups.length > 1 ? (
+                <div className="home-catalog-groups">
+                  {catalogGroups.map((group) => (
+                    <div className="home-catalog-group" key={group.id}>
+                      <div className="home-catalog-group-head">
+                        <div>
+                          <span className="eyebrow">{group.eyebrow}</span>
+                          <h3>{group.title}</h3>
+                        </div>
+                        <span>
+                          {group.products.length} {group.products.length === 1 ? "item" : "items"}
+                        </span>
+                      </div>
+                      <div className="signature-grid">
+                        {group.products.map((product) => (
+                          <ProductCard product={product} key={product.id} />
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="signature-grid">
+                  {catalogProducts.map((product) => (
+                    <ProductCard product={product} key={product.id} />
+                  ))}
+                </div>
+              )
             ) : isLoadingCatalog ? (
               <div className="home-catalog-empty" aria-busy="true">
                 <p>Loading product catalog...</p>
