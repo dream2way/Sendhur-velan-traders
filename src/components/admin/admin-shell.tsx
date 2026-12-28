@@ -5,6 +5,7 @@ import {
   BedDouble,
   ChevronRight,
   CircleUserRound,
+  ImagePlus,
   KeyRound,
   LayoutDashboard,
   Lock,
@@ -35,6 +36,7 @@ const navigation = [
   ["Orders & returns", "/admin/orders", ShoppingBag],
   ["Customers & enquiries", "/admin/customers", Users],
   ["Offers & coupons", "/admin/marketing", Tags],
+  ["Homepage banner", "/admin/banner", ImagePlus],
   ["Reviews", "/admin/reviews", Star],
   ["Store settings", "/admin/settings", Settings],
 ] as const;

@@ -151,3 +151,7 @@ export async function uploadProductImageToStorage(
     return null;
   }
 }
+
+export async function uploadHomeBannerImageToStorage(file: File): Promise<string | null> {
+  return uploadProductImageToStorage(file, "home-banners");
+}

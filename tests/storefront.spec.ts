@@ -218,11 +218,14 @@ test.describe("Sendhur Velan Traders Storefront", () => {
       catalogSection.getByRole("heading", { name: "Pillows & Accessories", exact: true }),
     ).toBeVisible();
 
-    const desktopColsPerRow = await catalogSection.locator(".home-catalog-track").first().evaluate((track) => {
-      const card = track.querySelector(".product-card");
-      if (!card) return 0;
-      return Math.round(track.clientWidth / card.getBoundingClientRect().width);
-    });
+    const desktopColsPerRow = await catalogSection
+      .locator(".home-catalog-track")
+      .first()
+      .evaluate((track) => {
+        const card = track.querySelector(".product-card");
+        if (!card) return 0;
+        return Math.round(track.clientWidth / card.getBoundingClientRect().width);
+      });
     expect(desktopColsPerRow).toBe(4);
 
     await catalogSection.getByRole("button", { name: /Orthopedic \(1\)/i }).click();
@@ -490,7 +493,9 @@ test.describe("Sendhur Velan Traders Storefront", () => {
                   : 0,
               collections: getComputedStyle(
                 document.querySelector("#collections .collection-grid")!,
-              ).gridTemplateColumns.trim().split(/\s+/).length,
+              )
+                .gridTemplateColumns.trim()
+                .split(/\s+/).length,
             };
           });
           expect(mobileCols.products).toBe(2);
@@ -506,5 +511,86 @@ test.describe("Sendhur Velan Traders Storefront", () => {
         ).toBeLessThanOrEqual(overflow.clientWidth);
       }
     }
+  });
+
+  test("displays enabled festival and admin images below the homepage logo and hides when disabled", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(page.locator(".home-hero-showcase")).toHaveCount(0);
+
+    // Enable homepage showcase with two images (one disabled) in persisted store settings
+    await page.evaluate(() => {
+      const raw = window.localStorage.getItem("svt-admin");
+      const parsed = raw ? JSON.parse(raw) : { state: {}, version: 0 };
+      parsed.state = {
+        ...(parsed.state || {}),
+        settings: {
+          storeName: "Sendhur Velan Traders",
+          supportEmail: "senthurvelantradersofficial@gmail.com",
+          orderNotice:
+            "White-glove delivery scheduling is confirmed within 2 hours of order placement.",
+          freeDeliveryThreshold: 10000,
+          ordersEnabled: true,
+          deliverySetupEnabled: true,
+          ...(parsed.state?.settings || {}),
+          homeBannerEnabled: true,
+          homeBanners: [
+            {
+              id: "fest-1",
+              imageUrl: "/images/mattress-1.jpg",
+              title: "Happy Diwali Festival Offer",
+              enabled: true,
+              createdAt: "28 Dec 2026",
+            },
+            {
+              id: "fest-hidden",
+              imageUrl: "/images/mattress-2.jpg",
+              title: "Hidden Banner",
+              enabled: false,
+              createdAt: "28 Dec 2026",
+            },
+            {
+              id: "fest-2",
+              imageUrl: "/images/mattress-3.jpg",
+              title: "New Year Showroom Special",
+              enabled: true,
+              createdAt: "28 Dec 2026",
+            },
+          ],
+        },
+      };
+      window.localStorage.setItem("svt-admin", JSON.stringify(parsed));
+    });
+    await page.reload();
+
+    const showcase = page.locator(".home-hero-showcase");
+    await expect(showcase).toBeVisible();
+    await expect(showcase.getByText("Happy Diwali Festival Offer")).toBeVisible();
+
+    // Verify showcase appears below the SVT logo and above Product Catalog
+    const logoBox = await page.locator("section.simple-hero .simple-hero-brand").boundingBox();
+    const showcaseBox = await showcase.boundingBox();
+    const catalogBox = await page.locator("section#product-catalog").boundingBox();
+    expect(logoBox).not.toBeNull();
+    expect(showcaseBox).not.toBeNull();
+    expect(catalogBox).not.toBeNull();
+    expect(showcaseBox!.y).toBeGreaterThanOrEqual(logoBox!.y + logoBox!.height - 2);
+    expect(catalogBox!.y).toBeGreaterThanOrEqual(showcaseBox!.y + showcaseBox!.height - 2);
+
+    // Only the 2 enabled banners should appear in carousel dots (hidden banner excluded)
+    await expect(showcase.locator(".home-hero-showcase-dots button")).toHaveCount(2);
+    await showcase.getByRole("button", { name: "Next showcase image" }).click();
+    await expect(showcase.getByText("New Year Showroom Special")).toBeVisible();
+
+    // Turning master toggle OFF hides the showcase again
+    await page.evaluate(() => {
+      const raw = window.localStorage.getItem("svt-admin");
+      const parsed = JSON.parse(raw!);
+      parsed.state.settings.homeBannerEnabled = false;
+      window.localStorage.setItem("svt-admin", JSON.stringify(parsed));
+    });
+    await page.reload();
+    await expect(page.locator(".home-hero-showcase")).toHaveCount(0);
   });
 });

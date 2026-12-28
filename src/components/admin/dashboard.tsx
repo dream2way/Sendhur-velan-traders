@@ -25,7 +25,8 @@ export function AdminDashboard() {
   const storeEnquiries = useAdminStore((state) => state.enquiries);
   const storeReturns = useAdminStore((state) => state.returns);
   const storeSubscribers = useAdminStore((state) => state.subscribers);
-  const hiddenCatalogs = useAdminStore((state) => state.settings.hiddenCatalogs ?? []);
+  const storeSettings = useAdminStore((state) => state.settings);
+  const hiddenCatalogs = storeSettings.hiddenCatalogs ?? [];
   const storeProducts = useProductStore((state) => state.products);
 
   const orders = hydrated ? storeOrders : [];
@@ -35,6 +36,11 @@ export function AdminDashboard() {
   const enquiries = hydrated ? storeEnquiries : [];
   const returns = hydrated ? storeReturns : [];
   const subscribers = hydrated ? storeSubscribers : [];
+  const activeBannerCount = hydrated
+    ? (storeSettings.homeBanners ?? []).filter((b) => b.enabled && b.imageUrl.trim()).length
+    : 0;
+  const homeBannerLive =
+    hydrated && Boolean(storeSettings.homeBannerEnabled) && activeBannerCount > 0;
   const allProducts = hydrated ? storeProducts : [];
   const products = allProducts.filter((p) => isProductVisible(p, hydrated ? hiddenCatalogs : []));
 
@@ -174,6 +180,12 @@ export function AdminDashboard() {
             <li>
               <span>Newsletter subscribers</span>
               <b>{subscribers.length} subscribed</b>
+            </li>
+            <li>
+              <span>Homepage banner (below logo)</span>
+              <Link href="/admin/banner" style={{ color: "var(--wine)", fontWeight: 700 }}>
+                {homeBannerLive ? `Live (${activeBannerCount} active)` : "Hidden · Manage →"}
+              </Link>
             </li>
           </ul>
         </article>

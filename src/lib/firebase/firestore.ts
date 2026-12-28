@@ -14,17 +14,18 @@ import {
 } from "firebase/firestore";
 import type { Product } from "@/data/products";
 import { getFirebaseServices } from "@/lib/firebase/config";
-import type {
-  AdminOrder,
-  Coupon,
-  Customer,
-  Enquiry,
-  EnquiryStatus,
-  OrderStatus,
-  ReturnRequest,
-  ReturnStatus,
-  Review,
-  StoreSettings,
+import {
+  type AdminOrder,
+  type Coupon,
+  type Customer,
+  type Enquiry,
+  type EnquiryStatus,
+  normalizeHomeBanners,
+  type OrderStatus,
+  type ReturnRequest,
+  type ReturnStatus,
+  type Review,
+  type StoreSettings,
 } from "@/store/admin-store";
 import type { SavedAddress, UserRole } from "@/store/auth-store";
 import type { CartLine } from "@/store/commerce-store";
@@ -146,6 +147,8 @@ export function subscribeStoreSettings(onData: (settings: StoreSettings) => void
           typeof data.freeDeliveryThreshold === "number" ? data.freeDeliveryThreshold : 10000,
         ordersEnabled: data.ordersEnabled !== false,
         deliverySetupEnabled: data.deliverySetupEnabled !== false,
+        homeBannerEnabled: Boolean(data.homeBannerEnabled),
+        homeBanners: normalizeHomeBanners(data.homeBanners),
         hiddenCatalogs: Array.isArray(data.hiddenCatalogs) ? data.hiddenCatalogs : [],
         customCatalogs: Array.isArray(data.customCatalogs) ? data.customCatalogs : [],
         removedCatalogs: Array.isArray(data.removedCatalogs) ? data.removedCatalogs : [],

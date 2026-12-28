@@ -19,4 +19,13 @@ test.describe("Atelier Control Room", () => {
 
     expect(errors).toEqual([]);
   });
+
+  test("renders /admin/banner route without runtime errors", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+
+    await page.goto("/admin/banner");
+    await expect(page.getByRole("heading", { name: "Atelier Control Room" })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
 });

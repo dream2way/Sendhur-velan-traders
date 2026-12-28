@@ -16,6 +16,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useRef, useState } from "react";
+import { HomeHeroShowcase } from "@/components/home-hero-showcase";
 import { ProductCard } from "@/components/product-card";
 import { Newsletter, SiteChrome } from "@/components/site-chrome";
 import { Button, IconTile } from "@/components/ui";
@@ -195,9 +196,15 @@ export default function HomePage() {
   const products = useProductStore((state) => state.products);
   const cloudLoaded = useProductStore((state) => state.cloudLoaded);
   const reviews = useAdminStore((state) => state.reviews);
-  const hiddenCatalogs = useAdminStore((state) => state.settings.hiddenCatalogs ?? []);
-  const removedCatalogs = useAdminStore((state) => state.settings.removedCatalogs ?? []);
+  const settings = useAdminStore((state) => state.settings);
+  const hiddenCatalogs = settings.hiddenCatalogs ?? [];
+  const removedCatalogs = settings.removedCatalogs ?? [];
   const openConcierge = useCommerceStore((state) => state.openConcierge);
+
+  const activeHomeBanners =
+    hydrated && settings.homeBannerEnabled
+      ? (settings.homeBanners ?? []).filter((banner) => banner.enabled && banner.imageUrl.trim())
+      : [];
 
   const visibleHiddenCatalogs = hydrated ? hiddenCatalogs : [];
   const excludedCatalogs = hydrated ? [...hiddenCatalogs, ...removedCatalogs] : [];
@@ -288,6 +295,7 @@ export default function HomePage() {
                 className="simple-hero-logo"
               />
             </motion.div>
+            <HomeHeroShowcase banners={activeHomeBanners} />
           </div>
         </section>
 

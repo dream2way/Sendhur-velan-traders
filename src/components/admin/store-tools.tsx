@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, Database, Plus, Save, Tag, Trash2 } from "lucide-react";
+import { Check, Database, ImagePlus, Plus, Save, Tag, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { AdminEmpty } from "@/components/admin/admin-shell";
 import { ReportExportBar } from "@/components/admin/report-export-bar";
@@ -397,6 +398,15 @@ export function SettingsManager() {
             : "Delivery option hidden from checkout.",
         );
       }}
+      onToggleHomeBanner={(enabled) => {
+        const next = { ...savedSettings, homeBannerEnabled: enabled };
+        saveSettings(next);
+        setToast(
+          enabled
+            ? "Homepage banner enabled below logo."
+            : "Homepage banner hidden from home page.",
+        );
+      }}
       onSave={(next) => {
         saveSettings(next);
         setToast("Store settings saved and applied to storefront.");
@@ -408,10 +418,12 @@ export function SettingsManager() {
 function SettingsForm({
   savedSettings,
   onToggleDeliverySetup,
+  onToggleHomeBanner,
   onSave,
 }: {
   savedSettings: StoreSettings;
   onToggleDeliverySetup: (enabled: boolean) => void;
+  onToggleHomeBanner: (enabled: boolean) => void;
   onSave: (settings: StoreSettings) => void;
 }) {
   const setToast = useCommerceStore((state) => state.setToast);
@@ -442,6 +454,8 @@ function SettingsForm({
       hiddenCatalogs: savedSettings.hiddenCatalogs,
       customCatalogs: savedSettings.customCatalogs,
       removedCatalogs: savedSettings.removedCatalogs,
+      homeBannerEnabled: savedSettings.homeBannerEnabled,
+      homeBanners: savedSettings.homeBanners,
     });
     setDraft({});
   }
@@ -510,6 +524,31 @@ function SettingsForm({
                   <span className="toggle-thumb" />
                 </span>
                 <span>{settings.deliverySetupEnabled ? "ON" : "OFF"}</span>
+              </button>
+            </div>
+            <div className="settings-toggle-row full">
+              <div>
+                <strong>Homepage festival / admin banner</strong>
+                <small>
+                  Show uploaded festival or promotional images below the homepage logo.{" "}
+                  <Link href="/admin/banner" style={{ color: "var(--wine)", fontWeight: 700 }}>
+                    <ImagePlus size={12} style={{ verticalAlign: "-2px" }} /> Manage images (
+                    {(savedSettings.homeBanners ?? []).filter((b) => b.enabled).length} enabled)
+                  </Link>
+                </small>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(settings.homeBannerEnabled)}
+                aria-label="Toggle homepage banner"
+                className={`settings-toggle-btn ${settings.homeBannerEnabled ? "is-on" : "is-off"}`}
+                onClick={() => onToggleHomeBanner(!settings.homeBannerEnabled)}
+              >
+                <span className="toggle-track" aria-hidden="true">
+                  <span className="toggle-thumb" />
+                </span>
+                <span>{settings.homeBannerEnabled ? "ON" : "OFF"}</span>
               </button>
             </div>
             <label className="full">

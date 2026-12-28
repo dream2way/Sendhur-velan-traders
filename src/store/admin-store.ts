@@ -116,6 +116,15 @@ export type Enquiry = {
   createdAt: string;
 };
 
+export type HomeBannerItem = {
+  id: string;
+  imageUrl: string;
+  title?: string;
+  linkUrl?: string;
+  enabled: boolean;
+  createdAt: string;
+};
+
 export type StoreSettings = {
   storeName: string;
   supportEmail: string;
@@ -123,10 +132,39 @@ export type StoreSettings = {
   freeDeliveryThreshold: number;
   ordersEnabled: boolean;
   deliverySetupEnabled: boolean;
+  homeBannerEnabled?: boolean;
+  homeBanners?: HomeBannerItem[];
   hiddenCatalogs?: string[];
   customCatalogs?: string[];
   removedCatalogs?: string[];
 };
+
+export function normalizeHomeBanners(raw: unknown): HomeBannerItem[] {
+  if (!Array.isArray(raw)) return [];
+  const items: HomeBannerItem[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const item = entry as Partial<HomeBannerItem>;
+    const imageUrl = typeof item.imageUrl === "string" ? item.imageUrl.trim() : "";
+    if (!imageUrl) continue;
+    items.push({
+      id:
+        typeof item.id === "string" && item.id.trim()
+          ? item.id.trim()
+          : `banner-${items.length + 1}`,
+      imageUrl,
+      title: typeof item.title === "string" && item.title.trim() ? item.title.trim() : undefined,
+      linkUrl:
+        typeof item.linkUrl === "string" && item.linkUrl.trim() ? item.linkUrl.trim() : undefined,
+      enabled: item.enabled !== false,
+      createdAt:
+        typeof item.createdAt === "string" && item.createdAt.trim()
+          ? item.createdAt.trim()
+          : "Recent",
+    });
+  }
+  return items;
+}
 
 type PlaceOrderPayload = {
   customer: string;
@@ -222,6 +260,8 @@ export const useAdminStore = create<AdminState>()(
         freeDeliveryThreshold: 10000,
         ordersEnabled: true,
         deliverySetupEnabled: true,
+        homeBannerEnabled: false,
+        homeBanners: [],
         hiddenCatalogs: [],
         customCatalogs: [],
         removedCatalogs: [],
@@ -240,6 +280,8 @@ export const useAdminStore = create<AdminState>()(
           settings: {
             ...settings,
             deliverySetupEnabled: settings.deliverySetupEnabled !== false,
+            homeBannerEnabled: Boolean(settings.homeBannerEnabled),
+            homeBanners: normalizeHomeBanners(settings.homeBanners),
             hiddenCatalogs: Array.isArray(settings.hiddenCatalogs) ? settings.hiddenCatalogs : [],
             customCatalogs: Array.isArray(settings.customCatalogs) ? settings.customCatalogs : [],
             removedCatalogs: Array.isArray(settings.removedCatalogs)
@@ -665,6 +707,8 @@ export const useAdminStore = create<AdminState>()(
                     ? persisted.settings.supportEmail
                     : "senthurvelantradersofficial@gmail.com",
                 deliverySetupEnabled: persisted.settings.deliverySetupEnabled !== false,
+                homeBannerEnabled: Boolean(persisted.settings.homeBannerEnabled),
+                homeBanners: normalizeHomeBanners(persisted.settings.homeBanners),
                 hiddenCatalogs: Array.isArray(persisted.settings.hiddenCatalogs)
                   ? persisted.settings.hiddenCatalogs
                   : [],
