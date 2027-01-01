@@ -6,11 +6,11 @@ import { motion } from "motion/react";
 import { ArrowRight, Check, ChevronDown, ShieldCheck, ThumbsUp, Truck } from "lucide-react";
 import { useState } from "react";
 import { HomeHeroShowcase } from "@/components/home-hero-showcase";
-import { ProductCard } from "@/components/product-card";
 import { SiteChrome } from "@/components/site-chrome";
 import { Button } from "@/components/ui";
 import {
   compareProductsBySize,
+  formatPrice,
   formatProductSizeLabel,
   getHomeCatalogCategory,
   isProductVisible,
@@ -127,32 +127,46 @@ function groupProductsByCategory(products: Product[], orderedCategories: string[
   return groups;
 }
 
-function CatalogCategoryRow({ group }: { group: CatalogGroup }) {
+function HomeCatalogCard({ group }: { group: CatalogGroup }) {
+  const leadProduct = group.products[0];
+  const previewImage = leadProduct?.images[0] || "/images/mattress-1.jpg";
+  const isDataUrl = previewImage.startsWith("data:image/");
+  const minPrice = group.products.reduce(
+    (lowest, item) => (item.price < lowest ? item.price : lowest),
+    group.products[0]?.price ?? 0,
+  );
+  const count = group.products.length;
+
   return (
-    <div className="home-catalog-group">
-      <div className="home-catalog-group-head">
-        <div>
-          <h3>{group.category}</h3>
-        </div>
-        <div className="home-catalog-group-actions">
-          <Link href={group.viewAllHref} className="home-catalog-row-viewall">
-            View all ({group.products.length})
-          </Link>
-        </div>
+    <Link href={group.viewAllHref} className="home-catalog-card">
+      <div className="home-catalog-card-media">
+        <Image
+          src={previewImage}
+          alt={`${group.category} catalog`}
+          fill
+          unoptimized={isDataUrl}
+          className={isDataUrl ? "contain-fit" : undefined}
+          sizes="(max-width: 620px) 34vw, (max-width: 900px) 46vw, 360px"
+        />
       </div>
-      <div className="home-catalog-track" role="region" aria-label={`${group.category} products`}>
-        {group.products.map((product) => (
-          <ProductCard product={product} variant="simple" key={product.id} />
-        ))}
+      <div className="home-catalog-card-body">
+        <span className="home-catalog-card-eyebrow">Catalog</span>
+        <h3>{group.category}</h3>
+        <p className="home-catalog-card-meta">
+          {count} {count === 1 ? "Product" : "Products"} · From{" "}
+          <strong>{formatPrice(minPrice)}</strong>
+        </p>
+        <span className="home-catalog-card-cta">
+          View Products <ArrowRight size={14} />
+        </span>
       </div>
-    </div>
+    </Link>
   );
 }
 
 export default function HomePage() {
   const hydrated = useHydrated();
   const [openFaq, setOpenFaq] = useState<number | null>(null);
-  const [activeCategory, setActiveCategory] = useState<string>("all");
   const products = useProductStore((state) => state.products);
   const cloudLoaded = useProductStore((state) => state.cloudLoaded);
   const reviews = useAdminStore((state) => state.reviews);
@@ -206,19 +220,7 @@ export default function HomePage() {
     }
   }
 
-  const resolvedCategory =
-    activeCategory !== "all" &&
-    catalogCategories.some((cat) => cat.toLowerCase() === activeCategory.toLowerCase())
-      ? activeCategory
-      : "all";
-  const catalogProducts =
-    resolvedCategory === "all"
-      ? visibleProducts
-      : visibleProducts.filter(
-          (product) =>
-            getHomeCatalogCategory(product).toLowerCase() === resolvedCategory.toLowerCase(),
-        );
-  const catalogGroups = groupProductsByCategory(catalogProducts, catalogCategories);
+  const catalogGroups = groupProductsByCategory(visibleProducts, catalogCategories);
   const isLoadingCatalog =
     !visibleProducts.length && (!hydrated || (isFirebaseConfigured && !cloudLoaded));
   const displayTestimonials = (hydrated ? reviews : [])
@@ -280,53 +282,13 @@ export default function HomePage() {
               <div className="home-divider-title">
                 <h2 id="home-catalog-heading">Product Catalog</h2>
               </div>
-              <p>Premium Quality Sleep Systems</p>
+              <p>Choose a size or category to view products</p>
             </div>
 
-            <div className="home-catalog-bar">
-              {catalogCategories.length > 1 && (
-                <div
-                  className="home-catalog-tabs"
-                  role="group"
-                  aria-label="Filter product catalog by category"
-                >
-                  <button
-                    type="button"
-                    className={resolvedCategory === "all" ? "active" : ""}
-                    aria-pressed={resolvedCategory === "all"}
-                    onClick={() => setActiveCategory("all")}
-                  >
-                    All ({visibleProducts.length})
-                  </button>
-                  {catalogCategories.map((category) => {
-                    const isActive = resolvedCategory.toLowerCase() === category.toLowerCase();
-                    const count = visibleProducts.filter(
-                      (product) =>
-                        getHomeCatalogCategory(product).toLowerCase() === category.toLowerCase(),
-                    ).length;
-                    return (
-                      <button
-                        type="button"
-                        key={category}
-                        className={isActive ? "active" : ""}
-                        aria-pressed={isActive}
-                        onClick={() => setActiveCategory(category)}
-                      >
-                        {category} ({count})
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-              <Link href="/catalog" className="home-catalog-all-link">
-                Filter full catalog <ArrowRight size={15} />
-              </Link>
-            </div>
-
-            {catalogProducts.length > 0 ? (
-              <div className="home-catalog-groups">
+            {catalogGroups.length > 0 ? (
+              <div className="home-catalog-cards">
                 {catalogGroups.map((group) => (
-                  <CatalogCategoryRow group={group} key={group.id} />
+                  <HomeCatalogCard group={group} key={group.id} />
                 ))}
               </div>
             ) : isLoadingCatalog ? (
@@ -341,6 +303,12 @@ export default function HomePage() {
                 </Link>
               </div>
             )}
+
+            <div className="home-catalog-footer-link">
+              <Link href="/catalog" className="home-catalog-all-link">
+                Browse all products ({visibleProducts.length}) <ArrowRight size={15} />
+              </Link>
+            </div>
           </div>
         </section>
 

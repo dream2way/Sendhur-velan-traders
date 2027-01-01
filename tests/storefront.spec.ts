@@ -206,31 +206,24 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     expect(benefitsBox).not.toBeNull();
     expect(catalogBox!.y).toBeLessThan(benefitsBox!.y);
 
-    await expect(catalogSection.getByText("Natural Latex Mattress")).toBeVisible();
-    await expect(catalogSection.getByText("Orthopedic Spine Support")).toBeVisible();
+    await expect(catalogSection.getByRole("heading", { name: "Natural Latex" })).toBeVisible();
+    await expect(catalogSection.getByRole("heading", { name: "Orthopedic" })).toBeVisible();
     await expect(
-      catalogSection.getByRole("heading", { name: "Natural Latex", exact: true }),
-    ).toBeVisible();
-    await expect(
-      catalogSection.getByRole("heading", { name: "Orthopedic", exact: true }),
-    ).toBeVisible();
-    await expect(
-      catalogSection.getByRole("heading", { name: "Pillows & Accessories", exact: true }),
+      catalogSection.getByRole("heading", { name: "Pillows & Accessories" }),
     ).toBeVisible();
 
     const desktopColsPerRow = await catalogSection
-      .locator(".home-catalog-track")
-      .first()
-      .evaluate((track) => {
-        const card = track.querySelector(".product-card");
+      .locator(".home-catalog-cards")
+      .evaluate((grid) => {
+        const card = grid.querySelector(".home-catalog-card");
         if (!card) return 0;
-        return Math.round(track.clientWidth / card.getBoundingClientRect().width);
+        return Math.round(grid.clientWidth / card.getBoundingClientRect().width);
       });
-    expect(desktopColsPerRow).toBe(4);
+    expect(desktopColsPerRow).toBe(3);
 
-    await catalogSection.getByRole("button", { name: /Orthopedic \(1\)/i }).click();
-    await expect(catalogSection.getByText("Orthopedic Spine Support")).toBeVisible();
-    await expect(catalogSection.getByText("Natural Latex Mattress")).toHaveCount(0);
+    await catalogSection.locator(".home-catalog-card", { hasText: "Orthopedic" }).click();
+    await expect(page).toHaveURL(/\/catalog\?category=Orthopedic/);
+    await expect(page.getByText("Orthopedic Spine Support")).toBeVisible();
 
     // Direct WhatsApp link opens WhatsApp chat without prefilled message
     const waLink = page.getByRole("link", { name: /Chat on WhatsApp/i });
@@ -484,16 +477,16 @@ test.describe("Sendhur Velan Traders Storefront", () => {
         await page.waitForLoadState("networkidle");
         if (route === "/" && viewport.width === 390) {
           const mobileCols = await page.evaluate(() => {
-            const track = document.querySelector("#product-catalog .home-catalog-track");
-            const card = track?.querySelector(".product-card");
+            const grid = document.querySelector("#product-catalog .home-catalog-cards");
+            const card = grid?.querySelector(".home-catalog-card");
             return {
-              products:
-                track && card
-                  ? Math.round(track.clientWidth / card.getBoundingClientRect().width)
+              catalogs:
+                grid && card
+                  ? Math.round(grid.clientWidth / card.getBoundingClientRect().width)
                   : 0,
             };
           });
-          expect(mobileCols.products).toBe(2);
+          expect(mobileCols.catalogs).toBe(1);
         }
         const overflow = await page.evaluate(() => ({
           scrollWidth: document.documentElement.scrollWidth,
