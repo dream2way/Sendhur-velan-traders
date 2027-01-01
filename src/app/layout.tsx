@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Playfair_Display, Plus_Jakarta_Sans } from "next/font/google";
+import { Outfit, Plus_Jakarta_Sans } from "next/font/google";
 import { FirebaseProvider } from "@/components/firebase-provider";
 import {
   absoluteUrl,
@@ -13,16 +13,17 @@ import {
 } from "@/lib/site";
 import "./globals.css";
 
-const serifFont = Playfair_Display({
+const displayFont = Outfit({
   subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  variable: "--font-serif",
+  weight: ["500", "600", "700", "800"],
+  variable: "--font-display-face",
   display: "swap",
 });
 
 const sansFont = Plus_Jakarta_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "800"],
+  style: ["normal", "italic"],
   variable: "--font-sans",
   display: "swap",
 });
@@ -91,7 +92,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html
       lang="en"
-      className={`${sansFont.variable} ${serifFont.variable}`}
+      className={`${sansFont.variable} ${displayFont.variable}`}
       data-scroll-behavior="smooth"
     >
       <body>

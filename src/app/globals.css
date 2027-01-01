@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  --font-display: var(--font-serif), Georgia, "Times New Roman", serif;
+  --font-display: var(--font-display-face), Arial, Helvetica, sans-serif;
   --font-body: var(--font-sans), Arial, Helvetica, sans-serif;
   --wine: #650a19;
   --wine-dark: #480713;
@@ -31,6 +31,7 @@ body {
   background: var(--cream);
   color: var(--text);
   font-family: var(--font-body);
+  font-size-adjust: from-font;
   font-size: 15px;
   line-height: 1.55;
   overflow-x: clip;
@@ -66,18 +67,20 @@ h2,
 h3,
 .serif {
   font-family: var(--font-display);
+  font-size-adjust: from-font;
 }
 h1,
 h2 {
   line-height: 1.1;
+  text-wrap: balance;
 }
 h1 {
   font-size: clamp(2.25rem, 4vw, 4.35rem);
-  letter-spacing: -0.035em;
+  letter-spacing: -0.025em;
 }
 h2 {
   font-size: clamp(1.9rem, 3.1vw, 3rem);
-  letter-spacing: -0.025em;
+  letter-spacing: -0.02em;
 }
 h3 {
   line-height: 1.2;
@@ -425,6 +428,7 @@ h3 {
 .hero-copy h1 em {
   display: block;
   color: var(--gold-light);
+  font-style: normal;
   font-weight: inherit;
 }
 .hero-copy p {
@@ -882,6 +886,7 @@ h3 {
   color: var(--wine);
   font-family: var(--font-display);
   font-size: 19px;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 .product-price s {
   color: var(--muted);
@@ -1101,7 +1106,7 @@ h3 {
   min-height: 80px;
   margin: 10px 0;
   color: #695257;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: 14px;
   font-style: italic;
 }
