@@ -18,7 +18,7 @@ import { HomeHeroShowcase } from "@/components/home-hero-showcase";
 import { ProductCard } from "@/components/product-card";
 import { SiteChrome } from "@/components/site-chrome";
 import { Button } from "@/components/ui";
-import { isProductVisible, type Product } from "@/data/products";
+import { compareProductsBySize, isProductVisible, type Product } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { useAdminStore } from "@/store/admin-store";
@@ -91,14 +91,18 @@ function groupProductsByCategory(products: Product[], orderedCategories: string[
     const key = category.trim().toLowerCase();
     const list = remaining.get(key);
     if (list && list.length > 0) {
-      groups.push({ id: key, category, products: list });
+      groups.push({ id: key, category, products: [...list].sort(compareProductsBySize) });
       remaining.delete(key);
     }
   }
 
   for (const [key, list] of remaining.entries()) {
     if (list.length > 0) {
-      groups.push({ id: key, category: list[0].category.trim() || "Collection", products: list });
+      groups.push({
+        id: key,
+        category: list[0].category.trim() || "Collection",
+        products: [...list].sort(compareProductsBySize),
+      });
     }
   }
 

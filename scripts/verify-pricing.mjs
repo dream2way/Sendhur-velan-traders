@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  compareProductsBySize,
   formatPrice,
   getCategoryProfile,
   normalizeHexColor,
@@ -140,6 +141,23 @@ assert.deepEqual(
   multiColor[0].images,
   ["/a.jpg", "/c.jpg"],
   "Includes unassigned gallery images so none are dropped",
+);
+
+const orderedBySize = [
+  { name: "Travel Bed", sizes: ["Standard"] },
+  { name: "Foldable Foam Bed Double - (4×6 ft)", sizes: ["Double"] },
+  { name: "Foldable Foam Bed Single - (3×6 ft)", sizes: ["Single"] },
+  { name: "Diamond Rose Foam Bed - (2.5×6 ft)", sizes: ["2.5 × 6 Feet"] },
+].sort(compareProductsBySize);
+assert.deepEqual(
+  orderedBySize.map((item) => item.name),
+  [
+    "Diamond Rose Foam Bed - (2.5×6 ft)",
+    "Foldable Foam Bed Single - (3×6 ft)",
+    "Foldable Foam Bed Double - (4×6 ft)",
+    "Travel Bed",
+  ],
+  "Sorts products in 2.5x6, 3x6, 4x6 order followed by unsized items",
 );
 
 console.log("VERIFICATION_PASSED:", {

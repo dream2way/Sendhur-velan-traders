@@ -17,7 +17,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { ProductCard } from "@/components/product-card";
 import { SiteChrome } from "@/components/site-chrome";
 import { Button } from "@/components/ui";
-import { isProductVisible } from "@/data/products";
+import { compareProductsBySize, isProductVisible } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { useAdminStore } from "@/store/admin-store";
@@ -283,7 +283,7 @@ function CatalogInner({
           ? b.price - a.price
           : sort === "rating"
             ? b.rating - a.rating
-            : b.reviewCount - a.reviewCount,
+            : compareProductsBySize(a, b) || b.reviewCount - a.reviewCount,
     );
   }, [filters, products, searchParam, showWishlist, sort, activeWishlist]);
 

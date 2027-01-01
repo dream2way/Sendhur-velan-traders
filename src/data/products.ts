@@ -426,3 +426,51 @@ export function isProductVisible(product: Product, hiddenCatalogs: string[] = []
   }
   return true;
 }
+
+const NAMED_SIZE_DIMENSIONS: Array<[RegExp, [number, number]]> = [
+  [/\bsingle\b/i, [3, 6]],
+  [/\bdouble\b/i, [4, 6]],
+  [/\bqueen\b/i, [5, 6.5]],
+  [/\bking\b/i, [6, 6.5]],
+];
+
+function parseExplicitDimensions(text: string): [number, number] | null {
+  const match = text.match(/(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)/i);
+  if (!match) return null;
+  let a = Number(match[1]);
+  let b = Number(match[2]);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) return null;
+  if (a >= 12 || b >= 12) {
+    a /= 12;
+    b /= 12;
+  }
+  return [Math.min(a, b), Math.max(a, b)];
+}
+
+function getProductSizeRank(product: Pick<Product, "name" | "sizes">): [number, number, number] {
+  const sources = [product.name, product.sizes[0] ?? "", ...product.sizes.slice(1)];
+  for (const source of sources) {
+    const dims = parseExplicitDimensions(source);
+    if (dims) return [dims[0], dims[1], 0];
+  }
+  for (const source of sources) {
+    for (const [pattern, dims] of NAMED_SIZE_DIMENSIONS) {
+      if (pattern.test(source)) return [dims[0], dims[1], 1];
+    }
+  }
+  return [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, 2];
+}
+
+/**
+ * Compares products by mattress dimensions in ascending order (e.g. 2.5x6, 3x6, 4x6).
+ */
+export function compareProductsBySize(
+  a: Pick<Product, "name" | "sizes">,
+  b: Pick<Product, "name" | "sizes">,
+): number {
+  const rankA = getProductSizeRank(a);
+  const rankB = getProductSizeRank(b);
+  if (rankA[0] !== rankB[0]) return rankA[0] - rankB[0];
+  if (rankA[1] !== rankB[1]) return rankA[1] - rankB[1];
+  return rankA[2] - rankB[2];
+}
