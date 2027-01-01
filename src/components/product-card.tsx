@@ -1,6 +1,6 @@
 "use client";
 
-import { Heart, Scale, ShoppingBag, Star, Zap } from "lucide-react";
+import { Heart, Scale, ShoppingBag, ShoppingCart, Star, Zap } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,7 +11,13 @@ import { useAdminStore } from "@/store/admin-store";
 import { useCommerceStore } from "@/store/commerce-store";
 import { useProductStore } from "@/store/product-store";
 
-export function ProductCard({ product }: { product: Product }) {
+export function ProductCard({
+  product,
+  variant = "full",
+}: {
+  product: Product;
+  variant?: "full" | "simple";
+}) {
   const router = useRouter();
   const hydrated = useHydrated();
   const cart = useCommerceStore((state) => state.cart);
@@ -89,6 +95,51 @@ export function ProductCard({ product }: { product: Product }) {
     }
     startBuyNow(defaultVariant);
     router.push("/cart?mode=buy-now");
+  }
+
+  if (variant === "simple") {
+    const sizePill =
+      defaultSize && !defaultSize.startsWith("Custom") ? defaultSize : product.category;
+    const specPill =
+      defaultThickness && defaultThickness !== "Standard"
+        ? defaultThickness
+        : product.warranty || product.category;
+
+    return (
+      <article className="product-card product-card-simple">
+        <div className="product-media">
+          <Link href={`/products/${product.slug}`} aria-label={`View ${product.name}`}>
+            <Image
+              src={primaryImage}
+              alt={product.name}
+              fill
+              unoptimized={isDataUrl}
+              className={isDataUrl ? "contain-fit" : undefined}
+              sizes="(max-width: 680px) 48vw, (max-width: 1100px) 30vw, 260px"
+            />
+          </Link>
+        </div>
+        <div className="product-body product-body-simple">
+          <Link href={`/products/${product.slug}`}>
+            <h3>{product.name}</h3>
+          </Link>
+          <span className="product-pill-size">{sizePill}</span>
+          <span className="product-pill-spec">{specPill}</span>
+          <div className="product-price product-price-simple">
+            <strong>{formatPrice(product.price)}</strong>
+          </div>
+          {isOutOfStock ? (
+            <button type="button" className="order-now-pill" disabled>
+              Out of stock
+            </button>
+          ) : (
+            <button type="button" className="order-now-pill" onClick={handleBuyNow}>
+              <ShoppingCart size={14} /> Order Now
+            </button>
+          )}
+        </div>
+      </article>
+    );
   }
 
   return (

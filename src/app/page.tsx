@@ -9,15 +9,15 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Headphones,
-  Medal,
-  Ruler,
+  ShieldCheck,
+  ThumbsUp,
+  Truck,
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { HomeHeroShowcase } from "@/components/home-hero-showcase";
 import { ProductCard } from "@/components/product-card";
 import { SiteChrome } from "@/components/site-chrome";
-import { Button, IconTile } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { isProductVisible, type Product } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
@@ -39,6 +39,12 @@ const ABOUT_HIGHLIGHTS = [
   "Orthopedic Spine Support",
   "Custom Inch Sizing",
   "Zero Motion Transfer",
+];
+
+const TRUST_ITEMS = [
+  { icon: ShieldCheck, label: "2 Years", sub: "Warranty" },
+  { icon: Truck, label: "Free Delivery", sub: "(Tamil Nadu)" },
+  { icon: ThumbsUp, label: "Best Quality", sub: "Foam & Latex" },
 ];
 
 const faqs = [
@@ -113,7 +119,6 @@ function CatalogCategoryRow({ group }: { group: CatalogGroup }) {
     <div className="home-catalog-group">
       <div className="home-catalog-group-head">
         <div>
-          <span className="eyebrow">Category</span>
           <h3>{group.category}</h3>
         </div>
         <div className="home-catalog-group-actions">
@@ -151,7 +156,7 @@ function CatalogCategoryRow({ group }: { group: CatalogGroup }) {
         tabIndex={0}
       >
         {group.products.map((product) => (
-          <ProductCard product={product} key={product.id} />
+          <ProductCard product={product} variant="simple" key={product.id} />
         ))}
       </div>
     </div>
@@ -227,19 +232,37 @@ export default function HomePage() {
               Sendhur Velan Traders — Handcrafted Mattress &amp; Sleep Collection
             </h1>
             <motion.div
-              initial={{ opacity: 0, y: 12 }}
+              initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45 }}
+              transition={{ duration: 0.4 }}
               className="simple-hero-brand"
             >
-              <Image
-                src="/images/logo.png"
-                alt="Sendhur Velan Traders"
-                width={480}
-                height={346}
-                priority
-                className="simple-hero-logo"
-              />
+              <div className="hero-banner-card">
+                <div className="hero-banner-media">
+                  <Image
+                    src="/images/bed-main.jpg"
+                    alt="Comfortable luxury sleep bed"
+                    fill
+                    priority
+                    sizes="(max-width: 700px) 100vw, 560px"
+                  />
+                </div>
+                <div className="hero-banner-content">
+                  <Image
+                    src="/images/logo.png"
+                    alt="Sendhur Velan Traders"
+                    width={160}
+                    height={115}
+                    priority
+                    className="simple-hero-logo"
+                  />
+                  <p className="hero-banner-slogan">
+                    Comfortable Sleep…
+                    <span>Healthy Life…</span>
+                  </p>
+                  <small className="hero-banner-tagline">Sleep Better… Live Better…</small>
+                </div>
+              </div>
             </motion.div>
             <HomeHeroShowcase banners={activeHomeBanners} />
           </div>
@@ -251,50 +274,51 @@ export default function HomePage() {
           aria-labelledby="home-catalog-heading"
         >
           <div className="shell">
-            <div className="section-heading split home-catalog-heading">
-              <div>
-                <span className="eyebrow">Curated collection</span>
+            <div className="home-divider-heading">
+              <div className="home-divider-title">
                 <h2 id="home-catalog-heading">Product Catalog</h2>
-                <p>Handcrafted mattresses and sleep essentials tailored for everyday comfort.</p>
               </div>
+              <p>Premium Quality Sleep Systems</p>
+            </div>
+
+            <div className="home-catalog-bar">
+              {catalogCategories.length > 1 && (
+                <div
+                  className="home-catalog-tabs"
+                  role="group"
+                  aria-label="Filter product catalog by category"
+                >
+                  <button
+                    type="button"
+                    className={resolvedCategory === "all" ? "active" : ""}
+                    aria-pressed={resolvedCategory === "all"}
+                    onClick={() => setActiveCategory("all")}
+                  >
+                    All ({visibleProducts.length})
+                  </button>
+                  {catalogCategories.map((category) => {
+                    const isActive = resolvedCategory.toLowerCase() === category.toLowerCase();
+                    const count = visibleProducts.filter(
+                      (product) => product.category.trim().toLowerCase() === category.toLowerCase(),
+                    ).length;
+                    return (
+                      <button
+                        type="button"
+                        key={category}
+                        className={isActive ? "active" : ""}
+                        aria-pressed={isActive}
+                        onClick={() => setActiveCategory(category)}
+                      >
+                        {category} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <Link href="/catalog" className="home-catalog-all-link">
                 Filter full catalog <ArrowRight size={15} />
               </Link>
             </div>
-
-            {catalogCategories.length > 1 && (
-              <div
-                className="home-catalog-tabs"
-                role="group"
-                aria-label="Filter product catalog by category"
-              >
-                <button
-                  type="button"
-                  className={resolvedCategory === "all" ? "active" : ""}
-                  aria-pressed={resolvedCategory === "all"}
-                  onClick={() => setActiveCategory("all")}
-                >
-                  All ({visibleProducts.length})
-                </button>
-                {catalogCategories.map((category) => {
-                  const isActive = resolvedCategory.toLowerCase() === category.toLowerCase();
-                  const count = visibleProducts.filter(
-                    (product) => product.category.trim().toLowerCase() === category.toLowerCase(),
-                  ).length;
-                  return (
-                    <button
-                      type="button"
-                      key={category}
-                      className={isActive ? "active" : ""}
-                      aria-pressed={isActive}
-                      onClick={() => setActiveCategory(category)}
-                    >
-                      {category} ({count})
-                    </button>
-                  );
-                })}
-              </div>
-            )}
 
             {catalogProducts.length > 0 ? (
               <div className="home-catalog-groups">
@@ -317,29 +341,29 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section className="benefits-strip shell">
-          <IconTile
-            icon={<Medal />}
-            title="Quality Materials"
-            text="Natural latex, breathable cotton blends, and durable high-density cores."
-          />
-          <IconTile
-            icon={<Ruler />}
-            title="Custom Sizing"
-            text="Crafted to standard or bespoke inch dimensions for any bed frame."
-          />
-          <IconTile
-            icon={<Headphones />}
-            title="Sleep Guidance"
-            text="Direct specialist support to help you pick the right firmness and thickness."
-          />
+        <section className="benefits-strip shell" aria-label="Store assurances">
+          <div className="trust-bar">
+            {TRUST_ITEMS.map(({ icon: Icon, label, sub }) => (
+              <div className="trust-bar-item" key={label}>
+                <Icon className="trust-bar-icon" size={26} strokeWidth={2.1} />
+                <div>
+                  <strong>{label}</strong>
+                  <span>{sub}</span>
+                </div>
+              </div>
+            ))}
+          </div>
         </section>
 
         <section className="section blush-section home-about-section" id="about">
           <div className="shell home-about-inner">
-            <span className="eyebrow">About Sendhur Velan Traders</span>
-            <h2>Crafted for Restorative Sleep</h2>
-            <p>
+            <div className="home-divider-heading">
+              <div className="home-divider-title">
+                <h2>Crafted for Restorative Sleep</h2>
+              </div>
+              <p>Sendhur Velan Traders · Coimbatore Workshop</p>
+            </div>
+            <p className="home-about-copy">
               From natural pin-core latex to firm orthopedic support, our Coimbatore workshop crafts
               mattresses built for lasting spinal alignment, breathable comfort, and exact bed
               dimensions.
@@ -369,9 +393,11 @@ export default function HomePage() {
 
         {displayTestimonials.length > 0 && (
           <section className="section shell home-reviews-section">
-            <div className="section-heading center">
-              <span className="eyebrow">Customer reviews</span>
-              <h2>Words of Quiet Rest</h2>
+            <div className="home-divider-heading">
+              <div className="home-divider-title">
+                <h2>Words of Quiet Rest</h2>
+              </div>
+              <p>Verified Customer Reflections</p>
             </div>
             <div className="testimonial-grid">
               {displayTestimonials.map((item) => {
@@ -395,9 +421,11 @@ export default function HomePage() {
 
         <section className="section home-faq-section" id="faq">
           <div className="faq shell">
-            <div className="section-heading center">
-              <span className="eyebrow">Quick answers</span>
-              <h2>Frequently Asked Questions</h2>
+            <div className="home-divider-heading">
+              <div className="home-divider-title">
+                <h2>Frequently Asked Questions</h2>
+              </div>
+              <p>Quick Answers on Sizing &amp; Delivery</p>
             </div>
             {faqs.map(([question, answer], index) => (
               <div className="faq-item" key={question}>

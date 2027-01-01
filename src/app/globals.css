@@ -518,32 +518,133 @@ h3 {
 .simple-hero {
   background: linear-gradient(180deg, #fff 0%, var(--cream) 100%);
   border-bottom: 1px solid var(--line);
-  padding: 44px 0 40px;
+  padding: 20px 0 18px;
 }
 .simple-hero-inner {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   justify-content: center;
-  gap: 20px;
-  text-align: center;
+  gap: 16px;
 }
 .simple-hero-brand {
+  width: 100%;
+}
+.hero-banner-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  align-items: center;
+  min-height: 158px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: linear-gradient(90deg, #f8f2f0 0%, #fff 48%, #fff8f6 100%);
+  box-shadow: 0 6px 18px rgba(77, 14, 28, 0.06);
+}
+.hero-banner-media {
+  position: relative;
+  height: 100%;
+  min-height: 158px;
+}
+.hero-banner-media img {
+  object-position: center 78%;
+}
+.hero-banner-media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 58%, #fff 100%);
+}
+.hero-banner-content {
+  position: relative;
+  z-index: 1;
   display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   justify-content: center;
+  gap: 6px;
+  padding: 18px 34px 18px 16px;
+  text-align: right;
 }
 .simple-hero-logo {
-  width: min(300px, 72vw);
+  width: min(116px, 28vw);
   height: auto;
   object-fit: contain;
 }
+.hero-banner-slogan {
+  margin: 0;
+  color: var(--wine-dark);
+  font-family: var(--font-display);
+  font-size: clamp(1.25rem, 2.2vw, 1.85rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.hero-banner-slogan span {
+  position: relative;
+  display: block;
+  padding-bottom: 6px;
+  color: var(--wine);
+}
+.hero-banner-slogan span::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: min(170px, 75%);
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--wine));
+}
+.hero-banner-tagline {
+  color: var(--muted);
+  font-size: 11px;
+  font-style: italic;
+  font-weight: 600;
+}
 
 .benefits-strip {
+  display: block;
+  padding-top: 10px;
+  padding-bottom: 28px;
+}
+.trust-bar {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
-  padding-top: 33px;
-  padding-bottom: 33px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+  box-shadow: 0 4px 14px rgba(82, 13, 29, 0.05);
+  overflow: hidden;
+}
+.trust-bar-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px 14px;
+}
+.trust-bar-item + .trust-bar-item {
+  border-left: 1px solid var(--line);
+}
+.trust-bar-icon {
+  flex-shrink: 0;
+  color: var(--wine);
+}
+.trust-bar-item strong {
+  display: block;
+  color: var(--wine);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.trust-bar-item span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.25;
 }
 .icon-tile {
   min-height: 150px;
@@ -636,7 +737,48 @@ h3 {
   gap: 18px;
 }
 .home-catalog-section {
-  padding-block: 54px 64px;
+  padding-block: 34px 36px;
+}
+.home-divider-heading {
+  text-align: center;
+  margin-block-end: 22px;
+}
+.home-divider-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+.home-divider-title::before,
+.home-divider-title::after {
+  content: "";
+  flex: 1;
+  max-width: 180px;
+  height: 1px;
+  background: var(--wine);
+  opacity: 0.28;
+}
+.home-divider-title h2 {
+  margin: 0;
+  color: var(--wine);
+  font-size: clamp(1.5rem, 2.5vw, 2.2rem);
+}
+.home-divider-heading p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  font-style: italic;
+}
+.home-catalog-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block-end: 22px;
+}
+.home-catalog-bar .home-catalog-tabs {
+  margin-block-end: 0;
 }
 .home-catalog-heading {
   margin-block-end: 24px;
@@ -645,6 +787,7 @@ h3 {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  margin-left: auto;
   color: var(--wine);
   font-size: 12px;
   font-weight: 800;
@@ -951,6 +1094,92 @@ h3 {
 }
 .add-bag:disabled,
 .buy-now:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.product-card-simple {
+  border-radius: 12px;
+  border-color: #e6d7d5;
+  box-shadow: 0 4px 12px rgba(70, 6, 20, 0.05);
+}
+.product-card-simple .product-media {
+  aspect-ratio: 1.05;
+  background: white;
+}
+.product-body-simple {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 12px 14px;
+  text-align: center;
+}
+.product-body-simple h3 {
+  width: 100%;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.product-pill-size {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  padding: 4px 11px;
+  border-radius: 999px;
+  color: white;
+  background: var(--wine-dark);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.product-pill-spec {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  padding: 3px 10px;
+  border-radius: 6px;
+  color: var(--wine);
+  background: var(--blush);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.product-price-simple {
+  justify-content: center;
+  margin-top: 2px;
+}
+.product-price-simple strong {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--wine);
+}
+.order-now-pill {
+  display: inline-flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  margin-top: 2px;
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 12px;
+  color: white;
+  background: var(--wine);
+  font-size: 12px;
+  font-weight: 700;
+  transition: background 0.2s ease;
+}
+.order-now-pill:hover:not(:disabled) {
+  background: var(--wine-dark);
+}
+.order-now-pill:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -3322,13 +3551,20 @@ h3 {
     min-height: 350px;
   }
   .simple-hero {
-    padding: 32px 0 28px;
+    padding: 16px 0 14px;
+  }
+  .hero-banner-card {
+    grid-template-columns: 0.95fr 1.05fr;
+    min-height: 132px;
+  }
+  .hero-banner-media {
+    min-height: 132px;
+  }
+  .hero-banner-content {
+    padding: 14px 20px 14px 10px;
   }
   .simple-hero-logo {
-    width: min(230px, 68vw);
-  }
-  .benefits-strip {
-    grid-template-columns: repeat(3, 1fr);
+    width: min(92px, 24vw);
   }
   .section {
     padding: 65px 0;
@@ -3472,10 +3708,36 @@ h3 {
     padding: 40px 0;
   }
   .benefits-strip {
-    gap: 10px;
-    padding-top: 20px;
+    padding-top: 8px;
     padding-bottom: 20px;
+  }
+  .trust-bar {
     grid-template-columns: 1fr;
+  }
+  .trust-bar-item {
+    justify-content: flex-start;
+    padding: 12px 14px;
+  }
+  .trust-bar-item + .trust-bar-item {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .hero-banner-card {
+    grid-template-columns: 1fr;
+    min-height: 126px;
+  }
+  .hero-banner-media {
+    position: absolute;
+    inset: 0;
+    min-height: 0;
+    opacity: 0.34;
+  }
+  .hero-banner-media::after {
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.25) 0%, rgba(255, 255, 255, 0.92) 55%);
+  }
+  .hero-banner-content {
+    align-items: flex-end;
+    padding: 14px 16px;
   }
   .icon-tile {
     min-height: 155px;
@@ -3559,6 +3821,26 @@ h3 {
   .signature-grid .product-card-actions,
   .home-catalog-track .product-card-actions {
     grid-template-columns: 1fr;
+  }
+  .home-catalog-track .product-body-simple {
+    padding: 9px 8px 11px;
+    gap: 5px;
+  }
+  .home-catalog-track .product-body-simple h3 {
+    font-size: 13px;
+  }
+  .product-pill-size,
+  .product-pill-spec {
+    font-size: 10px;
+    padding: 3px 8px;
+  }
+  .home-catalog-track .product-price-simple strong {
+    font-size: 17px;
+  }
+  .order-now-pill {
+    min-height: 33px;
+    font-size: 11px;
+    padding: 6px 10px;
   }
   .why-grid {
     grid-template-columns: 1fr;
@@ -3772,9 +4054,6 @@ h3 {
   }
   .hero-actions .button {
     width: 100%;
-  }
-  .benefits-strip {
-    grid-template-columns: 1fr;
   }
   .catalog-grid {
     grid-template-columns: 1fr;
