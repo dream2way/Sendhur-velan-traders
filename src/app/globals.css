@@ -1127,7 +1127,55 @@ h3 {
   text-transform: uppercase;
 }
 .faq {
-  max-width: 800px;
+  max-width: 760px;
+}
+.home-about-section,
+.home-reviews-section,
+.home-faq-section {
+  padding: 58px 0;
+}
+.home-about-inner {
+  max-width: 720px;
+  text-align: center;
+}
+.home-about-inner h2 {
+  color: var(--wine);
+  margin: 8px 0 12px;
+}
+.home-about-inner p {
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.65;
+  margin-bottom: 22px;
+}
+.home-about-highlights {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 20px;
+  margin-bottom: 26px;
+}
+.home-about-highlights span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--wine);
+  font-size: 13px;
+  font-weight: 600;
+}
+.home-about-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+.home-about-actions .button-outline {
+  color: var(--wine);
+  border-color: var(--wine);
+  background: white;
+}
+.home-about-actions .button-outline:hover {
+  background: var(--cream);
 }
 .faq-item {
   margin-top: 9px;
@@ -3417,6 +3465,11 @@ h3 {
   }
   .hero-product-overlay {
     padding: 11px;
+  }
+  .home-about-section,
+  .home-reviews-section,
+  .home-faq-section {
+    padding: 40px 0;
   }
   .benefits-strip {
     gap: 10px;

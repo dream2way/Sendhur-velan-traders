@@ -491,15 +491,9 @@ test.describe("Sendhur Velan Traders Storefront", () => {
                 track && card
                   ? Math.round(track.clientWidth / card.getBoundingClientRect().width)
                   : 0,
-              collections: getComputedStyle(
-                document.querySelector("#collections .collection-grid")!,
-              )
-                .gridTemplateColumns.trim()
-                .split(/\s+/).length,
             };
           });
           expect(mobileCols.products).toBe(2);
-          expect(mobileCols.collections).toBe(2);
         }
         const overflow = await page.evaluate(() => ({
           scrollWidth: document.documentElement.scrollWidth,
