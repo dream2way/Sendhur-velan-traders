@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Product } from "@/data/products";
-import { formatPrice, isProductVisible } from "@/data/products";
+import { formatPrice, formatProductSizeLabel, isProductVisible } from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useAdminStore } from "@/store/admin-store";
 import { useCommerceStore } from "@/store/commerce-store";
@@ -99,7 +99,8 @@ export function ProductCard({
 
   if (variant === "simple") {
     const sizePill =
-      defaultSize && !defaultSize.startsWith("Custom") ? defaultSize : product.category;
+      formatProductSizeLabel(product) ??
+      (defaultSize && !defaultSize.startsWith("Custom") ? defaultSize : product.category);
     const specPill =
       defaultThickness && defaultThickness !== "Standard"
         ? defaultThickness

@@ -461,6 +461,23 @@ function getProductSizeRank(product: Pick<Product, "name" | "sizes">): [number, 
   return [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, 2];
 }
 
+export function formatProductSizeLabel(product: Pick<Product, "name" | "sizes">): string | null {
+  const sources = [product.name, product.sizes[0] ?? "", ...product.sizes.slice(1)];
+  for (const source of sources) {
+    const dims = parseExplicitDimensions(source);
+    if (dims) {
+      return `${dims[0]} × ${dims[1]} ft`;
+    }
+  }
+  return null;
+}
+
+export function getHomeCatalogCategory(
+  product: Pick<Product, "name" | "sizes" | "category">,
+): string {
+  return formatProductSizeLabel(product) ?? (product.category.trim() || "Collection");
+}
+
 /**
  * Compares products by mattress dimensions in ascending order (e.g. 2.5x6, 3x6, 4x6).
  */

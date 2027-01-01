@@ -18,7 +18,13 @@ import { HomeHeroShowcase } from "@/components/home-hero-showcase";
 import { ProductCard } from "@/components/product-card";
 import { SiteChrome } from "@/components/site-chrome";
 import { Button } from "@/components/ui";
-import { compareProductsBySize, isProductVisible, type Product } from "@/data/products";
+import {
+  compareProductsBySize,
+  formatProductSizeLabel,
+  getHomeCatalogCategory,
+  isProductVisible,
+  type Product,
+} from "@/data/products";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { useAdminStore } from "@/store/admin-store";
@@ -69,15 +75,27 @@ const faqs = [
 type CatalogGroup = {
   id: string;
   category: string;
+  viewAllHref: string;
   products: Product[];
 };
+
+function getGroupViewAllHref(category: string, products: Product[]): string {
+  const isSizeGroup =
+    products.length > 0 &&
+    formatProductSizeLabel(products[0])?.toLowerCase() === category.toLowerCase();
+  if (isSizeGroup) {
+    const compact = category.replace(/\s*ft$/i, "").replace(/\s*×\s*/g, "x");
+    return `/catalog?search=${encodeURIComponent(compact)}`;
+  }
+  return `/catalog?category=${encodeURIComponent(category)}`;
+}
 
 function groupProductsByCategory(products: Product[], orderedCategories: string[]): CatalogGroup[] {
   const groups: CatalogGroup[] = [];
   const remaining = new Map<string, Product[]>();
 
   for (const product of products) {
-    const cat = product.category.trim() || "Collection";
+    const cat = getHomeCatalogCategory(product);
     const key = cat.toLowerCase();
     const list = remaining.get(key);
     if (list) {
@@ -91,17 +109,26 @@ function groupProductsByCategory(products: Product[], orderedCategories: string[
     const key = category.trim().toLowerCase();
     const list = remaining.get(key);
     if (list && list.length > 0) {
-      groups.push({ id: key, category, products: [...list].sort(compareProductsBySize) });
+      const sorted = [...list].sort(compareProductsBySize);
+      groups.push({
+        id: key,
+        category,
+        viewAllHref: getGroupViewAllHref(category, sorted),
+        products: sorted,
+      });
       remaining.delete(key);
     }
   }
 
   for (const [key, list] of remaining.entries()) {
     if (list.length > 0) {
+      const sorted = [...list].sort(compareProductsBySize);
+      const category = getHomeCatalogCategory(sorted[0]);
       groups.push({
         id: key,
-        category: list[0].category.trim() || "Collection",
-        products: [...list].sort(compareProductsBySize),
+        category,
+        viewAllHref: getGroupViewAllHref(category, sorted),
+        products: sorted,
       });
     }
   }
@@ -126,10 +153,7 @@ function CatalogCategoryRow({ group }: { group: CatalogGroup }) {
           <h3>{group.category}</h3>
         </div>
         <div className="home-catalog-group-actions">
-          <Link
-            href={`/catalog?category=${encodeURIComponent(group.category)}`}
-            className="home-catalog-row-viewall"
-          >
+          <Link href={group.viewAllHref} className="home-catalog-row-viewall">
             View all ({group.products.length})
           </Link>
           {group.products.length > 1 && (
@@ -190,18 +214,33 @@ export default function HomePage() {
 
   const catalogCategories: string[] = [];
   const seenCategoryKeys = new Set<string>();
+  const sizeEntries = [...visibleProducts]
+    .filter((product) => formatProductSizeLabel(product) !== null)
+    .sort(compareProductsBySize);
+  for (const product of sizeEntries) {
+    const label = getHomeCatalogCategory(product);
+    const key = label.toLowerCase();
+    if (!seenCategoryKeys.has(key)) {
+      seenCategoryKeys.add(key);
+      catalogCategories.push(label);
+    }
+  }
   for (const preferred of PREFERRED_CATEGORIES) {
     const match = visibleProducts.find(
-      (product) => product.category.trim().toLowerCase() === preferred.toLowerCase(),
+      (product) =>
+        formatProductSizeLabel(product) === null &&
+        product.category.trim().toLowerCase() === preferred.toLowerCase(),
     );
     if (match) {
       const cat = match.category.trim();
-      seenCategoryKeys.add(cat.toLowerCase());
-      catalogCategories.push(cat);
+      if (!seenCategoryKeys.has(cat.toLowerCase())) {
+        seenCategoryKeys.add(cat.toLowerCase());
+        catalogCategories.push(cat);
+      }
     }
   }
   for (const product of visibleProducts) {
-    const cat = product.category.trim();
+    const cat = getHomeCatalogCategory(product);
     const key = cat.toLowerCase();
     if (cat && !seenCategoryKeys.has(key)) {
       seenCategoryKeys.add(key);
@@ -218,7 +257,8 @@ export default function HomePage() {
     resolvedCategory === "all"
       ? visibleProducts
       : visibleProducts.filter(
-          (product) => product.category.trim().toLowerCase() === resolvedCategory.toLowerCase(),
+          (product) =>
+            getHomeCatalogCategory(product).toLowerCase() === resolvedCategory.toLowerCase(),
         );
   const catalogGroups = groupProductsByCategory(catalogProducts, catalogCategories);
   const isLoadingCatalog =
@@ -303,7 +343,8 @@ export default function HomePage() {
                   {catalogCategories.map((category) => {
                     const isActive = resolvedCategory.toLowerCase() === category.toLowerCase();
                     const count = visibleProducts.filter(
-                      (product) => product.category.trim().toLowerCase() === category.toLowerCase(),
+                      (product) =>
+                        getHomeCatalogCategory(product).toLowerCase() === category.toLowerCase(),
                     ).length;
                     return (
                       <button

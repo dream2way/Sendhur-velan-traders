@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import {
   compareProductsBySize,
   formatPrice,
+  formatProductSizeLabel,
   getCategoryProfile,
+  getHomeCatalogCategory,
   normalizeHexColor,
   resolveProductColors,
 } from "../src/data/products.ts";
@@ -158,6 +160,30 @@ assert.deepEqual(
     "Travel Bed",
   ],
   "Sorts products in 2.5x6, 3x6, 4x6 order followed by unsized items",
+);
+
+assert.equal(
+  formatProductSizeLabel({ name: "Diamond Rose Foam Bed - (2.5×6 ft)", sizes: ["Single"] }),
+  "2.5 × 6 ft",
+  "Extracts explicit size category label",
+);
+assert.equal(
+  getHomeCatalogCategory({
+    name: "Foldable Foam Bed Double - (4×6 ft)",
+    sizes: ["Double"],
+    category: "Foam",
+  }),
+  "4 × 6 ft",
+  "Uses explicit size group for sized mattresses",
+);
+assert.equal(
+  getHomeCatalogCategory({
+    name: "Vibrant Floral Lattice Pillow",
+    sizes: ["Standard"],
+    category: "Pillows",
+  }),
+  "Pillows",
+  "Falls back to product category when no explicit dimensions exist",
 );
 
 console.log("VERIFICATION_PASSED:", {

@@ -228,7 +228,8 @@ function CatalogInner({
   }, [drawer]);
 
   const filtered = useMemo(() => {
-    const query = searchParam.toLowerCase();
+    const normalizeQuery = (value: string) => value.toLowerCase().replace(/\s*[×*x]\s*/g, "x");
+    const query = normalizeQuery(searchParam);
     const result = products.filter((product) => {
       const prop: Record<keyof Filters, boolean> = {
         architecture:
@@ -269,9 +270,9 @@ function CatalogInner({
       const matchesWishlist = !showWishlist || activeWishlist.includes(product.id);
       const matchesSearch =
         !query ||
-        `${product.name} ${product.category} ${product.description} ${product.architecture}`
-          .toLowerCase()
-          .includes(query);
+        normalizeQuery(
+          `${product.name} ${product.category} ${product.description} ${product.architecture} ${product.sizes.join(" ")}`,
+        ).includes(query);
 
       return Object.values(prop).every(Boolean) && matchesWishlist && matchesSearch;
     });
