@@ -475,7 +475,15 @@ export function formatProductSizeLabel(product: Pick<Product, "name" | "sizes">)
 export function getHomeCatalogCategory(
   product: Pick<Product, "name" | "sizes" | "category">,
 ): string {
-  return formatProductSizeLabel(product) ?? (product.category.trim() || "Collection");
+  const sizeLabel = formatProductSizeLabel(product);
+  if (sizeLabel) return sizeLabel;
+  if (/travel\s*bed/i.test(product.name)) return "Travel Bed";
+  return product.category.trim() || "Collection";
+}
+
+export function formatWarrantyLabel(warranty?: string): string | null {
+  const clean = warranty?.trim();
+  return clean ? clean : null;
 }
 
 /**

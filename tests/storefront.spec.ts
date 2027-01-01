@@ -580,4 +580,159 @@ test.describe("Sendhur Velan Traders Storefront", () => {
     await page.reload();
     await expect(page.locator(".home-hero-showcase")).toHaveCount(0);
   });
+
+  test("groups Foam 2.5x6, 3x6, 4x6 horizontally with Warranty and Other Categories below", async ({
+    page,
+  }) => {
+    const foamStoreProducts = [
+      {
+        ...E2E_FIXTURE_PRODUCTS[0],
+        id: "foam-25x6",
+        slug: "floral-foam-bed-2-5x6",
+        name: "Floral Foam Bed - (2.5×6 ft)",
+        category: "Foam",
+        warranty: "2 Years Warranty",
+        price: 800,
+        originalPrice: 1200,
+        sizes: ["Single"],
+      },
+      {
+        ...E2E_FIXTURE_PRODUCTS[0],
+        id: "foam-3x6",
+        slug: "foldable-foam-bed-3x6",
+        name: "Foldable Foam Bed Single - (3×6 ft)",
+        category: "Foam",
+        warranty: "2 Years Warranty",
+        price: 2800,
+        originalPrice: 3500,
+        sizes: ["Single"],
+      },
+      {
+        ...E2E_FIXTURE_PRODUCTS[0],
+        id: "foam-4x6",
+        slug: "foldable-foam-bed-4x6",
+        name: "Foldable Foam Bed Double - (4×6 ft)",
+        category: "Foam",
+        warranty: "2 Years Warranty",
+        price: 3600,
+        originalPrice: 4400,
+        sizes: ["Double"],
+      },
+      {
+        ...E2E_FIXTURE_PRODUCTS[0],
+        id: "travel-bed",
+        slug: "travel-bed",
+        name: "Travel Bed",
+        category: "Foam",
+        warranty: "",
+        price: 970,
+        originalPrice: 1300,
+        sizes: ["Single", "Double"],
+      },
+      {
+        ...E2E_FIXTURE_PRODUCTS[2],
+        id: "pillow-floral",
+        slug: "teal-floral-pillow",
+        name: "Teal Floral Pillow",
+        category: "Pillows",
+        warranty: "",
+        price: 250,
+        originalPrice: 400,
+        sizes: ["Standard"],
+      },
+    ];
+
+    await page.addInitScript((products) => {
+      window.localStorage.setItem(
+        "svt-products",
+        JSON.stringify({
+          state: {
+            products,
+            catalogs: ["Foam", "Pillows"],
+            customCatalogs: ["Foam", "Pillows"],
+            removedDefaultCatalogs: [],
+          },
+          version: 0,
+        }),
+      );
+    }, foamStoreProducts);
+    await page.goto("/");
+
+    const catalogSection = page.locator("section#product-catalog");
+    await expect(catalogSection.getByRole("heading", { name: "Foam", exact: true })).toBeVisible();
+    await expect(
+      catalogSection.getByRole("heading", { name: "Warranty", exact: true }),
+    ).toBeVisible();
+    await expect(
+      catalogSection.getByRole("heading", { name: "Other Categories", exact: true }),
+    ).toBeVisible();
+
+    // Verify 2.5x6, 3x6, 4x6 sit horizontally on the same row
+    const foamRow = catalogSection.locator(".home-catalog-foam-row");
+    const foamCards = foamRow.locator(".home-catalog-card");
+    await expect(foamCards).toHaveCount(3);
+    const foamBoxes = await foamCards.evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.x, y: r.y, title: el.querySelector("h3")?.textContent?.trim() };
+      }),
+    );
+    expect(foamBoxes.map((b) => b.title)).toEqual(["2.5 × 6 ft", "3 × 6 ft", "4 × 6 ft"]);
+    expect(Math.abs(foamBoxes[0].y - foamBoxes[1].y)).toBeLessThan(4);
+    expect(Math.abs(foamBoxes[1].y - foamBoxes[2].y)).toBeLessThan(4);
+    expect(foamBoxes[0].x).toBeLessThan(foamBoxes[1].x);
+    expect(foamBoxes[1].x).toBeLessThan(foamBoxes[2].x);
+
+    // Verify vertical order: Foam -> 2 Years Warranty Trust Bar -> Warranty -> Other Categories
+    const foamBox = await foamRow.boundingBox();
+    const trustBox = await catalogSection.locator("section.benefits-strip").boundingBox();
+    const warrantyBox = await catalogSection.locator(".home-catalog-warranty-grid").boundingBox();
+    const otherBox = await catalogSection.locator(".home-catalog-cards").boundingBox();
+    expect(foamBox).not.toBeNull();
+    expect(trustBox).not.toBeNull();
+    expect(warrantyBox).not.toBeNull();
+    expect(otherBox).not.toBeNull();
+    expect(foamBox!.y + foamBox!.height).toBeLessThanOrEqual(trustBox!.y + 2);
+    expect(trustBox!.y + trustBox!.height).toBeLessThanOrEqual(warrantyBox!.y + 2);
+    expect(warrantyBox!.y + warrantyBox!.height).toBeLessThanOrEqual(otherBox!.y + 2);
+
+    // Mobile keeps Foam 2.5x6, 3x6, 4x6 horizontal without page-level overflow
+    await page.setViewportSize({ width: 390, height: 844 });
+    const mobileState = await page.evaluate(() => {
+      const cards = Array.from(
+        document.querySelectorAll(".home-catalog-foam-row .home-catalog-card"),
+      );
+      const rects = cards.map((c) => c.getBoundingClientRect());
+      return {
+        topDiff01: Math.abs(rects[0].y - rects[1].y),
+        topDiff12: Math.abs(rects[1].y - rects[2].y),
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      };
+    });
+    expect(mobileState.topDiff01).toBeLessThan(4);
+    expect(mobileState.topDiff12).toBeLessThan(4);
+    expect(mobileState.scrollWidth).toBeLessThanOrEqual(mobileState.clientWidth);
+
+    // Clicking Warranty card filters catalog to warranty products
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await catalogSection
+      .locator(".home-catalog-warranty-grid .home-catalog-card", {
+        hasText: "2 Years Warranty",
+      })
+      .click();
+    await expect(page).toHaveURL(/\/catalog\?warranty=2%20Years%20Warranty/);
+    await expect(page.getByText("Floral Foam Bed - (2.5×6 ft)")).toBeVisible();
+    await expect(page.getByText("Travel Bed")).toHaveCount(0);
+
+    // Clicking Travel Bed in Other Categories shows Travel Bed
+    await page.goto("/");
+    await page
+      .locator("section#product-catalog .home-catalog-cards .home-catalog-card", {
+        hasText: "Travel Bed",
+      })
+      .click();
+    await expect(page).toHaveURL(/\/catalog\?search=Travel%20Bed/);
+    await expect(page.getByRole("heading", { name: "Travel Bed" })).toBeVisible();
+  });
 });

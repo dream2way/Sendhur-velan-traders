@@ -129,14 +129,16 @@ function CatalogContent() {
   const searchParams = useSearchParams();
   const categoryParam = searchParams.get("category") || "";
   const searchParam = searchParams.get("search")?.trim() || "";
+  const warrantyParam = searchParams.get("warranty")?.trim() || "";
   const showWishlist = searchParams.get("wishlist") === "true";
-  const urlKey = `${categoryParam}|${searchParam}|${showWishlist}`;
+  const urlKey = `${categoryParam}|${searchParam}|${warrantyParam}|${showWishlist}`;
 
   return (
     <CatalogInner
       key={urlKey}
       categoryParam={categoryParam}
       searchParam={searchParam}
+      warrantyParam={warrantyParam}
       showWishlist={showWishlist}
       urlKey={urlKey}
     />
@@ -146,11 +148,13 @@ function CatalogContent() {
 function CatalogInner({
   categoryParam,
   searchParam,
+  warrantyParam,
   showWishlist,
   urlKey,
 }: {
   categoryParam: string;
   searchParam: string;
+  warrantyParam: string;
   showWishlist: boolean;
   urlKey: string;
 }) {
@@ -268,13 +272,21 @@ function CatalogInner({
       };
 
       const matchesWishlist = !showWishlist || activeWishlist.includes(product.id);
+      const productWarranty = product.warranty?.trim() ?? "";
+      const matchesWarranty =
+        !warrantyParam ||
+        (warrantyParam.toLowerCase() === "all"
+          ? Boolean(productWarranty)
+          : productWarranty.toLowerCase() === warrantyParam.toLowerCase());
       const matchesSearch =
         !query ||
         normalizeQuery(
           `${product.name} ${product.category} ${product.description} ${product.architecture} ${product.sizes.join(" ")}`,
         ).includes(query);
 
-      return Object.values(prop).every(Boolean) && matchesWishlist && matchesSearch;
+      return (
+        Object.values(prop).every(Boolean) && matchesWishlist && matchesWarranty && matchesSearch
+      );
     });
 
     return [...result].sort((a, b) =>
@@ -286,7 +298,7 @@ function CatalogInner({
             ? b.rating - a.rating
             : compareProductsBySize(a, b) || b.reviewCount - a.reviewCount,
     );
-  }, [filters, products, searchParam, showWishlist, sort, activeWishlist]);
+  }, [filters, products, searchParam, showWishlist, sort, warrantyParam, activeWishlist]);
 
   const perPage = 8;
   const pages = Math.max(1, Math.ceil(filtered.length / perPage));
@@ -314,15 +326,21 @@ function CatalogInner({
   function reset() {
     setFilterOverride(emptyFilters);
     setPageState({ forKey: `${urlKey}|${sort}|${JSON.stringify(emptyFilters)}`, page: 1 });
-    if (categoryParam || searchParam || showWishlist) {
+    if (categoryParam || searchParam || warrantyParam || showWishlist) {
       router.replace("/catalog", { scroll: false });
     }
   }
 
   const totalFilters = Object.values(filters).flat().length;
   const headingCategory =
-    filters.architecture.length === 1 && !searchParam && !showWishlist
+    filters.architecture.length === 1 && !searchParam && !warrantyParam && !showWishlist
       ? filters.architecture[0]
+      : "";
+  const headingWarranty =
+    warrantyParam && !searchParam && !showWishlist
+      ? warrantyParam.toLowerCase() === "all"
+        ? "Warranty Protected"
+        : warrantyParam
       : "";
   const activeFilterChips = groups.flatMap((group) =>
     filters[group.key].map((value) => ({ groupKey: group.key, value })),
@@ -338,9 +356,11 @@ function CatalogInner({
           <h1>
             {showWishlist
               ? "Your Saved Sanctuary Wishlist."
-              : headingCategory
-                ? `${headingCategory} Collection.`
-                : "Find Your Perfect Mattress."}
+              : headingWarranty
+                ? `${headingWarranty} Collection.`
+                : headingCategory
+                  ? `${headingCategory} Collection.`
+                  : "Find Your Perfect Mattress."}
           </h1>
           <p>
             {showWishlist ? (
@@ -348,6 +368,13 @@ function CatalogInner({
                 Review your shortlisted mattresses and sleep accessories.{" "}
                 <Link href="/catalog" className="inline-catalog-link">
                   Browse the full collection →
+                </Link>
+              </>
+            ) : warrantyParam ? (
+              <>
+                Showing products backed by <b>{headingWarranty}</b>.{" "}
+                <Link href="/catalog" className="inline-catalog-link">
+                  View all products →
                 </Link>
               </>
             ) : searchParam ? (
@@ -439,8 +466,16 @@ function CatalogInner({
                   </b>{" "}
                   of <b>{filtered.length}</b> Mastercrafted Sleep Systems
                 </span>
-                {(totalFilters > 0 || searchParam || showWishlist) && (
+                {(totalFilters > 0 || searchParam || warrantyParam || showWishlist) && (
                   <div className="filter-tags">
+                    {warrantyParam && (
+                      <button
+                        type="button"
+                        onClick={() => router.replace("/catalog", { scroll: false })}
+                      >
+                        {headingWarranty} <X size={11} />
+                      </button>
+                    )}
                     {activeFilterChips.map(({ groupKey, value }) => (
                       <button
                         type="button"

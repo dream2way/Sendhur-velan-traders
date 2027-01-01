@@ -609,6 +609,10 @@ h3 {
   padding-top: 10px;
   padding-bottom: 28px;
 }
+.benefits-strip.benefits-strip-inline {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
 .trust-bar {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -903,9 +907,56 @@ h3 {
   color: white;
   background: var(--wine);
 }
+.home-catalog-sections {
+  display: grid;
+  gap: 26px;
+}
+.home-catalog-subsection {
+  min-width: 0;
+}
+.home-catalog-subsection-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-block-end: 14px;
+  padding-block-end: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.home-catalog-subsection-head h3 {
+  margin: 0;
+  color: var(--wine);
+  font-size: clamp(1.25rem, 2vw, 1.6rem);
+  font-weight: 700;
+}
+.home-catalog-subsection-head p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.home-catalog-foam-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(220px, 1fr);
+  gap: 20px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-gutter: stable;
+  padding-block-end: 4px;
+}
+.home-catalog-foam-row .home-catalog-card {
+  scroll-snap-align: start;
+}
+.home-catalog-warranty-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 20px;
+}
 .home-catalog-cards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
   gap: 20px;
 }
 .home-catalog-card {
@@ -921,6 +972,26 @@ h3 {
     transform 0.2s ease,
     border-color 0.2s ease,
     box-shadow 0.2s ease;
+}
+.home-catalog-card.home-catalog-card-featured {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  align-items: stretch;
+}
+.home-catalog-card-featured .home-catalog-card-media {
+  aspect-ratio: 1.35;
+  min-height: 185px;
+}
+.home-catalog-card-featured .home-catalog-card-body {
+  align-items: flex-start;
+  justify-content: center;
+  padding: 20px 26px;
+  text-align: left;
+}
+.home-catalog-card-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
 }
 .home-catalog-card:hover {
   transform: translateY(-3px);
@@ -3542,8 +3613,9 @@ h3 {
   .signature-grid {
     grid-template-columns: repeat(2, 1fr);
   }
-  .home-catalog-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .home-catalog-cards,
+  .home-catalog-warranty-grid {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
     gap: 16px;
   }
   .home-catalog-track {
@@ -3857,34 +3929,50 @@ h3 {
   .signature-grid .product-card {
     max-width: none;
   }
-  .home-catalog-cards {
+  .home-catalog-foam-row {
+    grid-auto-columns: minmax(215px, 68vw);
+    gap: 12px;
+    padding-block-end: 8px;
+  }
+  .home-catalog-cards,
+  .home-catalog-warranty-grid {
     grid-template-columns: 1fr;
     gap: 12px;
   }
-  .home-catalog-card {
+  .home-catalog-cards .home-catalog-card,
+  .home-catalog-warranty-grid .home-catalog-card,
+  .home-catalog-card.home-catalog-card-featured {
     display: grid;
     grid-template-columns: 112px minmax(0, 1fr);
     align-items: stretch;
   }
-  .home-catalog-card-media {
+  .home-catalog-cards .home-catalog-card-media,
+  .home-catalog-warranty-grid .home-catalog-card-media,
+  .home-catalog-card-featured .home-catalog-card-media {
     width: 100%;
     height: 100%;
     min-height: 112px;
     aspect-ratio: auto;
   }
-  .home-catalog-card-body {
+  .home-catalog-cards .home-catalog-card-body,
+  .home-catalog-warranty-grid .home-catalog-card-body,
+  .home-catalog-card-featured .home-catalog-card-body {
     align-items: flex-start;
     padding: 12px 14px;
     text-align: left;
   }
-  .home-catalog-card-body h3 {
+  .home-catalog-cards .home-catalog-card-body h3,
+  .home-catalog-warranty-grid .home-catalog-card-body h3,
+  .home-catalog-card-featured .home-catalog-card-body h3 {
     font-size: 18px;
   }
-  .home-catalog-card-meta {
+  .home-catalog-cards .home-catalog-card-meta,
+  .home-catalog-warranty-grid .home-catalog-card-meta {
     font-size: 12px;
     margin-bottom: 4px;
   }
-  .home-catalog-card-cta {
+  .home-catalog-cards .home-catalog-card-cta,
+  .home-catalog-warranty-grid .home-catalog-card-cta {
     padding: 6px 14px;
     font-size: 11px;
   }

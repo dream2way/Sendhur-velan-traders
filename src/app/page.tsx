@@ -12,6 +12,7 @@ import {
   compareProductsBySize,
   formatPrice,
   formatProductSizeLabel,
+  formatWarrantyLabel,
   getHomeCatalogCategory,
   isProductVisible,
   type Product,
@@ -66,6 +67,8 @@ const faqs = [
 type CatalogGroup = {
   id: string;
   category: string;
+  eyebrow: string;
+  subtitle?: string;
   viewAllHref: string;
   products: Product[];
 };
@@ -78,10 +81,20 @@ function getGroupViewAllHref(category: string, products: Product[]): string {
     const compact = category.replace(/\s*ft$/i, "").replace(/\s*×\s*/g, "x");
     return `/catalog?search=${encodeURIComponent(compact)}`;
   }
-  return `/catalog?category=${encodeURIComponent(category)}`;
+  const hasMatchingCategory = products.some(
+    (product) => product.category.trim().toLowerCase() === category.trim().toLowerCase(),
+  );
+  if (hasMatchingCategory) {
+    return `/catalog?category=${encodeURIComponent(category)}`;
+  }
+  return `/catalog?search=${encodeURIComponent(category)}`;
 }
 
-function groupProductsByCategory(products: Product[], orderedCategories: string[]): CatalogGroup[] {
+function groupProductsByCategory(
+  products: Product[],
+  orderedCategories: string[],
+  eyebrow = "Catalog",
+): CatalogGroup[] {
   const groups: CatalogGroup[] = [];
   const remaining = new Map<string, Product[]>();
 
@@ -104,6 +117,7 @@ function groupProductsByCategory(products: Product[], orderedCategories: string[
       groups.push({
         id: key,
         category,
+        eyebrow,
         viewAllHref: getGroupViewAllHref(category, sorted),
         products: sorted,
       });
@@ -118,6 +132,7 @@ function groupProductsByCategory(products: Product[], orderedCategories: string[
       groups.push({
         id: key,
         category,
+        eyebrow,
         viewAllHref: getGroupViewAllHref(category, sorted),
         products: sorted,
       });
@@ -127,7 +142,63 @@ function groupProductsByCategory(products: Product[], orderedCategories: string[
   return groups;
 }
 
-function HomeCatalogCard({ group }: { group: CatalogGroup }) {
+function buildWarrantyGroups(products: Product[]): CatalogGroup[] {
+  const groups: CatalogGroup[] = [];
+  const byWarranty = new Map<string, Product[]>();
+
+  for (const product of products) {
+    const label = formatWarrantyLabel(product.warranty);
+    if (label) {
+      const key = label.toLowerCase();
+      const list = byWarranty.get(key);
+      if (list) {
+        list.push(product);
+      } else {
+        byWarranty.set(key, [product]);
+      }
+      continue;
+    }
+
+    if (/warranty/i.test(product.category)) {
+      const cat = product.category.trim();
+      const key = cat.toLowerCase();
+      const list = byWarranty.get(key);
+      if (list) {
+        list.push(product);
+      } else {
+        byWarranty.set(key, [product]);
+      }
+    }
+  }
+
+  for (const [key, list] of byWarranty.entries()) {
+    const sorted = [...list].sort(compareProductsBySize);
+    const label = formatWarrantyLabel(sorted[0].warranty) ?? sorted[0].category.trim();
+    const isExplicitCategory = sorted.every(
+      (item) => item.category.trim().toLowerCase() === label.toLowerCase(),
+    );
+    const sizeSummary = Array.from(
+      new Set(sorted.map((item) => formatProductSizeLabel(item)).filter(Boolean)),
+    ).join(" · ");
+
+    groups.push({
+      id: `warranty-${key}`,
+      category: label,
+      eyebrow: "Warranty Protected",
+      subtitle: sizeSummary
+        ? `Includes ${sizeSummary} mattresses`
+        : "Manufacturer defect & core support coverage",
+      viewAllHref: isExplicitCategory
+        ? `/catalog?category=${encodeURIComponent(label)}`
+        : `/catalog?warranty=${encodeURIComponent(label)}`,
+      products: sorted,
+    });
+  }
+
+  return groups;
+}
+
+function HomeCatalogCard({ group, featured = false }: { group: CatalogGroup; featured?: boolean }) {
   const leadProduct = group.products[0];
   const previewImage = leadProduct?.images[0] || "/images/mattress-1.jpg";
   const isDataUrl = previewImage.startsWith("data:image/");
@@ -138,7 +209,12 @@ function HomeCatalogCard({ group }: { group: CatalogGroup }) {
   const count = group.products.length;
 
   return (
-    <Link href={group.viewAllHref} className="home-catalog-card">
+    <Link
+      href={group.viewAllHref}
+      className={["home-catalog-card", featured ? "home-catalog-card-featured" : ""]
+        .filter(Boolean)
+        .join(" ")}
+    >
       <div className="home-catalog-card-media">
         <Image
           src={previewImage}
@@ -146,12 +222,13 @@ function HomeCatalogCard({ group }: { group: CatalogGroup }) {
           fill
           unoptimized={isDataUrl}
           className={isDataUrl ? "contain-fit" : undefined}
-          sizes="(max-width: 620px) 34vw, (max-width: 900px) 46vw, 360px"
+          sizes="(max-width: 620px) 68vw, (max-width: 900px) 46vw, 360px"
         />
       </div>
       <div className="home-catalog-card-body">
-        <span className="home-catalog-card-eyebrow">Catalog</span>
+        <span className="home-catalog-card-eyebrow">{group.eyebrow}</span>
         <h3>{group.category}</h3>
+        {featured && group.subtitle && <p className="home-catalog-card-sub">{group.subtitle}</p>}
         <p className="home-catalog-card-meta">
           {count} {count === 1 ? "Product" : "Products"} · From{" "}
           <strong>{formatPrice(minPrice)}</strong>
@@ -161,6 +238,27 @@ function HomeCatalogCard({ group }: { group: CatalogGroup }) {
         </span>
       </div>
     </Link>
+  );
+}
+
+function TrustBarSection({ inline = false }: { inline?: boolean }) {
+  return (
+    <section
+      className={["benefits-strip", inline ? "benefits-strip-inline" : "shell"].join(" ")}
+      aria-label="Store assurances"
+    >
+      <div className="trust-bar">
+        {TRUST_ITEMS.map(({ icon: Icon, label, sub }) => (
+          <div className="trust-bar-item" key={label}>
+            <Icon className="trust-bar-icon" size={26} strokeWidth={2.1} />
+            <div>
+              <strong>{label}</strong>
+              <span>{sub}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -184,43 +282,67 @@ export default function HomePage() {
     isProductVisible(p, visibleHiddenCatalogs),
   );
 
-  const catalogCategories: string[] = [];
-  const seenCategoryKeys = new Set<string>();
-  const sizeEntries = [...visibleProducts]
+  const sizeProducts = [...visibleProducts]
     .filter((product) => formatProductSizeLabel(product) !== null)
     .sort(compareProductsBySize);
-  for (const product of sizeEntries) {
-    const label = getHomeCatalogCategory(product);
-    const key = label.toLowerCase();
-    if (!seenCategoryKeys.has(key)) {
-      seenCategoryKeys.add(key);
-      catalogCategories.push(label);
-    }
-  }
-  for (const preferred of PREFERRED_CATEGORIES) {
-    const match = visibleProducts.find(
-      (product) =>
-        formatProductSizeLabel(product) === null &&
-        product.category.trim().toLowerCase() === preferred.toLowerCase(),
-    );
-    if (match) {
-      const cat = match.category.trim();
-      if (!seenCategoryKeys.has(cat.toLowerCase())) {
-        seenCategoryKeys.add(cat.toLowerCase());
-        catalogCategories.push(cat);
+
+  const foamOrderedSizes: string[] = [];
+  const seenSizeKeys = new Set<string>();
+  for (const product of sizeProducts) {
+    const label = formatProductSizeLabel(product);
+    if (label) {
+      const key = label.toLowerCase();
+      if (!seenSizeKeys.has(key)) {
+        seenSizeKeys.add(key);
+        foamOrderedSizes.push(label);
       }
     }
   }
-  for (const product of visibleProducts) {
+  const foamSizeGroups = groupProductsByCategory(sizeProducts, foamOrderedSizes, "Foam");
+
+  const nonSizeProducts = visibleProducts.filter(
+    (product) => formatProductSizeLabel(product) === null,
+  );
+  const otherCategoryProducts = nonSizeProducts.filter(
+    (product) => !/warranty/i.test(product.category),
+  );
+  const otherCategoryOrder: string[] = [];
+  const seenOtherKeys = new Set<string>();
+  for (const preferred of PREFERRED_CATEGORIES) {
+    const match = otherCategoryProducts.find(
+      (product) => product.category.trim().toLowerCase() === preferred.toLowerCase(),
+    );
+    if (match) {
+      const cat = getHomeCatalogCategory(match);
+      if (!seenOtherKeys.has(cat.toLowerCase())) {
+        seenOtherKeys.add(cat.toLowerCase());
+        otherCategoryOrder.push(cat);
+      }
+    }
+  }
+  for (const product of otherCategoryProducts) {
     const cat = getHomeCatalogCategory(product);
     const key = cat.toLowerCase();
-    if (cat && !seenCategoryKeys.has(key)) {
-      seenCategoryKeys.add(key);
-      catalogCategories.push(cat);
+    if (cat && !seenOtherKeys.has(key)) {
+      seenOtherKeys.add(key);
+      otherCategoryOrder.push(cat);
     }
   }
 
-  const catalogGroups = groupProductsByCategory(visibleProducts, catalogCategories);
+  const otherGroups = groupProductsByCategory(
+    otherCategoryProducts,
+    otherCategoryOrder,
+    "Category",
+  );
+  const warrantyGroups = buildWarrantyGroups(visibleProducts);
+  const hasFoamSizes = foamSizeGroups.length > 0;
+  const hasAnyCatalog =
+    foamSizeGroups.length > 0 || warrantyGroups.length > 0 || otherGroups.length > 0;
+  const hasFoamCategory = visibleProducts.some(
+    (product) => product.category.trim().toLowerCase() === "foam",
+  );
+  const foamViewAllHref = hasFoamCategory ? "/catalog?category=Foam" : "/catalog";
+
   const isLoadingCatalog =
     !visibleProducts.length && (!hydrated || (isFirebaseConfigured && !cloudLoaded));
   const displayTestimonials = (hydrated ? reviews : [])
@@ -285,11 +407,86 @@ export default function HomePage() {
               <p>Choose a size or category to view products</p>
             </div>
 
-            {catalogGroups.length > 0 ? (
-              <div className="home-catalog-cards">
-                {catalogGroups.map((group) => (
-                  <HomeCatalogCard group={group} key={group.id} />
-                ))}
+            {hasAnyCatalog ? (
+              <div className="home-catalog-sections">
+                {hasFoamSizes && (
+                  <div className="home-catalog-subsection" aria-labelledby="home-foam-heading">
+                    <div className="home-catalog-subsection-head">
+                      <div>
+                        <h3 id="home-foam-heading">Foam</h3>
+                        <p>{foamSizeGroups.map((group) => group.category).join(" · ")}</p>
+                      </div>
+                      <Link href={foamViewAllHref} className="home-catalog-row-viewall">
+                        View all Foam <ArrowRight size={14} />
+                      </Link>
+                    </div>
+                    <div
+                      className="home-catalog-foam-row"
+                      role="region"
+                      aria-label="Foam mattress sizes"
+                    >
+                      {foamSizeGroups.map((group) => (
+                        <HomeCatalogCard group={group} key={group.id} />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {hasFoamSizes && <TrustBarSection inline />}
+
+                {hasFoamSizes && warrantyGroups.length > 0 && (
+                  <div className="home-catalog-subsection" aria-labelledby="home-warranty-heading">
+                    <div className="home-catalog-subsection-head">
+                      <div>
+                        <h3 id="home-warranty-heading">Warranty</h3>
+                        <p>Warranty-backed mattresses for lasting peace of mind</p>
+                      </div>
+                      <Link href="/catalog?warranty=all" className="home-catalog-row-viewall">
+                        View all Warranty <ArrowRight size={14} />
+                      </Link>
+                    </div>
+                    <div
+                      className={[
+                        "home-catalog-warranty-grid",
+                        warrantyGroups.length === 1 ? "is-single" : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                    >
+                      {warrantyGroups.map((group) => (
+                        <HomeCatalogCard
+                          group={group}
+                          featured={warrantyGroups.length === 1}
+                          key={group.id}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {otherGroups.length > 0 && (
+                  <div
+                    className="home-catalog-subsection"
+                    aria-labelledby={hasFoamSizes ? "home-other-categories-heading" : undefined}
+                  >
+                    {hasFoamSizes && (
+                      <div className="home-catalog-subsection-head">
+                        <div>
+                          <h3 id="home-other-categories-heading">Other Categories</h3>
+                          <p>Explore travel beds, pillows &amp; sleep essentials</p>
+                        </div>
+                        <Link href="/catalog" className="home-catalog-row-viewall">
+                          Explore all <ArrowRight size={14} />
+                        </Link>
+                      </div>
+                    )}
+                    <div className="home-catalog-cards">
+                      {otherGroups.map((group) => (
+                        <HomeCatalogCard group={group} key={group.id} />
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             ) : isLoadingCatalog ? (
               <div className="home-catalog-empty" aria-busy="true">
@@ -312,19 +509,7 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section className="benefits-strip shell" aria-label="Store assurances">
-          <div className="trust-bar">
-            {TRUST_ITEMS.map(({ icon: Icon, label, sub }) => (
-              <div className="trust-bar-item" key={label}>
-                <Icon className="trust-bar-icon" size={26} strokeWidth={2.1} />
-                <div>
-                  <strong>{label}</strong>
-                  <span>{sub}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
+        {!hasFoamSizes && <TrustBarSection />}
 
         <section className="section blush-section home-about-section" id="about">
           <div className="shell home-about-inner">
