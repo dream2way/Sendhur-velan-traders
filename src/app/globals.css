@@ -904,24 +904,9 @@ h3 {
   background: var(--wine);
 }
 .home-catalog-track {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 18px;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  overscroll-behavior-x: contain;
-  touch-action: manipulation;
-  padding-block-end: 8px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .home-catalog-track {
-    scroll-behavior: smooth;
-  }
-}
-.home-catalog-track > .product-card {
-  flex: 0 0 calc((100% - 54px) / 4);
-  scroll-snap-align: start;
 }
 .product-card {
   min-width: 0;
@@ -3466,8 +3451,8 @@ h3 {
   .signature-grid {
     grid-template-columns: repeat(2, 1fr);
   }
-  .home-catalog-track > .product-card {
-    flex: 0 0 calc((100% - 18px) / 2);
+  .home-catalog-track {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .why-grid {
     grid-template-columns: repeat(2, 1fr);
@@ -3779,9 +3764,6 @@ h3 {
   }
   .home-catalog-track {
     gap: 10px;
-  }
-  .home-catalog-track > .product-card {
-    flex: 0 0 calc((100% - 10px) / 2);
   }
   .signature-grid .product-body,
   .home-catalog-track .product-body {

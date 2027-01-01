@@ -3,17 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { motion } from "motion/react";
-import {
-  ArrowRight,
-  Check,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ShieldCheck,
-  ThumbsUp,
-  Truck,
-} from "lucide-react";
-import { useRef, useState } from "react";
+import { ArrowRight, Check, ChevronDown, ShieldCheck, ThumbsUp, Truck } from "lucide-react";
+import { useState } from "react";
 import { HomeHeroShowcase } from "@/components/home-hero-showcase";
 import { ProductCard } from "@/components/product-card";
 import { SiteChrome } from "@/components/site-chrome";
@@ -137,15 +128,6 @@ function groupProductsByCategory(products: Product[], orderedCategories: string[
 }
 
 function CatalogCategoryRow({ group }: { group: CatalogGroup }) {
-  const trackRef = useRef<HTMLDivElement>(null);
-
-  function scrollTrack(direction: -1 | 1) {
-    const track = trackRef.current;
-    if (!track) return;
-    const step = Math.max(240, Math.round(track.clientWidth * 0.85));
-    track.scrollBy({ left: direction * step, behavior: "smooth" });
-  }
-
   return (
     <div className="home-catalog-group">
       <div className="home-catalog-group-head">
@@ -156,33 +138,9 @@ function CatalogCategoryRow({ group }: { group: CatalogGroup }) {
           <Link href={group.viewAllHref} className="home-catalog-row-viewall">
             View all ({group.products.length})
           </Link>
-          {group.products.length > 1 && (
-            <div className="home-catalog-nav">
-              <button
-                type="button"
-                onClick={() => scrollTrack(-1)}
-                aria-label={`Scroll ${group.category} left`}
-              >
-                <ChevronLeft size={16} />
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollTrack(1)}
-                aria-label={`Scroll ${group.category} right`}
-              >
-                <ChevronRight size={16} />
-              </button>
-            </div>
-          )}
         </div>
       </div>
-      <div
-        ref={trackRef}
-        className="home-catalog-track"
-        role="region"
-        aria-label={`${group.category} products`}
-        tabIndex={0}
-      >
+      <div className="home-catalog-track" role="region" aria-label={`${group.category} products`}>
         {group.products.map((product) => (
           <ProductCard product={product} variant="simple" key={product.id} />
         ))}
